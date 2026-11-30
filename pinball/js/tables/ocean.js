@@ -66,7 +66,7 @@ export default function ocean() {
       crystalGlow: [600, 560],
     },
     art: { playfield: 'assets/tables/ocean/playfield.jpg', targets: null, drawHoles: ['castle'],
-      flameColor: [0.2, 0.7, 1.0], flameHot: [0.9, 1.0, 1.0], poolColor: [0.4, 0.85, 1.0], lampDim: false, targetColor: 0x7fe6ff },
+      flameColor: [0.2, 0.7, 1.0], flameHot: [0.9, 1.0, 1.0], poolColor: [0.4, 0.85, 1.0], lampDim: false, rails3d: true, targetColor: 0x7fe6ff },
     text: {
       name: 'הממלכה התת-ימית', emoji: '🌊', tag: 'הספינה הטבועה · הצדפה והפנינה · מערת האוצר',
       towerHole: 'פתח הספינה', lock: 'נעילת הספינה', lockSub: 'הספינה הטבועה מתעוררת',

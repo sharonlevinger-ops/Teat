@@ -117,6 +117,7 @@ export class World {
     this.buildPlayfield();
     this.buildOverlays();
     this.buildTowerArrow();
+    if (L.ART.rails3d) this.buildRails3D();
     this.buildCorridorGuide();
     this.shieldFlash = [0, 0, 0];
     this.ringFx = [];
@@ -372,6 +373,44 @@ export class World {
     pts.forEach((p, i) => this.guide.push({ m: this.glow(p[0], p[1], 26, 0xbfe8ff), k: i }));
     left.forEach((p, i) => this.guide.push({ m: this.glow(p[0], p[1], 24, 0xffe2a0), k: 5 + i }));
     right.forEach((p, i) => this.guide.push({ m: this.glow(p[0], p[1], 24, 0xffe2a0), k: 5 + i }));
+  }
+
+  // chrome wireform rails along every ball path (tables whose art has no wires there)
+  buildRails3D() {
+    const wireMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, metalness: 1, roughness: 0.22 });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x9aa2ac, metalness: 1, roughness: 0.4 });
+    const rings = [], posts = [];
+    for (const [name, r] of Object.entries(L.ramps)) {
+      if (r.as || name === 'crystal') continue;        // reverse entries share the path; the crystal ramp is drawn in the art
+      const P = r.pts.map(([x, y, h]) => V(x, y, h + R));
+      const curve = new THREE.CatmullRomCurve3(P, false, 'catmullrom', 0.5);
+      const n = Math.max(24, Math.round(curve.getLength() / 0.06));
+      const frames = curve.computeFrenetFrames(n, false);
+      const up = new THREE.Vector3(0, 1, 0);
+      const offs = [[-(R + 3), -2], [R + 3, -2], [-(R + 5), 7], [R + 5, 7]]; // two lower + two upper wires around the ball
+      const lines = offs.map(() => []);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, p = curve.getPointAt(t), tan = curve.getTangentAt(t);
+        const side = new THREE.Vector3().crossVectors(tan, up).normalize();
+        offs.forEach(([sx, sy], k) => lines[k].push(p.clone().addScaledVector(side, sx * S).addScaledVector(up, sy * S)));
+        if (i % 6 === 0 && i > 0 && i < n) rings.push({ p, side, tan });
+      }
+      for (const pts of lines) this.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, 1.6 * S, 5), wireMat));
+      // support posts down to the playfield where the rail is high enough
+      for (let i = 1; i < r.pts.length - 1; i++) {
+        const [x, y, h] = r.pts[i];
+        if (h < 14) continue;
+        const g = new THREE.CylinderGeometry(1.8 * S, 2.4 * S, h * S, 6); g.translate(wx(x), h * S / 2, wz(y)); posts.push(g);
+      }
+    }
+    // cross ties holding the wires together
+    const tieGeo = new THREE.TorusGeometry((R + 5) * S, 1.2 * S, 5, 12, Math.PI);
+    for (const { p, side, tan } of rings) {
+      const m = new THREE.Mesh(tieGeo, wireMat);
+      m.position.copy(p); m.lookAt(p.clone().add(tan)); m.rotateZ(Math.PI);
+      this.add(m);
+    }
+    if (posts.length) this.add(new THREE.Mesh(mergeGeometries(posts), postMat));
   }
 
   buildTowerArrow() {

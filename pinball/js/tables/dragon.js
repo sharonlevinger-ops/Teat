@@ -46,7 +46,7 @@ export default function dragon() {
       tower: { entry: { x: 325, y: 700, w: 50, diry: -1 }, minSpeed: 520, exit: { vx: 30, vy: 280 },
         pts: [[325, 700, 0], [285, 630, 25], [230, 550, 50], [160, 470, 70], [105, 400, 82], [82, 330, 90], [112, 290, 92], [200, 288, 85], [300, 322, 65], [380, 352, 40], [410, 376, 12], [416, 392, 2]] },
       orbit: { entry: { x: 626, y: 600, w: 52, diry: -1 }, minSpeed: 520, exit: { vx: 0, vy: 400 },   // right lane up, over the top, down the left lane
-        pts: [[626, 600, 0], [645, 500, 20], [690, 330, 35], [690, 160, 48], [600, 72, 55], [450, 46, 58], [300, 46, 58], [150, 92, 55], [80, 250, 45], [65, 380, 35], [66, 520, 26], [70, 680, 20], [78, 820, 12], [110, 890, 4], [140, 905, 2]] },
+        pts: [[626, 600, 0], [640, 500, 20], [655, 400, 30], [668, 320, 38], [690, 160, 48], [600, 72, 55], [450, 46, 58], [300, 46, 58], [150, 92, 55], [80, 250, 45], [65, 380, 35], [66, 520, 26], [70, 680, 20], [78, 820, 12], [110, 890, 4], [140, 905, 2]] },
       launch: { entry: { x: 684, y: 310, w: 34, diry: -1 }, minSpeed: 0, noScore: true, exit: { vx: 0, vy: 120 },
         pts: [[684, 310, 0], [684, 230, 20], [660, 150, 35], [560, 96, 45], [460, 104, 40], [410, 150, 25], [384, 205, 8], [375, 235, 2]] },
     },
@@ -62,7 +62,7 @@ export default function dragon() {
       crystalGlow: [600, 560],
     },
     art: { playfield: 'assets/tables/dragon/playfield.jpg', targets: null, drawHoles: ['tower', 'castle'],
-      flameColor: [1.0, 0.35, 0.05], flameHot: [1.0, 0.9, 0.5], poolColor: [1.0, 0.75, 0.3], lampDim: false, targetColor: 0xff8a3a },
+      flameColor: [1.0, 0.35, 0.05], flameHot: [1.0, 0.9, 0.5], poolColor: [1.0, 0.75, 0.3], lampDim: false, rails3d: true, targetColor: 0xff8a3a },
     text: {
       name: 'הר הדרקון', emoji: '🐉', tag: 'הר הגעש · מאורת הדרקון · נפחיית הגמדים',
       towerHole: 'פתח הר הגעש', lock: 'נעילת לבה', lockSub: 'הר הגעש מתעורר',
