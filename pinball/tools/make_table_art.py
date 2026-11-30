@@ -11,7 +11,7 @@ DUMP = """import * as L from './js/layout.js'; L.useTable(process.argv[1]);
 console.log(JSON.stringify({ flippers: L.flippers }));"""
 
 # 'caps': drawn flippers measured on the art, (pivot, tip, pivot radius, tip radius) incl. the black outline
-OPTS = {'ocean': {'geom': False, 'color': False, 'method': 'swatch', 'swatch': (340, 1066, 386, 1092),
+OPTS = {'ocean': {'geom': False, 'color': False, 'method': 'swatch', 'swatch': [(378, 1058, 408, 1088), (345, 1064, 375, 1094), (375, 1058, 405, 1088)],
                   'caps': [((263, 1066), (335, 1109), 21, 14), ((488, 1066), (412, 1106), 23, 16)]}}  # sand is smooth: interpolate instead of copying patches
 
 def run(tid):
@@ -58,20 +58,28 @@ def run(tid):
         sub[hole] = out[hole]; clean[Y0:Y1, X0:X1] = sub
     if o.get('method') == 'swatch':
         # scatter soft-edged patches of a clean floor swatch, colour-matched to the local surroundings
-        sx0, sy0, sx1, sy1 = o['swatch']; sw = src[sy0:sy1, sx0:sx1].astype(np.float32)
-        rng = np.random.default_rng(4); P = 18
+        sws = o['swatch'] if isinstance(o['swatch'], list) else [o['swatch']]
+        sws = [src[b:d, a:c].astype(np.float32) for (a, b, c, d) in sws]
+        rng = np.random.default_rng(4); P = 14
         win = np.outer(np.hanning(P), np.hanning(P)).astype(np.float32)[..., None] + 1e-3
         acc = np.zeros((H + P, W + P, 3), np.float32); ws = np.zeros((H + P, W + P, 1), np.float32)
         ys, xs = np.where(mask > 0)
-        for yy in range(max(0, ys.min() - P), min(H, ys.max() + P), P // 3):
-            for xx in range(max(0, xs.min() - P), min(W, xs.max() + P), P // 3):
+        for yy in range(max(0, ys.min() - P), min(H, ys.max() + P), P // 2):
+            for xx in range(max(0, xs.min() - P), min(W, xs.max() + P), P // 2):
+                sw = sws[rng.integers(0, len(sws))]
                 oy = rng.integers(0, sw.shape[0] - P + 1); ox = rng.integers(0, sw.shape[1] - P + 1)
-                acc[yy:yy + P, xx:xx + P] += sw[oy:oy + P, ox:ox + P] * win; ws[yy:yy + P, xx:xx + P] += win
+                patch = sw[oy:oy + P, ox:ox + P]
+                if rng.random() < 0.5: patch = patch[:, ::-1]
+                if rng.random() < 0.5: patch = patch[::-1]
+                acc[yy:yy + P, xx:xx + P] += patch * win; ws[yy:yy + P, xx:xx + P] += win
         tex = (acc / np.maximum(ws, 1e-3))[P // 2:P // 2 + H, P // 2:P // 2 + W]
         hv = cv2.cvtColor(src, cv2.COLOR_BGR2HSV)
         wgt = ((mask == 0) & (hv[..., 2] > 115) & (hv[..., 1] > 45) & (hv[..., 1] < 170)).astype(np.float32)
-        mean = cv2.GaussianBlur(src.astype(np.float32) * wgt[..., None], (0, 0), 18) / np.maximum(cv2.GaussianBlur(wgt, (0, 0), 18)[..., None], 1e-3)
-        fill = np.clip(mean + (tex - cv2.GaussianBlur(tex, (0, 0), 14)) * 1.2, 0, 255)
+        mean = cv2.GaussianBlur(src.astype(np.float32) * wgt[..., None], (0, 0), 10) / np.maximum(cv2.GaussianBlur(wgt, (0, 0), 10)[..., None], 1e-3)
+        detail = tex - cv2.GaussianBlur(tex, (0, 0), 3)
+        detail = detail.mean(axis=2, keepdims=True)              # luminance-only speckle: no coloured blotches
+        grain = cv2.GaussianBlur(np.random.default_rng(9).normal(0, 1, (H, W)).astype(np.float32), (0, 0), 0.7)[..., None] * 4
+        fill = np.clip(mean + detail * 0.9 + grain, 0, 255)
         clean = np.where(mask[..., None] > 0, fill, clean).astype(np.uint8)
     soft = cv2.GaussianBlur((mask > 0).astype(np.float32), (0, 0), 1.5)[..., None]
     clean = np.clip(clean * soft + src * (1 - soft), 0, 255).astype(np.uint8)
