@@ -29,10 +29,10 @@ for (const k of Object.keys(PRACTICE)) Object.defineProperty(PRACTICE, k, { enum
 
 // fields that belong to one player (swapped on every turn change in multiplayer)
 const PLAYER_FIELDS = ['score', 'ballNum', 'bonusX', 'mageDone', 'mage', 'towerLocks', 'castleHits', 'gateOpen', 'dwarfs', 'treasures',
-  'princessSaved', 'mysteryLit', 'shields', 'bestCombo', 'gameAch', 'stats', 'flags', 'finalReady'];
+  'princessSaved', 'gateOpens', 'mysteryLit', 'shields', 'bestCombo', 'gameAch', 'stats', 'flags', 'finalReady'];
 const newStats = () => ({ drains: { center: 0, L: 0, R: 0 }, shots: { towerRamp: 0, crystal: 0, orbit: 0, tower: 0, castle: 0, mine: 0, mystery: 0 }, ballTimes: [], ballStart: null });
 const newFlags = () => ({ wizard: false, castle: false, treasure: false, gate: false, princess: false });
-const clone = (v) => (v instanceof Set ? new Set(v) : JSON.parse(JSON.stringify(v)));
+const clone = (v) => (v instanceof Set ? new Set(v) : v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 export class Game {
   constructor(phys, world, sound, ui, settings = Store.loadSettings()) {
@@ -66,6 +66,7 @@ export class Game {
       drops: [false, false, false], shields: [false, false, false], mysteryLit: false, dwarfs: 0, treasures: 0,
       ballSave: 0, ballSaveArmed: true, multiball: false, ramps: 0, gameAch: new Set(), skillWindow: 0, towerRampBoost: false,
       pendingBalls: 0, ballLostTimer: 0, tilt: false, stats: newStats(), flags: newFlags(), finalReady: false, finalT: 0, finalJackpot: 0,
+      gateOpens: 0, skillBumper: -1, poolCount: 0, poolLit: false, progJ: 25000, streak: 0, streakT: 0, standups: [], trapT: 0,
       dailyDone: false,
     });
   }
@@ -139,7 +140,7 @@ export class Game {
     const st = this.player.state;
     if (!st) { // first turn of this player
       Object.assign(this, { score: 0, ballNum: 1, bonusX: 1, mageDone: 0, mage: [false, false, false, false], towerLocks: 0, castleHits: 0, gateOpen: false,
-        dwarfs: 0, treasures: 0, princessSaved: false, mysteryLit: false, shields: [false, false, false], bestCombo: 0, gameAch: new Set(), stats: newStats(), flags: newFlags(), finalReady: false });
+        dwarfs: 0, treasures: 0, princessSaved: false, gateOpens: 0, mysteryLit: false, shields: [false, false, false], bestCombo: 0, gameAch: new Set(), stats: newStats(), flags: newFlags(), finalReady: false });
     } else for (const k of PLAYER_FIELDS) this[k] = clone(st[k]);
     // the table must show this player's gate
     if (L.castleGate.seg) L.castleGate.seg.enabled = !this.gateOpen;
@@ -154,7 +155,7 @@ export class Game {
 
   addScore(n, x, y) {
     if (this.practice) return 0;
-    const v = Math.round(n * (this.multiball ? 2 : 1));
+    const v = Math.round(n * (this.multiball ? 2 : 1) * (this.streakT > 0 ? 2 : 1) * (L.ART.scoreScale || 1));
     this.score += v;
     if (x !== undefined) this.ui.popup(v, x, y);
     if (this.score >= 1_000_000) this.achieve('million');
@@ -190,10 +191,11 @@ export class Game {
       case 'bumper': {
         this.world.fx('bumper', { bumper: obj });
         this.sound.play('bumper');
-        this.addScore(1000 * this.mult, obj.x, obj.y);
+        this.addScore((L.ART.bumperValue || 1000) * this.mult, obj.x, obj.y);
         this.mushroomHits++;
         if (this.mushroomHits % 12 === 0 && this.mult < 5) { this.mult++; this.ui.message(`${L.TEXT.bumpers} x${this.mult}`, L.TEXT.bumpersSub, '#ff9ef0', 1.5); this.sound.play('magic'); this.world.setMood(this.moodName()); }
-        if (this.skillWindow > 0) { this.skillWindow = 0; const v = this.addScore(50000); this.ui.message('מכת פתיחה!', '+' + fmt(v), '#fff27a', 1.8); this.sound.play('jackpot'); this.world.fx('lightshow'); this.achieve('skill'); }
+        if (this.skillWindow > 0 && L.bumpers.indexOf(obj) !== this.skillBumper) { this.skillWindow = 0; this.world.fx('skillTarget', { i: -1 }); }
+        if (this.skillWindow > 0) { this.skillWindow = 0; this.world.fx('skillTarget', { i: -1 }); const v = this.addScore(50000); this.ui.message('מכת פתיחה!', '+' + fmt(v), '#fff27a', 1.8); this.sound.play('jackpot'); this.world.fx('lightshow'); this.achieve('skill'); }
         break;
       }
       case 'sling':
@@ -230,18 +232,19 @@ export class Game {
         break;
       }
       case 'gate': {
-        if (this.gateOpen) break;
+        if (this.gateOpen || imp < 220 || this.time - (this.gateHitT || -9) < 0.8) break; // real hits only, not a ball rattling against it
+        this.gateHitT = this.time;
         this.world.fx('gate'); this.sound.play('target');
         this.castleHits++;
         this.addScore(5000, L.castleGate.x, L.castleGate.y);
-        if (this.castleHits >= 3) this.openGate();
-        else this.ui.message(L.TEXT.gate, `עוד ${3 - this.castleHits} פגיעות`, '#ffd27a', 1);
+        if (this.castleHits >= this.gateNeed()) this.openGate();
+        else this.ui.message(L.TEXT.gate, `עוד ${this.gateNeed() - this.castleHits} פגיעות`, '#ffd27a', 1);
         break;
       }
       case 'flipper': break;
       case 'ball': this.sound.play('ball', vol); break;
       case 'post': this.sound.play('post', vol); this.addScore(50); break;
-      case 'tower': case 'wall': case 'rock': this.sound.play('wall', vol); break;
+      case 'tower': case 'wall': case 'rock': this.sound.play('wall', vol); if (L.FX.octopus && ball.x > L.FX.octopus[2] && ball.y < L.FX.octopus[3]) this.world.fx('octopus'); break;
       default: break;
     }
   }
@@ -253,8 +256,11 @@ export class Game {
     this.sound.play('kick');
   }
 
+  // hits needed to open the gate: more every time it has been opened in this game
+  gateNeed() { return (L.ART.gateHits || 3) + 2 * (this.gateOpens || 0); }
+
   openGate() {
-    this.gateOpen = true; this.flags.gate = true;
+    this.gateOpen = true; this.flags.gate = true; this.gateOpens = (this.gateOpens || 0) + 1;
     L.castleGate.seg.enabled = false;
     this.world.fx('gateOpen', { open: true });
     this.ui.message(L.TEXT.gateOpen, L.TEXT.gateOpenSub, '#ffcf6a', 2.2);
@@ -284,6 +290,15 @@ export class Game {
         if (sideIn) { b.vx = -Math.abs(b.vx) * 0.35; this.sound.play('rampFail'); } else if ((r.as || name) !== 'orbit') { b.y = e.y + 1; b.vy = Math.abs(b.vy) * 0.35; this.sound.play('rampFail'); }
       }
     }
+    // approach lanes: a ball moving up through the lane in front of a scoop is caught by it
+    for (const h of L.holes) {
+      const isGate = h.id === 'castle';
+      const ap = isGate ? { y: L.castleGate.a[1] + 26, x0: L.castleGate.x - 50, x1: L.castleGate.x + 50 } : h.approach;
+      if (ap && py >= ap.y && b.y < ap.y && b.x > ap.x0 && b.x < ap.x1 && b.vy < -300 && !(b.noCap > this.time)) {
+        if (isGate && !this.gateOpen) { this.onHit('gate', b, L.castleGate, 400); continue; } // a shot up the gate lane counts as a gate hit
+        this.capture(b, h); return;
+      }
+    }
     // saucers
     for (const h of L.holes) {
       if (h.id === "castle" && !this.gateOpen) continue;
@@ -298,6 +313,7 @@ export class Game {
     };
     for (const r of L.rollovers) sens('ro' + r.id, r.x, r.y, r.r, () => this.rollover(r, b));
     sens('pool', L.pool.x, L.pool.y, L.pool.r, () => this.poolHit(b));
+    if (L.standups) for (const t of L.standups) sens('su' + t.i, t.x, t.y, t.r + 15, () => this.standupHit(t, b));
     for (const t of L.shieldTargets) if (t.sensor) sens('sh' + t.i, t.x, t.y, t.r + 4, () => this.onHit('shield', b, t, 200));
     for (const k of L.kickbacks) {
       const inLane = L.inOutlane({ x: b.x, y: 99999 }) && (k.side === 'L' ? b.x < L.CX : b.x > L.CX);
@@ -315,9 +331,27 @@ export class Game {
     if (!b.launched && b.y < 1100) { b.launched = true; this.onLaunched(b); }
   }
 
+  // lake / glade stand-up targets (tables that define L.standups)
+  standupHit(t, b) {
+    if (this.state !== 'playing') return;
+    this.world.fx('standup', { i: t.i }); this.sound.play('target');
+    this.addScore(5000 * this.mult, t.x, t.y);
+    if (!this.standups[t.i]) {
+      this.standups[t.i] = true;
+      if (L.standups.every((s) => this.standups[s.i])) {
+        this.standups = [];
+        this.mysteryLit = true; this.advanceDwarf();
+        const v = this.addScore(30000);
+        this.ui.message(L.TEXT.standups || 'המטרות הושלמו!', `+${fmt(v)} · ${L.TEXT.mystery} דולק`, '#bfe8ff', 1.8); this.sound.play('magic');
+      }
+    }
+  }
+
   onLaunched() {
     if (this.ballSaveArmed) { this.ballSave = (this.rule && this.rule.ballSave !== undefined) ? this.rule.ballSave : (this.settings.ballSave ?? BALL_SAVE_SECONDS); this.ballSaveArmed = false; }
-    this.skillWindow = 4;
+    this.skillWindow = 5;
+    this.skillBumper = Math.floor(Math.random() * L.bumpers.length); // only this (blinking) bumper scores the skill shot
+    this.world.fx('skillTarget', { i: this.skillBumper });
   }
 
   rollover(r, b) {
@@ -350,6 +384,11 @@ export class Game {
     this.world.fx('splash', { x: b.x, y: b.y, h: 4 });
     this.sound.play('pool');
     this.addScore(this.multiball ? 5000 : 1000);
+    if (this.poolLit) {
+      this.poolLit = false;
+      const v = this.addScore(15000 * this.mult, b.x, b.y);
+      this.ui.message(L.TEXT.poolJackpot || 'ג׳קפוט הבריכה', '+' + fmt(v), '#7fe6ff', 1.4); this.sound.play('jackpot'); this.world.fx('lightshow');
+    } else if (++this.poolCount % 3 === 0) { this.poolLit = true; this.ui.message((L.TEXT.poolJackpot || 'ג׳קפוט הבריכה') + ' דולק', 'עברו שוב בבריכה', '#7fe6ff', 1.4); this.sound.play('magic'); }
   }
 
   kickback(k, b) {
@@ -424,12 +463,12 @@ export class Game {
           this.startMultiball('castle', h);
           return 2.4;
         }
-        this.jackpot(75000, h.x, h.y); this.sound.play('jackpot'); this.world.fx('lightshow');
+        if (this.time - (this.castleJT || -9) > 3) { this.castleJT = this.time; this.jackpot(75000, h.x, h.y); this.sound.play('jackpot'); this.world.fx('lightshow'); }
         return 1.2;
       }
       case 'mystery2':
       case 'mystery': {
-        if (!this.mysteryLit) { this.addScore(5000, h.x, h.y); return 0.8; }
+        if (!this.mysteryLit) { this.addScore(h.tunnel ? 1000 : 5000, h.x, h.y); return h.tunnel ? 0.35 : 0.8; }
         this.mysteryLit = false;
         this.achieve('mystery');
         const awards = [
@@ -465,7 +504,7 @@ export class Game {
         }
         this.addScore(5000, h.x, h.y); this.advanceDwarf();
         this.shot('mine', h.x, h.y);
-        return 1.0;
+        return h.tunnel ? 0.45 : 1.0;
       }
     }
     return 1;
@@ -547,7 +586,8 @@ export class Game {
   }
 
   moodName() {
-    if (this.rule && this.time - this.stats.ballStart < 4) return `🗓 אתגר השבוע: ${this.rule.name}`;
+    if (this.rule && this.rule.champ) { if (this.time - this.stats.ballStart < 4) return `🏆 ${this.rule.name}`; }
+    else if (this.rule && this.time - this.stats.ballStart < 4) return `🗓 אתגר השבוע: ${this.rule.name}`;
     if (this.multiball === 'final') return 'treasure';
     if (this.multiball === 'castle') return 'castle';
     if (this.multiball) return 'multiball';
@@ -573,6 +613,9 @@ export class Game {
       return;
     }
     if (name === 'tower') {
+      const pj = this.addScore(this.progJ, b.x, b.y - 30);
+      this.ui.message('ג׳קפוט מתגבר', '+' + fmt(pj), '#ffe27a', 1.2);
+      this.progJ = 25000;
       const v = this.addScore(30000 * this.mult, b.x, b.y);
       this.towerRampBoost = true;
       this.ui.message(L.TEXT.towerRamp, '+' + fmt(v), '#cfe6ff', 1.1);
@@ -599,6 +642,11 @@ export class Game {
         if (this.multiball === 'wizard') { const j = this.jackpot(75000); this.sound.play('jackpot'); this.world.fx('lightshow'); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.4); }
       }
       this.advanceDwarf(); this.shot('crystal', b.x, b.y);
+      if (++this.streak >= 5 && this.streakT <= 0) {
+        this.streak = 0; this.streakT = 20;
+        this.ui.message(L.TEXT.streak || 'מצב כפול!', '20 שניות · כל ניקוד כפול', '#ff9a40', 2.4);
+        this.sound.play('multiball'); this.world.fx('lightshow'); this.world.fx('streak', { on: true });
+      }
     }
   }
 
@@ -628,6 +676,16 @@ export class Game {
       due.forEach((h) => this.kickOut(h));
     }
     if (this.ballSave > 0) this.ballSave = Math.max(0, this.ballSave - dt);
+    if (this.state === 'playing' && !this.practice) {
+      if (this.streakT > 0) { this.streakT -= dt; if (this.streakT <= 0) { this.world.fx('streak', { on: false }); this.ui.message((L.TEXT.streak || 'מצב כפול') + ' הסתיים', '', '#ff9a40', 1.2); } }
+      this.progJ = Math.min(120000, this.progJ + 400 * dt);
+      const tz = L.trapZone; // a pen the ball can loiter in: after a few seconds it is nudged out
+      if (tz) {
+        const inZ = this.phys.balls.find((o) => o.mode === 'field' && o.x > tz.x0 && o.x < tz.x1 && o.y > tz.y0 && o.y < tz.y1);
+        this.trapT = inZ ? this.trapT + dt : 0;
+        if (inZ && this.trapT > tz.after) { inZ.vx = (tz.out[0] - inZ.x) * 3; inZ.vy = Math.abs(inZ.vy) + 500; this.trapT = 0; this.world.fx('spark', { x: inZ.x, y: inZ.y, color: 0x9ff0ff, n: 16 }); }
+      }
+    }
     if (this.multiball === 'final' && this.state === 'playing') { this.finalT -= dt; if (this.finalT <= 0) this.endMultiball(); }
     if (this.practice && this.state === 'playing' && this.time - this.practiceFeedT > 9) this.feedPractice(); // ball wandered off
     if (this.state === 'playing' && !this.practice && !this.dailyDone && !this.dailyAlready[this.player.id] && this.challenge.done(this.dailySnapshot())) {
@@ -685,7 +743,7 @@ export class Game {
     this.score += bonus;
     this.ui.bonus(bonus, this.bonusX);
     this.ramps = 0;
-    this.combo = 0;
+    this.combo = 0; this.streak = 0; if (this.streakT > 0) { this.streakT = 0; this.world.fx('streak', { on: false }); }
     this.later(2.6, () => this.nextTurn());
   }
 
@@ -744,15 +802,16 @@ export class Game {
       Store.pushHistory(p.id, { t: Date.now(), score: st.score, combo: st.bestCombo, ach: [...st.gameAch], drains: st.stats.drains, shots: st.stats.shots, players: this.players.length });
       return { id: p.id, name: p.name, score: st.score, newRecord, prevBest: prev, best, combo: st.bestCombo, ach: [...st.gameAch], insights: this.insights(st, st.score) };
     });
-    if (this.rule) for (const r of results) Store.addWeekResult(r.name, r.score, this.rule.week);
+    if (this.rule && this.rule.week) for (const r of results) Store.addWeekResult(r.name, r.score, this.rule.week);
     Store.clearSave();
     const r = results[0];
-    this.ui.gameOver({ ...r, players: results.length > 1 ? [...results].sort((a, b) => b.score - a.score) : null, rule: this.rule, week: this.rule ? Store.loadWeek(this.rule.week) : null, codes: this.rule ? results.map((x) => ({ name: x.name, code: Store.resultCode(x.name, x.score, this.rule.week) })) : null });
+    this.ui.gameOver({ ...r, players: results.length > 1 ? [...results].sort((a, b) => b.score - a.score) : null, rule: this.rule && this.rule.week ? this.rule : null, champ: !!(this.rule && this.rule.champ), week: this.rule && this.rule.week ? Store.loadWeek(this.rule.week) : null, codes: this.rule && this.rule.week ? results.map((x) => ({ name: x.name, code: Store.resultCode(x.name, x.score, this.rule.week) })) : null });
   }
 
   // ------------------------------------------------------------------ what to do next
   nextGoal() {
     if (this.practice) { const p = this.practiceStats; return `🎯 אימון ${PRACTICE[this.practice].name}: ${p.hits}/${p.tries}${p.tries ? ` (${Math.round((p.hits / p.tries) * 100)}%)` : ''}`; }
+    if (this.streakT > 0) return `🔥 ${L.TEXT.streak || 'מצב כפול'}: ${Math.ceil(this.streakT)} שניות`;
     if (this.multiball === 'final') return `⚔️ הקרב האחרון: ${Math.ceil(this.finalT)} שניות · כל מכה = ג׳קפוט`;
     if (this.finalReady) return `⚔️ ${L.TEXT.final} מוכן: ${L.TEXT.towerHole}`;
     if (this.multiball === 'castle') return `👑 ${L.TEXT.crystal} = ג׳קפוט (${this.jackpots}/3)`;
@@ -762,7 +821,7 @@ export class Game {
     if (this.towerLocks === 2) return `🔥 עוד נעילה אחת: ${L.TEXT.mb1}`;
     if (this.mysteryLit) return `❓ ${L.TEXT.mystery} דולק`;
     const opts = [
-      [3 - this.castleHits, `🏰 עוד ${3 - this.castleHits} פגיעות ב${L.TEXT.gate}`],
+      [this.gateNeed() - this.castleHits, `🏰 עוד ${this.gateNeed() - this.castleHits} פגיעות ב${L.TEXT.gate}`],
       [3 - this.towerLocks, `🔥 ${L.TEXT.lock} ${this.towerLocks}/3`],
       [(7 - this.dwarfs) / 2, `⛏️ ${L.TEXT.helpers} ${this.dwarfs}/7: רמפות, הקפות ו${L.TEXT.mine}`],
       [this.mage.filter((m) => !m).length, `✨ חסר ב-M-A-G-E: ${'MAGE'.split('').filter((c, i) => !this.mage[i]).join(' ')}`],

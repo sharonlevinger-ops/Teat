@@ -66,7 +66,7 @@ export default function ocean() {
       crystalGlow: [600, 560],
     },
     art: { playfield: 'assets/tables/ocean/playfield.jpg', targets: null, drawHoles: ['castle'],
-      flameColor: [0.2, 0.7, 1.0], flameHot: [0.9, 1.0, 1.0], poolColor: [0.4, 0.85, 1.0], lampDim: false, rails3d: true, targetColor: 0x7fe6ff },
+      flameColor: [0.2, 0.7, 1.0], flameHot: [0.9, 1.0, 1.0], poolColor: [0.4, 0.85, 1.0], lampDim: false, rails3d: true, scoreScale: 0.32, bumperValue: 700, gateHits: 4, targetColor: 0x7fe6ff },
     text: {
       name: 'הממלכה התת-ימית', emoji: '🌊', tag: 'הספינה הטבועה · הצדפה והפנינה · מערת האוצר',
       towerHole: 'פתח הספינה', lock: 'נעילת הספינה', lockSub: 'הספינה הטבועה מתעוררת',
@@ -76,13 +76,15 @@ export default function ocean() {
       crystal: 'רמפת הזכוכית', towerRamp: 'רמפת הספינה', orbit: 'הקפת המדוזות', mine: 'מערת האוצר',
       helpers: 'צדפים', ready: '7 הצדפים מוכנים', readySub: 'היכנסו למערת האוצר!', treasure: 'תיבת האוצר',
       drops: 'שונית האלמוגים נפתחה!', bless: 'ברכת סוסוני הים', bumpers: 'מכפיל מדוזות', bumpersSub: 'המדוזות זוהרות!',
-      final: 'זעם התמנון', mystery: 'מערבולת המסתורין',
+      final: 'זעם התמנון', mystery: 'מערבולת המסתורין', streak: 'גל הזכוכית', poolJackpot: 'ג׳קפוט הפנינה', standups: 'המטרות הושלמו!',
     },
     practice: {
       crystal: { flipper: 'הפליפר השמאלי', feed: { x: 150, y: 878, vx: 0, vy: 260 } },
       towerRamp: { flipper: 'הפליפר הימני', feed: { x: 580, y: 880, vx: 0, vy: 260 } },
       orbit: { flipper: 'הפליפר הימני', feed: { x: 580, y: 880, vx: 0, vy: 260 } },
     },
-    fx: { castle: [380, 600], gate: [380, 655] },
+    fx: { castle: [380, 600], gate: [380, 655], octopus: [590, 230, 515, 430] },
+    trapZone: { x0: 272, y0: 165, x1: 472, y1: 405, after: 4, out: [385, 420] },   // jellyfish pen
+    current: { x: 375, y: 830, rx: 95, ry: 55, force: 420 },                            // sea current above the flippers
   });
 }

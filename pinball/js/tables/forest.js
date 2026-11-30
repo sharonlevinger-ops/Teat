@@ -101,7 +101,7 @@ export default function forest() {
   const ID = 'forest';
   const ART = {
     playfield: 'assets/playfield.jpg', targets: ['assets/target0.png', 'assets/target1.png', 'assets/target2.png'],
-    drawHoles: [], flameColor: [0.1, 0.35, 1.0], flameHot: [0.75, 0.95, 1.0], poolColor: [0.35, 0.8, 1.0], lampDim: true,
+    drawHoles: [], scoreScale: 1, bumperValue: 1000, flameColor: [0.1, 0.35, 1.0], flameHot: [0.75, 0.95, 1.0], poolColor: [0.35, 0.8, 1.0], lampDim: true,
   };
   const TEXT = {
     name: 'היער והטירה', emoji: '🌲', tag: 'מגדל המכשף · הטירה והנסיכה · מכרה הגמדים',
@@ -112,7 +112,7 @@ export default function forest() {
     crystal: 'רמפת הקריסטל', towerRamp: 'רמפת המגדל', orbit: 'הקפת היער', mine: 'המכרה',
     helpers: 'גמדים', ready: '7 הגמדים מוכנים', readySub: 'היכנסו למכרה למטמון!', treasure: 'מטמון הגמדים',
     drops: 'מגני הנסיך נפלו!', bless: 'ברכת הנסיך', bumpers: 'מכפיל פטריות', bumpersSub: 'הנבגים זוהרים!',
-    final: 'הקרב האחרון', mystery: 'חור המסתורין',
+    final: 'הקרב האחרון', mystery: 'חור המסתורין', streak: 'קסם הקריסטל', poolJackpot: 'ג׳קפוט בריכת הקסם', standups: 'המטרות הושלמו!',
   };
   const PRACTICE = {
     crystal: { flipper: 'הפליפר השמאלי', feed: { x: 126, y: 942, vx: 0, vy: 260 } },
@@ -121,7 +121,8 @@ export default function forest() {
   };
   const FX = { castle: [540, 300], gate: [527, 455] };
   const gates = [];
-  return { ID, ART, TEXT, PRACTICE, FX, gates, i, cx, cy, a: [cx - ux * half, cy - uy * half], b: [cx + ux * half, cy + uy * half], nx: -uy, ny: ux };
+  const standups = [], trapZone = null, current = null;
+  return { ID, ART, TEXT, PRACTICE, FX, gates, standups, trapZone, current, i, cx, cy, a: [cx - ux * half, cy - uy * half], b: [cx + ux * half, cy + uy * half], nx: -uy, ny: ux };
   });
   const TARGET_SPRITE = { x0: 552, y0: 470, x1: 640, y1: 604 };
 
@@ -133,7 +134,7 @@ export default function forest() {
   const ID = 'forest';
   const ART = {
     playfield: 'assets/playfield.jpg', targets: ['assets/target0.png', 'assets/target1.png', 'assets/target2.png'],
-    drawHoles: [], flameColor: [0.1, 0.35, 1.0], flameHot: [0.75, 0.95, 1.0], poolColor: [0.35, 0.8, 1.0], lampDim: true,
+    drawHoles: [], scoreScale: 1, bumperValue: 1000, flameColor: [0.1, 0.35, 1.0], flameHot: [0.75, 0.95, 1.0], poolColor: [0.35, 0.8, 1.0], lampDim: true,
   };
   const TEXT = {
     name: 'היער והטירה', emoji: '🌲', tag: 'מגדל המכשף · הטירה והנסיכה · מכרה הגמדים',
@@ -144,7 +145,7 @@ export default function forest() {
     crystal: 'רמפת הקריסטל', towerRamp: 'רמפת המגדל', orbit: 'הקפת היער', mine: 'המכרה',
     helpers: 'גמדים', ready: '7 הגמדים מוכנים', readySub: 'היכנסו למכרה למטמון!', treasure: 'מטמון הגמדים',
     drops: 'מגני הנסיך נפלו!', bless: 'ברכת הנסיך', bumpers: 'מכפיל פטריות', bumpersSub: 'הנבגים זוהרים!',
-    final: 'הקרב האחרון', mystery: 'חור המסתורין',
+    final: 'הקרב האחרון', mystery: 'חור המסתורין', streak: 'קסם הקריסטל', poolJackpot: 'ג׳קפוט בריכת הקסם', standups: 'המטרות הושלמו!',
   };
   const PRACTICE = {
     crystal: { flipper: 'הפליפר השמאלי', feed: { x: 126, y: 942, vx: 0, vy: 260 } },
@@ -153,7 +154,8 @@ export default function forest() {
   };
   const FX = { castle: [540, 300], gate: [527, 455] };
   const gates = [];
-  return { ID, ART, TEXT, PRACTICE, FX, gates, i, x, y, r, cx: x, cy: y, lamp: i === 2 ? mv('shield', [495, 902]) : [x, y] };
+  const standups = [], trapZone = null, current = null;
+  return { ID, ART, TEXT, PRACTICE, FX, gates, standups, trapZone, current, i, x, y, r, cx: x, cy: y, lamp: i === 2 ? mv('shield', [495, 902]) : [x, y] };
   });
 
   const castleGate = { a: [505, 461], b: [548, 461], x: 527, y: 450 };
@@ -225,7 +227,7 @@ export default function forest() {
   const ID = 'forest';
   const ART = {
     playfield: 'assets/playfield.jpg', targets: ['assets/target0.png', 'assets/target1.png', 'assets/target2.png'],
-    drawHoles: [], flameColor: [0.1, 0.35, 1.0], flameHot: [0.75, 0.95, 1.0], poolColor: [0.35, 0.8, 1.0], lampDim: true,
+    drawHoles: [], scoreScale: 1, bumperValue: 1000, flameColor: [0.1, 0.35, 1.0], flameHot: [0.75, 0.95, 1.0], poolColor: [0.35, 0.8, 1.0], lampDim: true,
   };
   const TEXT = {
     name: 'היער והטירה', emoji: '🌲', tag: 'מגדל המכשף · הטירה והנסיכה · מכרה הגמדים',
@@ -236,7 +238,7 @@ export default function forest() {
     crystal: 'רמפת הקריסטל', towerRamp: 'רמפת המגדל', orbit: 'הקפת היער', mine: 'המכרה',
     helpers: 'גמדים', ready: '7 הגמדים מוכנים', readySub: 'היכנסו למכרה למטמון!', treasure: 'מטמון הגמדים',
     drops: 'מגני הנסיך נפלו!', bless: 'ברכת הנסיך', bumpers: 'מכפיל פטריות', bumpersSub: 'הנבגים זוהרים!',
-    final: 'הקרב האחרון', mystery: 'חור המסתורין',
+    final: 'הקרב האחרון', mystery: 'חור המסתורין', streak: 'קסם הקריסטל', poolJackpot: 'ג׳קפוט בריכת הקסם', standups: 'המטרות הושלמו!',
   };
   const PRACTICE = {
     crystal: { flipper: 'הפליפר השמאלי', feed: { x: 126, y: 942, vx: 0, vy: 260 } },
@@ -245,5 +247,6 @@ export default function forest() {
   };
   const FX = { castle: [540, 300], gate: [527, 455] };
   const gates = [];
-  return { ID, ART, TEXT, PRACTICE, FX, gates, IMG, BALL_R, CX, STRUCTURE_MOVES, FIELD, walls, TOWER_POLY, CASTLE_POLY, MINE_POLY, SLING_L, SLING_R, CENTER_POST, posts, slings, bumpers, MUSH_SPRITES, flippers, dropTargets, TARGET_SPRITE, shieldTargets, castleGate, holes, spinner, rollovers, kickbacks, pool, ramps, PLUNGER, DRAIN_Y, inOutlane, LAMPS };
+  const standups = [], trapZone = null, current = null;
+  return { ID, ART, TEXT, PRACTICE, FX, gates, standups, trapZone, current, IMG, BALL_R, CX, STRUCTURE_MOVES, FIELD, walls, TOWER_POLY, CASTLE_POLY, MINE_POLY, SLING_L, SLING_R, CENTER_POST, posts, slings, bumpers, MUSH_SPRITES, flippers, dropTargets, TARGET_SPRITE, shieldTargets, castleGate, holes, spinner, rollovers, kickbacks, pool, ramps, PLUNGER, DRAIN_Y, inOutlane, LAMPS };
 }

@@ -51,7 +51,8 @@ export function makeTable(spec) {
   return {
     IMG, BALL_R, CX, FIELD, walls, CENTER_POST, posts, slings, flippers, dropTargets, shieldTargets,
     SLING_L: lo.slingL, SLING_R: lo.slingR, inOutlane, gates: [], MUSH_SPRITES: [], TARGET_SPRITE: null,
-    bumpers: spec.bumpers.map(([x, y, r, color]) => ({ x, y, r, color, cap: [x, y - 4] })),
+    bumpers: spec.bumpers.map(([x, y, r, color, weak]) => ({ x, y, r, color, weak: !!weak, cap: [x, y - 4] })),
+    standups: (spec.standups || []).map(([x, y, r], i) => ({ i, x, y, r })), trapZone: spec.trapZone || null, current: spec.current || null,
     castleGate: spec.castleGate, holes: spec.holes, spinner: spec.spinner || null,
     rollovers: spec.rollovers, kickbacks: spec.kickbacks, pool: spec.pool, ramps: spec.ramps,
     PLUNGER: { x: (FIELD.laneIn + FIELD.laneOut) / 2, y: 1212 }, DRAIN_Y: lo.drainY,

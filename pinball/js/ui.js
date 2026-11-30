@@ -138,6 +138,10 @@ export class UI {
     $('#quickBest').innerHTML = `🏆 שיא של ${esc(m.bestName)}: <b>${fmt(best.score || 0)}</b>${d.streak ? ` · 🔥 רצף ${d.streak}` : ''}${d.doneToday ? ' · ✅ אתגר היום' : ''}`;
     $('#weeklyLbl').textContent = m.weekly ? `🗓 אתגר השבוע: ${m.weekly.name}` : '';
     $('#btnContinue').hidden = !m.hasSave;
+    $('#champLbl').textContent = m.champ ? `· בתהליך: לוח ${m.champ.idx + 1}/4` : m.champBest && m.champBest.total ? `· שיא ${fmt(m.champBest.total)}` : '';
+    const nag = $('#backupNag');
+    nag.hidden = !(m.backupDays === null ? m.games >= 3 : m.backupDays >= 30);
+    nag.textContent = m.backupDays === null ? '💾 עוד לא גיביתם את השיאים · להגדרות' : `💾 עברו ${m.backupDays} ימים מהגיבוי האחרון · לגיבוי`;
     $('#btnStart').textContent = sel.length > 1 ? `שחק (${sel.length} שחקנים)` : 'שחק';
     $('#installHint').hidden = !!m.standalone;
     $('#title').classList.add('show');
@@ -205,7 +209,7 @@ export class UI {
     this.renderRules();
     const el = $('#rulesLive');
     if (game.state !== 'playing' || game.practice) { el.textContent = ''; return; }
-    el.innerHTML = `<b>עכשיו:</b> ${esc(game.nextGoal())}<br>${esc(L.TEXT.lock)} ${game.towerLocks}/3 · ${esc(L.TEXT.gate)} ${game.gateOpen ? 'פתוח' : game.castleHits + '/3'} · ${esc(L.TEXT.helpers)} ${game.dwarfs}/7 · M-A-G-E ${game.mage.filter(Boolean).length}/4${game.finalReady ? ' · ⚔️ הקרב האחרון מוכן' : ''}`;
+    el.innerHTML = `<b>עכשיו:</b> ${esc(game.nextGoal())}<br>${esc(L.TEXT.lock)} ${game.towerLocks}/3 · ${esc(L.TEXT.gate)} ${game.gateOpen ? 'פתוח' : game.castleHits + '/' + game.gateNeed()} · ${esc(L.TEXT.helpers)} ${game.dwarfs}/7 · M-A-G-E ${game.mage.filter(Boolean).length}/4${game.finalReady ? ' · ⚔️ הקרב האחרון מוכן' : ''}`;
   }
 
   practiceOver(key, st) {

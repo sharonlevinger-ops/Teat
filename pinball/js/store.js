@@ -167,6 +167,18 @@ export function importAll(b) {
   } catch { return -1; }
 }
 
+// ------------------------------------------------------------------ four-tables championship
+const CHAMP = 'fcp_champ_v1';
+export function loadChamp() { const c = read(CHAMP, null); return c && Array.isArray(c.order) ? c : null; }
+export function saveChamp(c) { write(CHAMP, c); }
+export function clearChamp() { remove(CHAMP); }
+export function loadChampBest() { return read('fcp_champ_best', { total: 0, per: {} }); }
+export function saveChampBest(b) { write('fcp_champ_best', b); }
+
+// ------------------------------------------------------------------ backup reminder
+export function markBackup() { write('fcp_last_backup', Date.now()); }
+export function daysSinceBackup() { const t = read('fcp_last_backup', 0); return t ? Math.floor((Date.now() - t) / 86400000) : null; }
+
 // ------------------------------------------------------------------ seasons (change every month)
 export const SEASONS = [
   { name: 'חורף כחול', tint: 0xe2ecff, sparkle: 0xcfe8ff },        // Jan

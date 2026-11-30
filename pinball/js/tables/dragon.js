@@ -9,13 +9,14 @@ export default function dragon() {
     plunger: { laneTop: 300 },
     walls: [
       [[55, 1050], [55, 420]],                                         // left wall
+      [[55, 834], [72, 850]],                                          // lane deflector: falling balls lean toward the inlane
       [[288, 175], [330, 112], [430, 110], [482, 152]],                // top of the fire-crystal glade
       [[652, 480], [652, 1050]],                                       // right wall
     ],
     solids: [
       [[55, 60], [170, 60], [240, 120], [288, 175], [290, 300], [262, 380], [200, 420], [120, 430], [55, 430]],                                         // volcano
       [[482, 152], [520, 92], [600, 92], [660, 110], [660, 480], [542, 480], [542, 446], [498, 446], [498, 470], [470, 330]],               // dragon lair (gate pocket)
-      [[505, 805], [528, 770], [652, 640], [652, 860], [605, 885], [548, 860], [505, 835]],                                       // knights' camp
+      [[505, 805], [528, 770], [652, 640], [652, 832], [612, 856], [548, 860], [505, 835]],                                       // knights' camp
       [[116, 700], [230, 650], [280, 700], [285, 760], [230, 760], [196, 750], [140, 750], [140, 790], [116, 800]],                                       // dwarven forge
     ],
     posts: [{ x: 325, y: 712, r: 6 }, { x: 455, y: 778, r: 6 }],
@@ -26,7 +27,7 @@ export default function dragon() {
       slingL: [[178, 905], [172, 1015], [244, 1045]], slingR: [[566, 905], [572, 1015], [500, 1045]],
       guideL: [[100, 880], [100, 1040], [240, 1115]], guideR: [[612, 880], [612, 1040], [504, 1115]],
     },
-    bumpers: [[375, 178, 26, 0xff9a30], [310, 235, 26, 0xffb040], [440, 235, 26, 0xff8020], [375, 292, 26, 0xffc050]],
+    bumpers: [[375, 178, 26, 0xff9a30], [310, 235, 26, 0xffb040], [440, 235, 26, 0xff8020], [375, 292, 26, 0xffc050, true]],
     drops: { centers: [[226, 462], [252, 479], [278, 496]], dir: [0.84, 0.54] },
     shields: [[628, 895, 16, true], [628, 960, 16, true], [628, 1020, 16, true]], // rollover shields in the right outlane
     castleGate: { a: [498, 474], b: [542, 474], x: 520, y: 460 },
@@ -62,7 +63,7 @@ export default function dragon() {
       crystalGlow: [600, 560],
     },
     art: { playfield: 'assets/tables/dragon/playfield.jpg', targets: null, drawHoles: ['tower', 'castle'],
-      flameColor: [1.0, 0.35, 0.05], flameHot: [1.0, 0.9, 0.5], poolColor: [1.0, 0.75, 0.3], lampDim: false, rails3d: true, targetColor: 0xff8a3a },
+      flameColor: [1.0, 0.35, 0.05], flameHot: [1.0, 0.9, 0.5], poolColor: [1.0, 0.75, 0.3], lampDim: false, rails3d: true, scoreScale: 0.6, bumperValue: 400, targetColor: 0xff8a3a },
     text: {
       name: 'הר הדרקון', emoji: '🐉', tag: 'הר הגעש · מאורת הדרקון · נפחיית הגמדים',
       towerHole: 'פתח הר הגעש', lock: 'נעילת לבה', lockSub: 'הר הגעש מתעורר',
@@ -72,7 +73,7 @@ export default function dragon() {
       crystal: 'רמפת האש', towerRamp: 'מסלול הלבה', orbit: 'הקפת ההר', mine: 'הנפחייה',
       helpers: 'גבישים', ready: '7 הגבישים מוכנים', readySub: 'היכנסו לנפחייה!', treasure: 'אוצר הדרקון',
       drops: 'מחסום האבן נפל!', bless: 'ברכת האבירים', bumpers: 'מכפיל אש', bumpersSub: 'הגבישים בוערים!',
-      final: 'קרב הדרקון', mystery: 'בור הלבה',
+      final: 'קרב הדרקון', mystery: 'בור הלבה', streak: 'נשימת הדרקון', poolJackpot: 'ג׳קפוט אגם הזהב', standups: 'המטרות הושלמו!',
     },
     practice: {
       crystal: { flipper: 'הפליפר השמאלי', feed: { x: 140, y: 905, vx: 0, vy: 260 } },

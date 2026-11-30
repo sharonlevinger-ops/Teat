@@ -15,14 +15,15 @@ export const TABLES = [
 export let IMG, BALL_R, CX, FIELD, walls, CENTER_POST, posts, slings, bumpers, flippers, dropTargets, shieldTargets,
   castleGate, holes, spinner, rollovers, kickbacks, pool, ramps, PLUNGER, DRAIN_Y, inOutlane, LAMPS, gates,
   SLING_L, SLING_R, MUSH_SPRITES, TARGET_SPRITE, TOWER_POLY, CASTLE_POLY, MINE_POLY, STRUCTURE_MOVES,
-  ID, ART, TEXT, PRACTICE, FX;
+  ID, ART, TEXT, PRACTICE, FX, standups, trapZone, current;
 
 export function useTable(id) {
   const t = (TABLES.find((x) => x.id === id) || TABLES[0]).build();
   ({ IMG, BALL_R, CX, FIELD, walls, CENTER_POST, posts, slings, bumpers, flippers, dropTargets, shieldTargets,
     castleGate, holes, spinner, rollovers, kickbacks, pool, ramps, PLUNGER, DRAIN_Y, inOutlane, LAMPS, gates,
     SLING_L, SLING_R, MUSH_SPRITES, TARGET_SPRITE, TOWER_POLY, CASTLE_POLY, MINE_POLY, STRUCTURE_MOVES,
-    ID, ART, TEXT, PRACTICE, FX } = t);
+    ID, ART, TEXT, PRACTICE, FX, standups, trapZone, current } = t);
+  standups ??= []; trapZone ??= null; current ??= null;
   TOWER_POLY ??= []; CASTLE_POLY ??= []; MINE_POLY ??= []; MUSH_SPRITES ??= []; gates ??= [];
   return ID;
 }

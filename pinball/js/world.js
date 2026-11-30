@@ -118,6 +118,15 @@ export class World {
     this.buildOverlays();
     this.buildTowerArrow();
     if (L.ART.rails3d) this.buildRails3D();
+    this.skillI = -1; this.streakOn = false;
+    // stand-up targets (frost crystals etc.): glowing faceted pillars
+    this.standupMeshes = (L.standups || []).map((t) => {
+      const mat = new THREE.MeshPhysicalMaterial({ color: 0xbfe8ff, emissive: 0x5ab8ff, emissiveIntensity: 0.5, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.9, flatShading: true });
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(t.r * S, 0), mat); m.scale.y = 2.2; m.position.copy(V(t.x, t.y, t.r * 1.6)); m.castShadow = true;
+      this.add(m); return { m, mat, hit: 0 };
+    });
+    // octopus glow (tables that have one)
+    if (L.FX.octopus) this.octoGlow = this.glow(L.FX.octopus[0], L.FX.octopus[1], 260, 0xb070ff);
     this.buildCorridorGuide();
     this.shieldFlash = [0, 0, 0];
     this.ringFx = [];
@@ -474,6 +483,10 @@ export class World {
       case 'treasure': { const h = L.holes.find((o) => o.id === 'mine'); this.particles.emit(V(h.x, h.y, 30), 0xffd24a, 90, 2.2, 1.4, 0.1, 1.6); this.shake = Math.max(this.shake || 0, 1); break; }
       case 'crystal': this.crystalFlash = 1; break;
       case 'lightshow': this.showT = 1.6; break;
+      case 'skillTarget': this.skillI = data.i; break;
+      case 'standup': { const sm = this.standupMeshes[data.i]; if (sm) { sm.hit = 1; const t = L.standups[data.i]; this.particles.emit(V(t.x, t.y, 20), 0xdff4ff, 18, 1.1, 0.6, 0.06); } break; }
+      case 'streak': this.streakOn = !!data.on; break;
+      case 'octopus': this.octoFlash = 1; this.particles.emit(V(L.FX.octopus[0], L.FX.octopus[1], 40), 0xc890ff, 22, 1.2, 0.9, 0.08, 1, 0.3); break;
       case 'postVisible': if (this.centerPost) { this.centerPost.visible = data.on; this.centerPost.scale.setScalar(data.small ? 0.6 : 1); } break;
       case 'ring': this.ringFx.push({ m: this.glow(data.x, data.y, 30, 0xffe2a0, 5), t: 0 }); break;
       case 'burst': if (p) this.particles.emit(p, data.color ?? 0xffffff, data.n ?? 40, data.speed ?? 2, 1.1, 0.1, 1.5); break;
@@ -512,10 +525,16 @@ export class World {
     this.flameGlow.material.opacity = 0.25 * this.flameBoost * c.glow * (0.85 + Math.sin(t * 13) * 0.1 + Math.sin(t * 5.3) * 0.08);
     this.ripple = Math.max(0, (this.ripple || 0) - dt * 0.8);
     this.waterMat.uniforms.time.value = t; this.waterMat.uniforms.ripple.value = this.ripple;
-    for (const bg of this.bumperGlows) {
+    const skillOn = game && game.skillWindow > 0 && this.skillI >= 0;
+    this.bumperGlows.forEach((bg, i) => {
       bg.flash = Math.max(0, bg.flash - dt * 5);
-      bg.m.material.opacity = 0.12 * c.glow + ((game?.mult || 1) - 1) * 0.06 + bg.flash * 0.9;
-    }
+      const blink = skillOn && i === this.skillI ? (Math.sin(t * 14) > 0 ? 1 : 0.15) : 0; // the skill-shot bumper blinks
+      bg.m.material.opacity = 0.12 * c.glow + ((game?.mult || 1) - 1) * 0.06 + bg.flash * 0.9 + blink * 0.9;
+    });
+    for (const sm of this.standupMeshes) { sm.hit = Math.max(0, sm.hit - dt * 4); sm.mat.emissiveIntensity = 0.5 + sm.hit * 2.5 + Math.sin(t * 2) * 0.1; sm.m.rotation.y += dt * 0.4; }
+    if (this.octoGlow) { this.octoFlash = Math.max(0, (this.octoFlash || 0) - dt * 2); this.octoGlow.material.opacity = 0.08 + this.octoFlash * 0.7 + (game?.multiball ? 0.15 + Math.sin(t * 3) * 0.1 : 0); this.octoGlow.visible = true; }
+    if (this.streakOn) { this.showT = Math.max(this.showT || 0, 0.05); if (rnd() < dt * 20) this.particles.emit(V(80 + rnd() * 600, 200 + rnd() * 900, 20), 0xff9a40, 1, 0.5, 0.8, 0.06, 1.2, -0.2); }
+    if (L.current && rnd() < dt * 6) this.particles.emit(V(L.current.x + (rnd() - 0.5) * L.current.rx * 2, L.current.y + (rnd() - 0.5) * L.current.ry * 2, 6), 0xbff4ff, 1, 0.25, 1.4, 0.05, 1, -0.1);
     for (const sg of this.slingGlows) { sg.kick = Math.max(0, sg.kick - dt * 6); sg.m.material.opacity = sg.kick * 0.8; sg.m.visible = sg.kick > 0.01; }
     for (const d of this.dropMeshes) {
       d.down += (d.target - d.down) * Math.min(1, dt * 14);

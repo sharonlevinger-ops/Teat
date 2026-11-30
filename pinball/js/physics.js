@@ -72,6 +72,7 @@ export class Physics {
     }
     for (const p of L.posts) this.circles.push({ x: p.x, y: p.y, r: p.r, e: 0.7, kind: 'post', enabled: true });
     for (const b of L.bumpers) this.circles.push({ x: b.x, y: b.y, r: b.r, e: 0.5, kind: 'bumper', tag: b, enabled: true });
+    for (const t of L.standups || []) this.circles.push({ x: t.x, y: t.y, r: t.r, e: 0.55, kind: 'post', tag: t, enabled: true });
     for (const s of L.slings) {
       const g = seg(s.a[0], s.a[1], s.b[0], s.b[1], { kind: 'sling', tag: s, e: 0.6, t: 4 });
       // normal pointing toward the centre of the table
@@ -148,6 +149,11 @@ export class Physics {
       // light rolling resistance
       const damp = 1 - 0.06 * h;
       b.vx *= damp; b.vy *= damp;
+      // table effects: a water current pushes sideways; ice makes the ball glide a little faster
+      const cu = L.current;
+      if (cu && ((b.x - cu.x) / cu.rx) ** 2 + ((b.y - cu.y) / cu.ry) ** 2 < 1) { this.cuT = (this.cuT || 0) + h; b.vx += Math.sin(this.cuT * 0.7) * cu.force * h; }
+      const ic = L.ART.iceSlide && L.pool;
+      if (ic && ((b.x - ic.x) / ic.rx) ** 2 + ((b.y - ic.y) / ic.ry) ** 2 < 1) { const g = 1 + 0.12 * h; b.vx *= g; b.vy *= g; }
       const sp = Math.hypot(b.vx, b.vy);
       if (sp > MAX_SPEED) { b.vx *= MAX_SPEED / sp; b.vy *= MAX_SPEED / sp; }
       b.x += b.vx * h; b.y += b.vy * h;
@@ -240,7 +246,7 @@ export class Physics {
       if (ky < -0.55) { kx += (Math.abs(nx) > 0.05 ? Math.sign(nx) : Math.random() < 0.5 ? -1 : 1) * 0.9; const l = Math.hypot(kx, ky); kx /= l; ky /= l; }
       { const a = (Math.random() - 0.5) * 0.35, c = Math.cos(a), s2 = Math.sin(a); const rx = kx * c - ky * s2; ky = kx * s2 + ky * c; kx = rx; }
       const vn = b.vx * kx + b.vy * ky;
-      const want = 860;
+      const want = c.tag && c.tag.weak ? 640 : 860;
       if (vn < want) { b.vx += kx * (want - vn); b.vy += ky * (want - vn); }
       this.handlers.onHit?.('bumper', b, c.tag, Math.max(imp, 200));
     } else if (imp > (c.kind === 'shield' ? 25 : 80)) this.handlers.onHit?.(c.kind, b, c.tag || c, imp);

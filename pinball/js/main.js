@@ -16,7 +16,7 @@ import * as L from './layout.js';
 const $ = (s) => document.querySelector(s);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const CAM_KEY = 'fcp_cam2';
-export const APP_VERSION = '4.4.0';
+export const APP_VERSION = '5.0.0';
 
 async function boot() {
   const canvas = $('#gl');
@@ -213,6 +213,7 @@ async function boot() {
       daily: { challenge: Store.todayChallenge(), ...Store.dailyStatus(first) },
       hist: Store.historySummary(Store.loadHistory(first)), hasSave: (() => { const sv = Store.loadSave(); return !!sv && (sv.table || 'forest') === L.ID; })(), standalone,
       season: Store.currentSeason(), weekly: Store.weeklyRule(),
+      champ: Store.loadChamp(), champBest: Store.loadChampBest(), backupDays: Store.daysSinceBackup(), games: Store.loadBest(first).games || 0,
     });
   }
   ui.on.togglePlayer = (id) => {
@@ -250,6 +251,35 @@ async function boot() {
   // profile, weekly challenge
   tap('#btnProfile', () => ui.renderProfile());
   tap('#btnWeekly', () => { const r = Store.weeklyRule(); ui.renderWeekly(r, Store.loadWeek(r.week)); $('#codeMsg').textContent = ''; });
+  // ---------------- four-tables championship: one ball on every table, total score
+  const CHAMP_RULE = (c) => ({ champ: true, balls: 1, name: `אליפות · לוח ${c.idx + 1}/4: ${L.TEXT.name}` });
+  function champGo(c) { Store.saveChamp(c); if (c.order[c.idx] !== L.ID) { Store.saveTableId(c.order[c.idx]); $('#loading').classList.remove('hide'); $('#loadTxt').textContent = `אליפות: ${L.TABLES.find((t) => t.id === c.order[c.idx]).name}…`; setTimeout(() => location.reload(), 60); return; } champPlay(c); }
+  function champPlay(c) { Store.clearSave(); ruleOverride = null; applySettings(); begin(() => game.startGame({ players: [c.player], rule: CHAMP_RULE(c) })); }
+  tap('#btnChamp', () => {
+    const cur = Store.loadChamp();
+    if (cur) { champGo(cur); return; }
+    const p = game.profiles, id = p.selected[0];
+    champGo({ order: L.TABLES.map((t) => t.id), idx: 0, scores: {}, player: { id, name: Store.profileName(p, id) }, t: Date.now() });
+  });
+  tap('#backupNag', () => { ui.renderSettings(settings); ui.showScreen('settingsScr'); });
+  const uiGameOver = ui.gameOver.bind(ui);
+  ui.gameOver = (r) => {
+    const c = Store.loadChamp();
+    if (!r.champ || !c) { uiGameOver(r); return; }
+    c.scores[L.ID] = r.score; c.idx++;
+    if (c.idx < c.order.length) {
+      const next = L.TABLES.find((t) => t.id === c.order[c.idx]);
+      ui.message(`${L.TEXT.name}: ${r.score.toLocaleString('en-US')}`, `הלוח הבא: ${next.emoji} ${next.name}`, '#ffe08a', 3);
+      Store.saveChamp(c); setTimeout(() => champGo(c), 3200); return;
+    }
+    Store.clearChamp();
+    const total = Object.values(c.scores).reduce((a, b) => a + b, 0);
+    const best = Store.loadChampBest(); const rec = total > (best.total || 0);
+    if (rec) Store.saveChampBest({ total, per: c.scores });
+    uiGameOver({ ...r, score: total, newRecord: rec, prevBest: best.total || 0, best: { ...r.best, score: Math.max(total, best.total || 0) }, name: c.player.name,
+      players: c.order.map((id) => { const t = L.TABLES.find((x) => x.id === id); return { name: `${t.emoji} ${t.name}`, score: c.scores[id] || 0 }; }), insights: ['🏆 סך הכל ארבעת הלוחות'], ach: r.ach });
+  };
+
   tap('#btnWeeklyPlay', () => { ui.showScreen('weeklyScr', false); start(Store.weeklyRule()); });
   tap('#btnCodeAdd', () => {
     const r = Store.weeklyRule(), res = Store.parseResultCode($('#codeIn').value);
@@ -268,7 +298,7 @@ async function boot() {
   // backup / restore
   let lastBackup = '';
   tap('#btnBackup', () => {
-    lastBackup = Store.backupToText(Store.exportAll());
+    lastBackup = Store.backupToText(Store.exportAll()); Store.markBackup();
     const ta = $('#backupText'); ta.hidden = false; ta.value = lastBackup; ta.readOnly = true;
     $('#backupActs').hidden = false; $('#restoreActs').hidden = true;
     $('#backupMsg').textContent = 'שמרו את הקוד במקום בטוח (פתקים, הודעה לעצמכם).';
@@ -329,6 +359,7 @@ async function boot() {
   // ---------------------------------------------------------------- loop
   world.setSeason(Store.currentSeason());
   refreshTitle();
+  { const c = Store.loadChamp(); if (c && c.idx > 0 && c.order[c.idx] === L.ID && sessionStorage.getItem('fcp_champ_auto') !== String(c.idx)) { try { sessionStorage.setItem('fcp_champ_auto', String(c.idx)); } catch { /* ignore */ } setTimeout(() => champPlay(c), 400); } }
   $('#loading').classList.add('hide');
   let last = performance.now();
   let fpsAcc = 0, fpsN = 0, lowT = 0;

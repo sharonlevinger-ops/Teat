@@ -8,7 +8,8 @@ export default function ice() {
     field: { left: 52, laneIn: 664, laneOut: 708 },
     plunger: { laneTop: 405 },
     walls: [
-      [[52, 1050], [52, 340]],                                         // left wall (cliff covers above)
+      [[52, 1050], [52, 340]],
+      [[52, 832], [70, 848]],                                          // lane deflector: falling balls lean toward the inlane                                         // left wall (cliff covers above)
       [[228, 182], [300, 176], [380, 174], [455, 178], [466, 204]],    // top of the snowflake glade
       [[650, 425], [650, 1050]],                                       // right wall
     ],
@@ -29,9 +30,10 @@ export default function ice() {
     bumpers: [[275, 258, 30, 0x9fd8ff], [385, 248, 30, 0xd8c8ff], [335, 350, 30, 0x7fffe0]],
     drops: { centers: [[294, 455], [320, 472], [346, 489]], dir: [0.84, 0.54] },
     shields: [[498, 918, 17], [460, 978, 17], [536, 992, 15]],
+    standups: [[292, 742, 12], [375, 752, 12], [458, 742, 12]],   // frost crystals on the lake shore
     castleGate: { a: [512, 402], b: [548, 402], x: 530, y: 386 },
     holes: [
-      { id: 'tower', x: 138, y: 368, r: 16, kick: { vx: 60, vy: 620 }, out: [146, 384] },
+      { id: 'tower', x: 138, y: 368, r: 16, kick: { vx: 60, vy: 620 }, out: [146, 384], approach: { y: 425, x0: 125, x1: 270 } },
       { id: 'castle', x: 530, y: 378, r: 16, kick: { vx: -200, vy: 820 }, out: [530, 420] },
       { id: 'mystery', x: 455, y: 505, r: 17, kick: { vx: -300, vy: 600 } },
       { id: 'mine', x: 175, y: 835, r: 19, kick: { vx: 0, vy: 260 }, out: [150, 905], tunnel: true },
@@ -63,7 +65,7 @@ export default function ice() {
       crystalGlow: [620, 560],
     },
     art: { playfield: 'assets/tables/ice/playfield.jpg', targets: null, drawHoles: ['castle', 'mystery'],
-      flameColor: [0.2, 0.6, 1.0], flameHot: [0.85, 0.97, 1.0], poolColor: [0.45, 1.0, 0.8], lampDim: false, rails3d: true, targetColor: 0x9fd8ff },
+      flameColor: [0.2, 0.6, 1.0], flameHot: [0.85, 0.97, 1.0], poolColor: [0.45, 1.0, 0.8], lampDim: false, rails3d: true, iceSlide: true, scoreScale: 0.75, bumperValue: 1200, targetColor: 0x9fd8ff },
     text: {
       name: 'ארמון הקרח', emoji: '❄️', tag: 'מאורת הזאבים · ארמון הקרח · מערת הקרח',
       towerHole: 'מאורת הזאבים', lock: 'נעילת זאב', lockSub: 'הזאבים מתעוררים',
@@ -73,7 +75,7 @@ export default function ice() {
       crystal: 'רמפת הקרח', towerRamp: 'מסלול הצוק', orbit: 'הקפת השלג', mine: 'מערת הקרח',
       helpers: 'פתיתים', ready: '7 הפתיתים מוכנים', readySub: 'היכנסו למערת הקרח!', treasure: 'אוצר הקרח',
       drops: 'חומת הקרח נפלה!', bless: 'ברכת המגינים', bumpers: 'מכפיל פתיתים', bumpersSub: 'השלג מנצנץ!',
-      final: 'סערת השלג', mystery: 'בור הקרח',
+      final: 'סערת השלג', mystery: 'בור הקרח', streak: 'סופת קרח', poolJackpot: 'ג׳קפוט האגם הקפוא', standups: 'גבישי הכפור נשברו!',
     },
     practice: {
       crystal: { flipper: 'הפליפר השמאלי', feed: { x: 150, y: 905, vx: 0, vy: 260 } },
