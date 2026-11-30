@@ -423,6 +423,8 @@ export class World {
     }
   }
 
+  setSeason(season) { this.seasonTint = new THREE.Color(season.tint); this.seasonSparkle = season.sparkle; }
+
   setMood(name, instant = false) {
     // the art keeps its true colours; moods tint it very gently and drive the glows
     const moods = {
@@ -445,6 +447,7 @@ export class World {
     const c = this.moodCur, k = Math.min(1, dt * 2.5);
     c.tint.lerp(this.moodTarget.tint, k); c.glow += (this.moodTarget.glow - c.glow) * k;
     this.pfMat.color.copy(c.tint);
+    if (this.seasonTint) this.pfMat.color.multiply(this.seasonTint);
 
     this.flameBoost = Math.max(1, (this.flameBoost || 1) - dt * 1.5);
     this.flameMat.uniforms.time.value = t;
@@ -468,6 +471,8 @@ export class World {
     this.spinnerMat.emissiveIntensity = Math.min(2, this.spinnerVel * 0.08);
     if (rnd() < dt * 4 * c.glow) this.particles.emit(V(L.LAMPS.flame[0] + (rnd() - 0.5) * 20, L.LAMPS.flame[1] + 10, 30), 0x8fd0ff, 1, 0.3, 1.2, 0.05, 1.5, -0.2);
     if (rnd() < dt * 3) this.particles.emit(V(L.pool.x + (rnd() - 0.5) * 150, L.pool.y + (rnd() - 0.5) * 90, 4), 0x9ff0ff, 1, 0.2, 1.4, 0.04, 1, -0.15);
+    // seasonal motes drifting over the whole table
+    if (this.seasonSparkle !== undefined && rnd() < dt * 2.2) this.particles.emit(V(60 + rnd() * 640, 120 + rnd() * 1050, 30 + rnd() * 40), this.seasonSparkle, 1, 0.15, 2.2, 0.05, 0.3, -0.05);
     this.crystalFlash = Math.max(0, (this.crystalFlash || 0) - dt * 1.2);
     if (rnd() < dt * (2 + this.crystalFlash * 30)) { const s = phys?.rails?.crystal; if (s) { const q = s.at(rnd() * s.length); this.particles.emit(V(q.x, q.y, 6), 0xbff0ff, 1, 0.15, 0.9, 0.06, 0.5, 0); } }
     if (this.princessGlow && rnd() < dt * 10) this.particles.emit(V(540 + (rnd() - 0.5) * 80, 300 + (rnd() - 0.5) * 80, 40), 0xff9ad0, 1, 0.4, 1.2, 0.06, 1, -0.1);

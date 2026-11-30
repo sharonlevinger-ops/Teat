@@ -16,7 +16,7 @@ import * as L from './layout.js';
 const $ = (s) => document.querySelector(s);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const CAM_KEY = 'fcp_cam2';
-export const APP_VERSION = '3.0.0';
+export const APP_VERSION = '3.1.0';
 
 async function boot() {
   const canvas = $('#gl');
@@ -56,8 +56,10 @@ async function boot() {
   let settings = Store.loadSettings();
   const game = new Game(physics, world, sound, ui, settings);
   const baseRatio = pixelRatio;
+  let ruleOverride = null; // weekly challenge rule (speed / difficulty) while that game runs
   function applySettings() {
-    game.applySettings(settings);
+    const eff = ruleOverride ? { ...settings, ...(ruleOverride.speed ? { speed: ruleOverride.speed } : {}), ...(ruleOverride.difficulty ? { difficulty: ruleOverride.difficulty } : {}) } : settings;
+    game.applySettings(eff);
     bloom.enabled = settings.glow !== false;
     renderer.shadowMap.enabled = !settings.battery;
     world.key.castShadow = !settings.battery;
@@ -206,6 +208,7 @@ async function boot() {
       profiles: game.profiles, best: Store.loadBest(first), bestName: Store.profileName(game.profiles, first),
       daily: { challenge: Store.todayChallenge(), ...Store.dailyStatus(first) },
       hist: Store.historySummary(Store.loadHistory(first)), hasSave: !!Store.loadSave(), standalone,
+      season: Store.currentSeason(), weekly: Store.weeklyRule(),
     });
   }
   ui.on.togglePlayer = (id) => {
@@ -228,15 +231,69 @@ async function boot() {
     fn();
     const h = $('#hint'); h.classList.add('show'); setTimeout(() => h.classList.remove('show'), 4500);
   }
-  function start() {
+  function start(rule = null) {
     Store.clearSave();
+    ruleOverride = rule; applySettings();
     const p = game.profiles;
-    begin(() => game.startGame({ players: p.selected.map((id) => ({ id, name: Store.profileName(p, id) })) }));
+    begin(() => game.startGame({ players: p.selected.map((id) => ({ id, name: Store.profileName(p, id) })), rule }));
   }
-  tap('#btnStart', start);
-  tap('#btnAgain', () => (game.practice ? begin(() => game.startGame({ players: game.players, practice: game.practice })) : start()));
-  tap('#btnContinue', () => { const sv = Store.loadSave(); if (sv) begin(() => game.restore(sv)); else refreshTitle(); });
-  tap('#btnMenu', () => { ui.hideOver(); game.state = 'attract'; game.practice = null; physics.balls.length = 0; refreshTitle(); });
+  tap('#btnStart', () => start());
+  tap('#btnAgain', () => (game.practice ? begin(() => game.startGame({ players: game.players, practice: game.practice })) : start(game.rule ? Store.weeklyRule() : null)));
+  tap('#btnContinue', () => { const sv = Store.loadSave(); if (sv) { ruleOverride = sv.rule || null; applySettings(); begin(() => game.restore(sv)); } else refreshTitle(); });
+  tap('#btnMenu', () => { ui.hideOver(); game.state = 'attract'; game.practice = null; physics.balls.length = 0; ruleOverride = null; applySettings(); refreshTitle(); });
+
+  // profile, weekly challenge
+  tap('#btnProfile', () => ui.renderProfile());
+  tap('#btnWeekly', () => { const r = Store.weeklyRule(); ui.renderWeekly(r, Store.loadWeek(r.week)); $('#codeMsg').textContent = ''; });
+  tap('#btnWeeklyPlay', () => { ui.showScreen('weeklyScr', false); start(Store.weeklyRule()); });
+  tap('#btnCodeAdd', () => {
+    const r = Store.weeklyRule(), res = Store.parseResultCode($('#codeIn').value);
+    const msg = $('#codeMsg');
+    if (!res) { msg.textContent = 'הקוד לא תקין. בדקו שהעתקתם אותו במלואו.'; return; }
+    if (res.week !== r.week) { msg.textContent = 'הקוד שייך לשבוע אחר.'; return; }
+    Store.addWeekResult(res.name, res.score, r.week, true);
+    $('#codeIn').value = ''; msg.textContent = `נוספה התוצאה של ${res.name}`;
+    ui.renderWeekly(r, Store.loadWeek(r.week));
+  });
+
+  // pass the phone between players
+  game.onHandoff = (name, ball, last) => { paused = true; ui.handoff(name, ball, last); };
+  tap('#btnReady', () => { ui.showScreen('handoffScr', false); paused = false; });
+
+  // backup / restore
+  let lastBackup = '';
+  tap('#btnBackup', () => {
+    lastBackup = Store.backupToText(Store.exportAll());
+    const ta = $('#backupText'); ta.hidden = false; ta.value = lastBackup; ta.readOnly = true;
+    $('#backupActs').hidden = false; $('#restoreActs').hidden = true;
+    $('#backupMsg').textContent = 'שמרו את הקוד במקום בטוח (פתקים, הודעה לעצמכם).';
+  });
+  tap('#btnCopyBackup', () => ui.copy(lastBackup, $('#btnCopyBackup')));
+  tap('#btnFileBackup', () => {
+    // works in the installed app / Safari; inside an embedded preview downloads may be blocked
+    try {
+      const blob = new Blob([lastBackup], { type: 'text/plain' });
+      const file = new File([blob], `pinball-backup-${Store.dayKey()}.txt`, { type: 'text/plain' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file] }).catch(() => {}); return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      $('#backupMsg').textContent = 'אם הקובץ לא נשמר, השתמשו ב"העתקה".';
+    } catch { $('#backupMsg').textContent = 'שמירה כקובץ לא זמינה כאן. השתמשו ב"העתקה".'; }
+  });
+  tap('#btnRestoreOpen', () => {
+    const ta = $('#backupText'); ta.hidden = false; ta.value = ''; ta.readOnly = false; ta.placeholder = 'הדביקו כאן את קוד הגיבוי';
+    $('#restoreActs').hidden = false; $('#backupActs').hidden = true; $('#backupMsg').textContent = 'שחזור מחליף את כל הנתונים במכשיר הזה.';
+  });
+  function doRestore(text) {
+    const b = Store.parseBackup(text);
+    if (!b) { $('#backupMsg').textContent = 'קוד הגיבוי לא תקין.'; return; }
+    const n = Store.importAll(b);
+    if (n < 0) { $('#backupMsg').textContent = 'לא ניתן לשמור במכשיר הזה (מצב פרטי?).'; return; }
+    settings = Store.loadSettings(); applySettings(); ui.renderSettings(settings); refreshTitle();
+    $('#backupMsg').textContent = `שוחזרו ${n} פריטים ✓`;
+  }
+  tap('#btnRestore', () => doRestore($('#backupText').value));
+  $('#restoreFile').addEventListener('change', (e) => { const f = e.target.files[0]; if (!f) return; f.text().then(doRestore); e.target.value = ''; });
 
   // practice
   tap('#btnPractice', () => ui.showScreen('practiceScr'));
@@ -265,6 +322,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { autosave(); if (game.state === 'playing' && !paused) togglePause(); } });
 
   // ---------------------------------------------------------------- loop
+  world.setSeason(Store.currentSeason());
   refreshTitle();
   $('#loading').classList.add('hide');
   let last = performance.now();

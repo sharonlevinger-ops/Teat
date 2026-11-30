@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="פינבול">
   <meta name="theme-color" content="#0b130e">
-  <meta name="app-version" content="3.0.0">
+  <meta name="app-version" content="3.1.0">
   <title>פינבול היער והטירה</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
@@ -53,25 +53,57 @@
     <div class="bg"></div>
     <div class="card">
       <h1><span>פינבול</span>היער והטירה</h1>
-      <p class="tag">מגדל המכשף · הטירה והנסיכה · מכרה הגמדים</p>
+      <p class="season" id="seasonLbl"></p>
       <div class="who">
-        <div class="lbl">מי משחק? <small>(עד 4 שחקנים, לפי סדר הבחירה)</small></div>
         <div id="players" class="chips"></div>
-        <div class="addp"><input id="newName" maxlength="14" placeholder="שם שחקן חדש" autocomplete="off"><button id="btnAddP" class="mini">הוספה</button></div>
+        <div class="addp"><input id="newName" maxlength="14" placeholder="שחקן חדש" autocomplete="off"><button id="btnAddP" class="mini">הוספה</button></div>
       </div>
+      <div class="quick" id="quickBest"></div>
+      <button id="btnContinue" class="big alt" hidden>המשך המשחק השמור</button>
+      <button id="btnStart" class="big play">שחק</button>
+      <button id="btnWeekly" class="weekly"><span id="weeklyLbl"></span></button>
+      <div class="row4"><button id="btnProfile" class="ghost">👤 פרופיל</button><button id="btnPractice" class="ghost">🎯 אימון</button><button id="btnSettings" class="ghost">⚙️ הגדרות</button><button id="btnRulesT" class="ghost">📜 חוקים</button></div>
+      <p class="help" id="installHint">להתקנה באייפון: שיתוף ← הוספה למסך הבית</p>
+      <p class="help"><span id="appVersion" dir="ltr"></span></p>
+    </div>
+  </section>
+
+  <section id="profileScr" class="screen">
+    <div class="card small">
+      <h2 id="profName">פרופיל</h2>
       <div class="best">
-        <div class="lbl" id="bestLbl">🏆 השיא של שרון</div>
+        <div class="lbl">🏆 שיא אישי</div>
         <div id="bestScore" class="num">0</div>
         <div class="row"><span>קומבו שיא <b id="bestCombo">—</b></span><span>משחקים <b id="bestGames">0</b></span></div>
         <div id="hist" class="hist"></div>
       </div>
       <div id="daily" class="daily"></div>
       <ul id="achList" class="ach"></ul>
-      <button id="btnContinue" class="big alt" hidden>המשך המשחק השמור</button>
-      <button id="btnStart" class="big">התחלת משחק</button>
-      <div class="row3"><button id="btnPractice" class="ghost">🎯 אימון</button><button id="btnSettings" class="ghost">⚙️ הגדרות</button><button id="btnRulesT" class="ghost">📜 חוקים</button></div>
-      <p class="help" id="installHint">להתקנה באייפון: שיתוף ← הוספה למסך הבית</p>
-      <p class="help"><span id="appVersion" dir="ltr"></span></p>
+      <button class="big" data-close="profileScr">חזרה</button>
+    </div>
+  </section>
+
+  <section id="weeklyScr" class="screen">
+    <div class="card small">
+      <h2>🗓 אתגר השבוע</h2>
+      <p class="tag" id="weeklyRule"></p>
+      <ol id="weeklyTable" class="rank"></ol>
+      <button id="btnWeeklyPlay" class="big">שחק את האתגר</button>
+      <div class="codebox">
+        <div class="sl">תוצאה של שחקן מטלפון אחר</div>
+        <div class="addp"><input id="codeIn" placeholder="הדביקו קוד תוצאה" autocomplete="off" dir="ltr"><button id="btnCodeAdd" class="mini">הוספה</button></div>
+        <div class="sd" id="codeMsg"></div>
+      </div>
+      <button class="ghost" data-close="weeklyScr">חזרה</button>
+    </div>
+  </section>
+
+  <section id="handoffScr" class="screen">
+    <div class="card small handoff">
+      <div class="hand">📱</div>
+      <h2 id="handName"></h2>
+      <p class="tag" id="handSub"></p>
+      <button id="btnReady" class="big">אני מוכן</button>
     </div>
   </section>
 
@@ -82,6 +114,7 @@
       <div id="overRecord" class="rec"></div>
       <div id="overStats" class="stats"></div>
       <ol id="overPlayers" class="rank" hidden></ol>
+      <div id="overWeek" class="overweek" hidden></div>
       <ul id="overInsights" class="insights"></ul>
       <ul id="overAch" class="ach"></ul>
       <button id="btnAgain" class="big">משחק נוסף</button>
@@ -120,6 +153,15 @@
       <div class="set"><div class="sl">שליטה</div><div class="seg" data-key="controls"><button data-val="halves">חצאי מסך</button><button data-val="buttons">כפתורים</button></div></div>
       <div class="set"><div class="sl">זוהר ואפקטים</div><div class="seg" data-key="glow"><button data-val="true">פועל</button><button data-val="false">כבוי</button></div></div>
       <div class="set"><div class="sl">חיסכון בסוללה</div><div class="seg" data-key="battery"><button data-val="false">כבוי</button><button data-val="true">פועל</button></div><div class="sd">רזולוציה נמוכה יותר ובלי צללים</div></div>
+      <div class="set backup">
+        <div class="sl">💾 גיבוי נתונים</div>
+        <div class="sd">שיאים, היסטוריה, שחקנים והגדרות. כדי להעביר לטלפון חדש: שמרו את קוד הגיבוי (למשל בפתקים) והדביקו אותו שם.</div>
+        <div class="row3"><button id="btnBackup" class="ghost">יצירת קוד גיבוי</button><button id="btnRestoreOpen" class="ghost">שחזור</button></div>
+        <textarea id="backupText" rows="3" dir="ltr" hidden></textarea>
+        <div class="row3" id="backupActs" hidden><button id="btnCopyBackup" class="ghost">העתקה</button><button id="btnFileBackup" class="ghost">שמירה כקובץ</button></div>
+        <div class="row3" id="restoreActs" hidden><button id="btnRestore" class="ghost">שחזור מהקוד</button><label class="ghost filebtn">מקובץ<input id="restoreFile" type="file" accept=".txt,.json,text/plain,application/json" hidden></label></div>
+        <div class="sd" id="backupMsg"></div>
+      </div>
       <button class="big" data-close="settingsScr">סיום</button>
     </div>
   </section>

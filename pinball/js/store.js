@@ -123,3 +123,102 @@ export function saveSettings(s) { write(K.settings, s); }
 export function loadSave() { const s = read(K.save, null); return s && s.v === 1 ? s : null; }
 export function writeSave(s) { return write(K.save, s); }
 export function clearSave() { remove(K.save); }
+
+// ------------------------------------------------------------------ backup / restore (all local data)
+const BACKUP_PREFIX = 'fcp_';
+export function exportAll() {
+  const data = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(BACKUP_PREFIX) && k !== K.save) data[k] = localStorage.getItem(k);
+    }
+  } catch { /* storage unavailable */ }
+  return { app: 'forest-castle-pinball', v: 1, t: Date.now(), data };
+}
+// short text form for copy / paste (base64 of UTF-8 JSON)
+export function backupToText(b) { return 'FCP1:' + btoa(unescape(encodeURIComponent(JSON.stringify(b)))); }
+export function parseBackup(text) {
+  let s = String(text || '').trim();
+  try {
+    if (s.startsWith('FCP1:')) s = decodeURIComponent(escape(atob(s.slice(5).replace(/\s+/g, ''))));
+    const b = JSON.parse(s);
+    if (!b || b.app !== 'forest-castle-pinball' || b.v !== 1 || typeof b.data !== 'object') return null;
+    for (const [k, v] of Object.entries(b.data)) if (!k.startsWith(BACKUP_PREFIX) || typeof v !== 'string') return null;
+    return b;
+  } catch { return null; }
+}
+// replaces all game data with the backup; returns the number of restored entries
+export function importAll(b) {
+  try {
+    const old = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(BACKUP_PREFIX)) old.push(k); }
+    for (const k of old) localStorage.removeItem(k);
+    for (const [k, v] of Object.entries(b.data)) localStorage.setItem(k, v);
+    return Object.keys(b.data).length;
+  } catch { return -1; }
+}
+
+// ------------------------------------------------------------------ seasons (change every month)
+export const SEASONS = [
+  { name: 'חורף כחול', tint: 0xe2ecff, sparkle: 0xcfe8ff },        // Jan
+  { name: 'ערפל קסום', tint: 0xeee6ff, sparkle: 0xd9c4ff },        // Feb
+  { name: 'פריחת היער', tint: 0xfff0f6, sparkle: 0xffb8dc },       // Mar
+  { name: 'אביב ירוק', tint: 0xf0ffe8, sparkle: 0xc8ff9a },        // Apr
+  { name: 'גחליליות', tint: 0xfffbe6, sparkle: 0xfff27a },         // May
+  { name: 'שמש הקיץ', tint: 0xfff4e0, sparkle: 0xffd27a },         // Jun
+  { name: 'לילות כוכבים', tint: 0xe8eeff, sparkle: 0xe0ecff },     // Jul
+  { name: 'זהב הגמדים', tint: 0xfff2d8, sparkle: 0xffc84a },       // Aug
+  { name: 'סתיו ביער', tint: 0xfff0e0, sparkle: 0xffa060 },        // Sep
+  { name: 'ירח המכשף', tint: 0xeae8ff, sparkle: 0x9fb8ff },        // Oct
+  { name: 'עלים נושרים', tint: 0xfff0e4, sparkle: 0xff8a4a },      // Nov
+  { name: 'אורות החורף', tint: 0xf2f6ff, sparkle: 0xffffff },      // Dec
+];
+export const currentSeason = (d = new Date()) => SEASONS[d.getMonth()];
+
+// ------------------------------------------------------------------ weekly family challenge
+// Everyone plays the same rule twist all week; results are kept per week. A friend on another phone
+// sends a short result code that is added to the local table (the check digit only catches typos).
+export const WEEKLY_RULES = [
+  { id: 'two', name: '2 כדורים בלבד', text: 'רק 2 כדורים למשחק', balls: 2 },
+  { id: 'fast', name: 'יער סוער', text: 'מהירות גבוהה כל השבוע', speed: 1.15 },
+  { id: 'jackpot', name: 'ג׳קפוט כפול', text: 'כל ג׳קפוט שווה כפול', jackpotX: 2 },
+  { id: 'nosave', name: 'בלי רשת ביטחון', text: 'בלי הצלת כדור בהתחלה', ballSave: 0 },
+  { id: 'mushroom', name: 'נבגי קסם', text: 'מכפיל הפטריות מתחיל ב-x2', mult: 2 },
+  { id: 'hard', name: 'אתגר הגיבורים', text: 'בלי עמוד בין הפליפרים', difficulty: 'hard' },
+];
+export function weekKey(d = new Date()) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return `${t.getUTCFullYear()}W${String(Math.ceil(((t - y0) / 86400000 + 1) / 7)).padStart(2, '0')}`;
+}
+export function weeklyRule(d = new Date()) {
+  const k = weekKey(d); const n = +k.slice(0, 4) * 53 + +k.slice(5);
+  return { week: k, ...WEEKLY_RULES[n % WEEKLY_RULES.length] };
+}
+const WK = (w) => `fcp_week_v1:${w}`;
+export function loadWeek(w = weekKey()) { const t = read(WK(w), []); return Array.isArray(t) ? t : []; }
+export function addWeekResult(name, score, w = weekKey(), remote = false) {
+  const t = loadWeek(w);
+  const i = t.findIndex((r) => r.name === name);
+  if (i >= 0) { if (score <= t[i].score) return t; t[i] = { name, score, remote }; } else t.push({ name, score, remote });
+  t.sort((a, b) => b.score - a.score);
+  write(WK(w), t.slice(0, 20));
+  return t;
+}
+const check = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 97; return h.toString(36).padStart(2, '0'); };
+export function resultCode(name, score, w = weekKey()) {
+  const body = `${w}.${Math.round(score).toString(36)}.${encodeURIComponent(name)}`;
+  return `${body}.${check(body)}`;
+}
+export function parseResultCode(code) {
+  const parts = String(code || '').trim().split('.');
+  if (parts.length !== 4) return null;
+  const [w, sc, nm, ck] = parts;
+  if (check(`${w}.${sc}.${nm}`) !== ck || !/^\d{4}W\d{2}$/.test(w)) return null;
+  const score = parseInt(sc, 36);
+  let name; try { name = decodeURIComponent(nm).slice(0, 14); } catch { return null; }
+  if (!name || !Number.isFinite(score) || score < 0) return null;
+  return { week: w, score, name };
+}

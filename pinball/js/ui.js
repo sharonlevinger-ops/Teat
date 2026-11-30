@@ -105,15 +105,11 @@ export class UI {
   }
 
   // ---------------------------------------------------------------- screens
-  // model: { profiles, best, bestName, daily: {challenge, doneToday, streak}, hist, hasSave, standalone }
+  // model: { profiles, best, bestName, daily, hist, hasSave, standalone, season, weekly }
   renderTitle(m) {
+    this.lastTitle = m;
     const best = m.best;
-    $('#bestLbl').textContent = `🏆 השיא של ${m.bestName}`;
-    $('#bestScore').textContent = fmt(best.score || 0);
-    $('#bestCombo').textContent = best.combo ? `x${best.combo}` : '—';
-    $('#bestGames').textContent = String(best.games || 0);
-    $('#achList').innerHTML = Object.entries(ACHIEVEMENTS).map(([id, name]) => `<li class="${best.achievements.includes(id) ? 'got' : ''}">${best.achievements.includes(id) ? '🏆' : '🔒'} ${name}</li>`).join('');
-    // players
+    $('#seasonLbl').textContent = m.season ? `✨ עונת ${m.season.name}` : '';
     const sel = m.profiles.selected;
     const box = $('#players'); box.innerHTML = '';
     for (const p of m.profiles.list) {
@@ -124,17 +120,38 @@ export class UI {
       b.addEventListener('click', (e) => { e.stopPropagation(); if (e.target.dataset.x) { this.confirmRemove(p, b); return; } this.on.togglePlayer?.(p.id); });
       box.appendChild(b);
     }
-    // daily challenge + history
+    const d = m.daily;
+    $('#quickBest').innerHTML = `🏆 שיא של ${esc(m.bestName)}: <b>${fmt(best.score || 0)}</b>${d.streak ? ` · 🔥 רצף ${d.streak}` : ''}${d.doneToday ? ' · ✅ אתגר היום' : ''}`;
+    $('#weeklyLbl').textContent = m.weekly ? `🗓 אתגר השבוע: ${m.weekly.name}` : '';
+    $('#btnContinue').hidden = !m.hasSave;
+    $('#btnStart').textContent = sel.length > 1 ? `שחק (${sel.length} שחקנים)` : 'שחק';
+    $('#installHint').hidden = !!m.standalone;
+    $('#title').classList.add('show');
+  }
+  renderProfile(m = this.lastTitle) {
+    const best = m.best;
+    $('#profName').textContent = `👤 ${m.bestName}`;
+    $('#bestScore').textContent = fmt(best.score || 0);
+    $('#bestCombo').textContent = best.combo ? `x${best.combo}` : '—';
+    $('#bestGames').textContent = String(best.games || 0);
+    $('#achList').innerHTML = Object.entries(ACHIEVEMENTS).map(([id, name]) => `<li class="${best.achievements.includes(id) ? 'got' : ''}">${best.achievements.includes(id) ? '🏆' : '🔒'} ${name}</li>`).join('');
     const d = m.daily;
     const dl = $('#daily');
     dl.classList.toggle('done', d.doneToday);
     dl.innerHTML = `<div class="dl">🎯 האתגר של היום${d.streak ? ` · רצף ${d.streak} ${d.streak === 1 ? 'יום' : 'ימים'} 🔥` : ''}</div>${d.doneToday ? '✅ ' : ''}${esc(d.challenge.text)}`;
     const h = m.hist;
-    $('#hist').innerHTML = h ? `ממוצע 10 אחרונים <b>${fmt(h.avg)}</b>${h.trend !== null ? ` ${h.trend >= 0 ? '▲' : '▼'}${Math.abs(Math.round(h.trend * 100))}%` : ''} · אחרונים: ${h.recent.map((v) => `<b>${fmt(v)}</b>`).join(' · ')}` : '';
-    $('#btnContinue').hidden = !m.hasSave;
-    $('#btnStart').textContent = sel.length > 1 ? `משחק ל-${sel.length} שחקנים` : 'התחלת משחק';
-    $('#installHint').hidden = !!m.standalone;
-    $('#title').classList.add('show');
+    $('#hist').innerHTML = h ? `ממוצע 10 אחרונים <b>${fmt(h.avg)}</b>${h.trend !== null ? ` ${h.trend >= 0 ? '▲' : '▼'}${Math.abs(Math.round(h.trend * 100))}%` : ''}<br>אחרונים: ${h.recent.map((v) => `<b>${fmt(v)}</b>`).join(' · ')}` : 'עוד אין משחקים';
+    this.showScreen('profileScr');
+  }
+  renderWeekly(rule, table) {
+    $('#weeklyRule').textContent = `${rule.name} · ${rule.text}`;
+    $('#weeklyTable').innerHTML = table.length ? table.map((r, i) => `<li>${i === 0 ? '👑 ' : ''}${esc(r.name)}${r.remote ? ' 📨' : ''}<b>${fmt(r.score)}</b></li>`).join('') : '<li style="list-style:none">עוד אין תוצאות השבוע. תהיו הראשונים!</li>';
+    this.showScreen('weeklyScr');
+  }
+  handoff(name, ball, last) {
+    $('#handName').textContent = `תור של ${name}`;
+    $('#handSub').textContent = `כדור ${ball}${last ? ' · ' + last : ''} · העבירו את הטלפון`;
+    this.showScreen('handoffScr');
   }
   confirmRemove(p, chip) {
     if (chip.dataset.confirm) { this.on.removePlayer?.(p.id); return; }
@@ -161,7 +178,7 @@ export class UI {
     $('#overScore').textContent = `${st.hits}/${st.tries}`;
     $('#overRecord').innerHTML = `אימון ${esc(PRACTICE[key].name)} · ${st.tries ? Math.round((st.hits / st.tries) * 100) : 0}% הצלחה`;
     $('#overStats').innerHTML = '';
-    $('#overPlayers').hidden = true;
+    $('#overPlayers').hidden = true; $('#overWeek').hidden = true;
     $('#overInsights').innerHTML = st.hits / Math.max(1, st.tries) < 0.3 ? `<li>${esc(PRACTICE[key].flipper)}: נסו ללחוץ כשהכדור קרוב יותר לקצה הפליפר</li>` : '<li>יפה! נסו עכשיו במשחק אמיתי</li>';
     $('#overAch').innerHTML = '';
     setTimeout(() => $('#over').classList.add('show'), 300);
@@ -180,10 +197,25 @@ export class UI {
     rank.hidden = !r.players;
     if (r.players) rank.innerHTML = r.players.map((p, i) => `<li>${i === 0 ? '👑 ' : ''}${esc(p.name)}<b>${fmt(p.score)}</b>${p.newRecord ? ' 🎉' : ''}</li>`).join('');
     $('#overInsights').innerHTML = (r.insights || []).map((t) => `<li>${esc(t)}</li>`).join('');
+    const ow = $('#overWeek');
+    ow.hidden = !r.rule;
+    if (r.rule) {
+      ow.innerHTML = `<b>🗓 אתגר השבוע: ${esc(r.rule.name)}</b><br>${r.week.slice(0, 5).map((x, i) => `${i + 1}. ${esc(x.name)} ${fmt(x.score)}`).join(' · ')}`
+        + r.codes.map((c) => `<div class="code"><code>${esc(c.code)}</code><button class="mini" data-copy="${esc(c.code)}">העתקה</button></div>`).join('')
+        + '<div class="sd">שלחו את הקוד למשפחה כדי שיוסיפו את התוצאה לטבלה שלהם</div>';
+      for (const b of ow.querySelectorAll('[data-copy]')) b.addEventListener('click', (e) => { e.stopPropagation(); this.copy(b.dataset.copy, b); });
+    }
     $('#overAch').innerHTML = r.ach.length ? r.ach.map((a) => `<li class="got">🏆 ${ACHIEVEMENTS[a]}</li>`).join('') : '<li>נסו להשיג הישגים: מולטיבול, הצלת הנסיכה, מטמון…</li>';
     setTimeout(() => { $('#over').classList.add('show'); if (r.newRecord || (r.players && r.players.some((p) => p.newRecord))) this.confetti(); }, 1200);
   }
   hideOver() { $('#over').classList.remove('show'); }
+
+  // copy text; falls back to selecting it when the clipboard is refused
+  copy(text, btn) {
+    const done = () => { if (btn) { const t = btn.textContent; btn.textContent = 'הועתק ✓'; setTimeout(() => { btn.textContent = t; }, 1500); } };
+    const fallback = () => { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch { /* ignore */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(done, fallback); } catch { fallback(); }
+  }
 
   confetti() {
     const box = $('#confetti'); box.innerHTML = '';

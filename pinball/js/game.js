@@ -52,7 +52,9 @@ export class Game {
     this.resetGameVars();
   }
 
-  get maxBalls() { return this.settings.balls || 3; }
+  get maxBalls() { return (this.rule && this.rule.balls) || this.settings.balls || 3; }
+  // jackpots go through here so the weekly 'double jackpot' rule applies to all of them
+  jackpot(n, x, y) { return this.addScore(n * ((this.rule && this.rule.jackpotX) || 1), x, y); }
   get player() { return this.players[this.cur]; }
 
   resetGameVars() {
@@ -81,11 +83,12 @@ export class Game {
 
   // ------------------------------------------------------------------ flow
   // players: [{id, name}] (1-4), practice: key of PRACTICE or null
-  startGame({ players, practice = null } = {}) {
+  startGame({ players, practice = null, rule = null } = {}) {
     this.phys.balls.length = 0;
     this.holds = []; this.timers = [];
     this.resetGameVars();
     this.practice = practice;
+    this.rule = practice ? null : rule; // weekly challenge twist (Store.weeklyRule)
     this.players = (players && players.length ? players : this.players).slice(0, 4).map((p) => ({ id: p.id, name: p.name, state: null }));
     this.cur = 0;
     this.bests = Object.fromEntries(this.players.map((p) => [p.id, Store.loadBest(p.id)]));
@@ -112,7 +115,7 @@ export class Game {
     b.launched = false;
     this.ballSaveArmed = true;
     this.skillWindow = 0;
-    this.mult = 1; this.mushroomHits = 0;
+    this.mult = (this.rule && this.rule.mult) || 1; this.mushroomHits = 0;
     this.kick.L = this.kick.R = true; // one outlane save per ball (left or right)
     this.stats.ballStart = this.time;
     return b;
@@ -311,7 +314,7 @@ export class Game {
   }
 
   onLaunched() {
-    if (this.ballSaveArmed) { this.ballSave = this.settings.ballSave ?? BALL_SAVE_SECONDS; this.ballSaveArmed = false; }
+    if (this.ballSaveArmed) { this.ballSave = (this.rule && this.rule.ballSave !== undefined) ? this.rule.ballSave : (this.settings.ballSave ?? BALL_SAVE_SECONDS); this.ballSaveArmed = false; }
     this.skillWindow = 4;
   }
 
@@ -397,7 +400,7 @@ export class Game {
         this.addScore((this.towerRampBoost ? 20000 : 10000) * this.mult, h.x, h.y);
         this.towerRampBoost = false;
         if (this.multiball === 'final') { this.finalHit(h.x, h.y); return 1.0; }
-        if (this.multiball) { const v = this.addScore(100000); this.ui.message('ג׳קפוט המכשף!', '+' + fmt(v), '#7fc8ff', 1.6); this.sound.play('jackpot'); this.world.fx('lightshow'); return 1.0; }
+        if (this.multiball) { const v = this.jackpot(100000); this.ui.message('ג׳קפוט המכשף!', '+' + fmt(v), '#7fc8ff', 1.6); this.sound.play('jackpot'); this.world.fx('lightshow'); return 1.0; }
         this.towerLocks++;
         this.sound.play('lock');
         if (this.towerLocks >= 3) {
@@ -419,7 +422,7 @@ export class Game {
           this.startMultiball('castle', h);
           return 2.4;
         }
-        this.addScore(75000, h.x, h.y); this.sound.play('jackpot'); this.world.fx('lightshow');
+        this.jackpot(75000, h.x, h.y); this.sound.play('jackpot'); this.world.fx('lightshow');
         return 1.2;
       }
       case 'mystery2':
@@ -516,7 +519,7 @@ export class Game {
   }
   finalHit(x, y) {
     this.finalJackpot++;
-    const v = this.addScore(150000 * this.finalJackpot, x, y);
+    const v = this.jackpot(150000 * this.finalJackpot, x, y);
     this.ui.message(`ג׳קפוט ${this.finalJackpot}`, '+' + fmt(v), '#ff7ad9', 1.2);
     this.sound.play('jackpot'); this.world.fx('lightshow');
     this.world.fx('burst', { x, y, color: 0xff7ad9, n: 50, speed: 2.4 });
@@ -542,6 +545,7 @@ export class Game {
   }
 
   moodName() {
+    if (this.rule && this.time - this.stats.ballStart < 4) return `🗓 אתגר השבוע: ${this.rule.name}`;
     if (this.multiball === 'final') return 'treasure';
     if (this.multiball === 'castle') return 'castle';
     if (this.multiball) return 'multiball';
@@ -562,20 +566,20 @@ export class Game {
       const v = this.addScore(25000 * this.mult, 600, 900);
       this.ui.message('הקפת היער', '+' + fmt(v), '#b7ff8a', 1.2);
       this.sound.play('magic'); this.advanceDwarf(); this.shot('orbit', 600, 900);
-      if (this.multiball === 'wizard') { const j = this.addScore(50000); this.sound.play('jackpot'); this.world.fx('lightshow'); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.2); }
+      if (this.multiball === 'wizard') { const j = this.jackpot(50000); this.sound.play('jackpot'); this.world.fx('lightshow'); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.2); }
       return;
     }
     if (name === 'tower') {
       const v = this.addScore(30000 * this.mult, 150, 900);
       this.towerRampBoost = true;
       this.ui.message('רמפת המגדל', '+' + fmt(v), '#cfe6ff', 1.1);
-      if (this.multiball === 'wizard') { const j = this.addScore(75000); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.4); this.sound.play('jackpot'); this.world.fx('lightshow'); }
+      if (this.multiball === 'wizard') { const j = this.jackpot(75000); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.4); this.sound.play('jackpot'); this.world.fx('lightshow'); }
       this.advanceDwarf(); this.shot('towerRamp', 150, 900);
     } else {
       this.world.fx('crystal');
       if (this.castleMode) {
         this.jackpots++;
-        const v = this.addScore(250000 + 50000 * (this.jackpots - 1), 430, 280);
+        const v = this.jackpot(250000 + 50000 * (this.jackpots - 1), 430, 280);
         this.ui.message(`ג׳קפוט ${this.jackpots}`, '+' + fmt(v), '#ffe27a', 1.8);
         this.sound.play('jackpot'); this.world.fx('lightshow');
         this.world.fx('burst', { x: 430, y: 270, color: 0xffe27a, n: 60 });
@@ -589,7 +593,7 @@ export class Game {
       } else {
         const v = this.addScore(40000 * this.mult, 440, 350);
         this.ui.message('רמפת הקריסטל', '+' + fmt(v), '#7fe6ff', 1.1);
-        if (this.multiball === 'wizard') { const j = this.addScore(75000); this.sound.play('jackpot'); this.world.fx('lightshow'); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.4); }
+        if (this.multiball === 'wizard') { const j = this.jackpot(75000); this.sound.play('jackpot'); this.world.fx('lightshow'); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.4); }
       }
       this.advanceDwarf(); this.shot('crystal', 430, 280);
     }
@@ -690,11 +694,13 @@ export class Game {
     const next = (this.cur + 1) % n;
     const nextBall = this.players[next].state ? this.players[next].state.ballNum : 1;
     if (nextBall > this.maxBalls) { this.gameOver(); return; }
-    if (next !== this.cur) { this.cur = next; this.loadPlayerState(); }
+    const changed = next !== this.cur;
+    if (changed) { this.cur = next; this.loadPlayerState(); }
     this.world.setMood('normal');
     this.newBall();
     const last = this.ballNum === this.maxBalls ? 'כדור אחרון!' : '';
-    if (n > 1) this.ui.message(`תור של ${this.player.name}`, `כדור ${this.ballNum}${last ? ' · ' + last : ''}`, '#ffe08a', 2);
+    if (n > 1 && changed && this.onHandoff) this.onHandoff(this.player.name, this.ballNum, last); // full-screen 'pass the phone'
+    else if (n > 1) this.ui.message(`תור של ${this.player.name}`, `כדור ${this.ballNum}${last ? ' · ' + last : ''}`, '#ffe08a', 2);
     else this.ui.message(`כדור ${this.ballNum}`, last, '#ffe08a', 1.6);
   }
 
@@ -735,9 +741,10 @@ export class Game {
       Store.pushHistory(p.id, { t: Date.now(), score: st.score, combo: st.bestCombo, ach: [...st.gameAch], drains: st.stats.drains, shots: st.stats.shots, players: this.players.length });
       return { id: p.id, name: p.name, score: st.score, newRecord, prevBest: prev, best, combo: st.bestCombo, ach: [...st.gameAch], insights: this.insights(st, st.score) };
     });
+    if (this.rule) for (const r of results) Store.addWeekResult(r.name, r.score, this.rule.week);
     Store.clearSave();
     const r = results[0];
-    this.ui.gameOver({ ...r, players: results.length > 1 ? [...results].sort((a, b) => b.score - a.score) : null });
+    this.ui.gameOver({ ...r, players: results.length > 1 ? [...results].sort((a, b) => b.score - a.score) : null, rule: this.rule, week: this.rule ? Store.loadWeek(this.rule.week) : null, codes: this.rule ? results.map((x) => ({ name: x.name, code: Store.resultCode(x.name, x.score, this.rule.week) })) : null });
   }
 
   // ------------------------------------------------------------------ what to do next
@@ -770,13 +777,13 @@ export class Game {
       return { x: b.x, y: b.y, vx: b.vx, vy: b.vy, launched: !!b.launched };
     });
     return {
-      v: 1, t: Date.now(), cur: this.cur, players: this.players.map((p) => ({ id: p.id, name: p.name, state: p.state ? { ...p.state, gameAch: [...p.state.gameAch] } : null })),
+      v: 1, t: Date.now(), cur: this.cur, rule: this.rule || null, players: this.players.map((p) => ({ id: p.id, name: p.name, state: p.state ? { ...p.state, gameAch: [...p.state.gameAch] } : null })),
       table: { drops: this.drops, kick: this.kick, ballSave: this.ballSave, mult: this.mult, mushroomHits: this.mushroomHits, castleMode: this.castleMode, multiball: this.multiball, jackpots: this.jackpots, finalT: this.finalT, finalJackpot: this.finalJackpot, towerRampBoost: this.towerRampBoost, ballSaveArmed: this.ballSaveArmed },
       balls: balls.length ? balls : [{ x: L.PLUNGER.x, y: L.PLUNGER.y, vx: 0, vy: 0, launched: false }],
     };
   }
   restore(sv) {
-    this.startGame({ players: sv.players.map((p) => ({ id: p.id, name: p.name })) });
+    this.startGame({ players: sv.players.map((p) => ({ id: p.id, name: p.name })), rule: sv.rule || null });
     this.phys.balls.length = 0;
     this.players.forEach((p, i) => { const st = sv.players[i].state; p.state = st ? { ...st, gameAch: new Set(st.gameAch) } : null; });
     this.cur = sv.cur;
