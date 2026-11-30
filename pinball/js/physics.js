@@ -85,7 +85,7 @@ export class Physics {
       const g = seg(d.a[0], d.a[1], d.b[0], d.b[1], { kind: 'drop', tag: d, e: 0.35, t: 5 });
       d.seg = g; this.segs.push(g);
     }
-    for (const t of L.shieldTargets) this.circles.push({ x: t.x, y: t.y, r: t.r, e: 0.5, kind: 'shield', tag: t, enabled: true });
+    for (const t of L.shieldTargets) if (!t.sensor) this.circles.push({ x: t.x, y: t.y, r: t.r, e: 0.5, kind: 'shield', tag: t, enabled: true });
     {
       const c = L.castleGate;
       const g = seg(c.a[0], c.a[1], c.b[0], c.b[1], { kind: 'gate', tag: c, e: 0.35, t: 6 });

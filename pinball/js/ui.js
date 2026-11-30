@@ -1,5 +1,6 @@
 // DOM overlay: HUD, messages, popups, title / game-over screens, plunger button.
 import { ACHIEVEMENTS, PRACTICE } from './game.js';
+import * as L from './layout.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -110,6 +111,19 @@ export class UI {
     this.lastTitle = m;
     const best = m.best;
     $('#seasonLbl').textContent = m.season ? `✨ עונת ${m.season.name}` : '';
+    // table picker + this table's name and art
+    document.querySelector('#title h1').innerHTML = `<span>פינבול</span>${esc(L.TEXT.name)}`;
+    document.querySelector('#title .bg').style.backgroundImage = `url(${L.ART.playfield})`;
+    const tb = $('#tables');
+    if (!tb.childElementCount) for (const t of L.TABLES) {
+      const b = document.createElement('button');
+      b.className = 'tbl'; b.dataset.id = t.id;
+      b.style.backgroundImage = `url(${t.id === 'forest' ? 'assets/playfield.jpg' : `assets/tables/${t.id}/playfield.jpg`})`;
+      b.innerHTML = `<span>${t.emoji} ${esc(t.name)}</span>`;
+      b.addEventListener('click', (e) => { e.stopPropagation(); this.on.pickTable?.(t.id); });
+      tb.appendChild(b);
+    }
+    for (const b of tb.children) b.classList.toggle('on', b.dataset.id === L.ID);
     const sel = m.profiles.selected;
     const box = $('#players'); box.innerHTML = '';
     for (const p of m.profiles.list) {
@@ -168,10 +182,30 @@ export class UI {
     }
   }
 
+  renderPractice() {
+    for (const b of document.querySelectorAll('[data-practice]')) { const p = PRACTICE[b.dataset.practice]; b.innerHTML = `${esc(p.name)}<small>${esc(p.flipper)}</small>`; }
+  }
+
+  renderRules() {
+    const t = L.TEXT;
+    document.querySelector('#rulesScr .rl').innerHTML = [
+      ['🔥 ' + t.towerHole, `3 כניסות ← ${t.mb1} (3 כדורים, ג׳קפוט בכל רמפה).`],
+      ['🏰 ' + t.gate, `3 פגיעות ← ${t.gateOpen.replace('!', '')}. כדור פנימה ← ${t.mb2.replace('!', '')}: ${t.mb2Sub}, 3 ג׳קפוטים = ${t.saved.replace('!', '')}.`],
+      ['⛏️ ' + t.mine, `כל רמפה, הקפה או כניסה ל${t.mine} מדליקה ${t.helpers.replace(/ים$/, '')}. 7 ${t.helpers} ← ${t.treasure}.`],
+      ['⚔️ ' + t.final, `${t.mb1} + ${t.mb2.replace('!', '')} + ${t.treasure} באותו משחק ← ${t.towerHole} פותח 45 שניות שבהן כל מכה היא ג׳קפוט.`],
+      ['🛡 מטרות', `3 המטרות הנופלות ← ${t.mystery} דולק והצלת הצד חוזרת. 3 המגינים ← הצלת כדור 15 שניות.`],
+      ['✨ M-A-G-E', 'עברו בכל ארבע התעלות (הפליפרים מזיזים את האותיות) ← בונוס x+1 והצלת צד.'],
+      ['💥 ' + t.bumpers, 'כל 12 פגיעות בפגושים ← מכפיל x+1 (עד x5) עד סוף הכדור.'],
+      ['💫 קומבו', 'מכות חשובות ברצף, תוך 5 שניות זו מזו, שוות בונוס הולך וגדל.'],
+      ['🛟 הצלות', '15 שניות ראשונות של כל כדור · הצלה אחת בתעלות הצד לכל כדור.'],
+    ].map(([h, d]) => `<li><b>${esc(h)}</b> ${esc(d)}</li>`).join('');
+  }
+
   renderRulesLive(game) {
+    this.renderRules();
     const el = $('#rulesLive');
     if (game.state !== 'playing' || game.practice) { el.textContent = ''; return; }
-    el.innerHTML = `<b>עכשיו:</b> ${esc(game.nextGoal())}<br>נעילות מגדל ${game.towerLocks}/3 · שער הטירה ${game.gateOpen ? 'פתוח' : game.castleHits + '/3'} · גמדים ${game.dwarfs}/7 · M-A-G-E ${game.mage.filter(Boolean).length}/4${game.finalReady ? ' · ⚔️ הקרב האחרון מוכן' : ''}`;
+    el.innerHTML = `<b>עכשיו:</b> ${esc(game.nextGoal())}<br>${esc(L.TEXT.lock)} ${game.towerLocks}/3 · ${esc(L.TEXT.gate)} ${game.gateOpen ? 'פתוח' : game.castleHits + '/3'} · ${esc(L.TEXT.helpers)} ${game.dwarfs}/7 · M-A-G-E ${game.mage.filter(Boolean).length}/4${game.finalReady ? ' · ⚔️ הקרב האחרון מוכן' : ''}`;
   }
 
   practiceOver(key, st) {

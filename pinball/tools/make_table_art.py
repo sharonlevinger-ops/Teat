@@ -1,0 +1,77 @@
+"""Builds a new table's playfield texture from its concept art (assets/tables/<id>/concept.jpg):
+removes the drawn flippers (3D flippers are placed over them) and upscales 2x.
+Flipper positions come from the table's layout (js/tables/<id>.js) via a small node dump.
+Run:  python3 pinball/tools/make_table_art.py ice dragon ocean
+"""
+import cv2, numpy as np, os, sys, json, math, subprocess
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, '..')
+DUMP = """import * as L from './js/layout.js'; L.useTable(process.argv[1]);
+console.log(JSON.stringify({ flippers: L.flippers }));"""
+
+OPTS = {'ocean': {'grow': 6, 'method': 'swatch', 'outline': 8, 'swatch': (340, 1066, 386, 1092)}}  # sand is smooth: interpolate instead of copying patches
+
+def run(tid):
+    o = OPTS.get(tid, {}); g = o.get('grow', 5)
+    src = cv2.imread(os.path.join(ROOT, 'assets', 'tables', tid, 'concept.jpg'))
+    H, W = src.shape[:2]
+    lay = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', DUMP, tid], cwd=ROOT))
+    mask = np.zeros((H, W), np.uint8)
+    for f in lay['flippers']:
+        x0, y0 = f['x'], f['y']
+        x1, y1 = x0 + math.cos(f['rest']) * f['len'], y0 + math.sin(f['rest']) * f['len']
+        p, q = (int(round(x0)), int(round(y0))), (int(round(x1)), int(round(y1)))
+        cv2.line(mask, p, q, 255, thickness=2 * (f['r0'] + g))
+        cv2.circle(mask, p, f['r0'] + g + 1, 255, -1); cv2.circle(mask, q, f['r1'] + g + 2, 255, -1)
+    # the drawn flipper itself: bright body + its dark outline, found by colour near each flipper
+    hsv = cv2.cvtColor(src, cv2.COLOR_BGR2HSV)
+    for f in lay['flippers']:
+        bx0, by0 = int(f['x'] - 40), int(f['y'] - 45)
+        bx1, by1 = int(f['x'] + math.cos(f['rest']) * f['len'] + 40), int(f['y'] + math.sin(f['rest']) * f['len'] + 45)
+        X0, X1 = sorted((bx0, bx1)); Y0, Y1 = sorted((by0, by1))
+        roi = hsv[Y0:Y1, X0:X1]
+        body = ((roi[..., 2] > 185) & (roi[..., 1] < 60)).astype(np.uint8) * 255
+        body = cv2.morphologyEx(body, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        nb, lb, st, _ = cv2.connectedComponentsWithStats(body, 8)
+        if nb > 1:
+            big_i = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
+            if st[big_i, cv2.CC_STAT_AREA] > 300:
+                blob = cv2.dilate((lb == big_i).astype(np.uint8) * 255, np.ones((3, 3), np.uint8), iterations=o.get('outline', 6))
+                mask[Y0:Y1, X0:X1] = np.maximum(mask[Y0:Y1, X0:X1], blob)
+    clean = src.copy()
+    n, labels, stats, _ = cv2.connectedComponentsWithStats((mask > 0).astype(np.uint8), 8)
+    for k in range(1, n):
+        x, y, w, h, _ = stats[k]
+        M = 40
+        X0, Y0, X1, Y1 = max(0, x - M), max(0, y - M), min(W, x + w + M), min(H, y + h + M)
+        sub = src[Y0:Y1, X0:X1].copy(); hole = labels[Y0:Y1, X0:X1] == k
+        out = sub.copy()
+        cv2.xphoto.inpaint(sub, (~hole).astype(np.uint8) * 255, out, cv2.xphoto.INPAINT_FSR_BEST if o.get('method') == 'fsr' else cv2.xphoto.INPAINT_SHIFTMAP)
+        if o.get('method') == 'fsr':
+            out = np.clip(out + np.random.default_rng(k).normal(0, 6, out.shape), 0, 255).astype(np.uint8)  # sand grain
+        sub[hole] = out[hole]; clean[Y0:Y1, X0:X1] = sub
+    if o.get('method') == 'swatch':
+        # scatter soft-edged patches of a clean floor swatch, colour-matched to the local surroundings
+        sx0, sy0, sx1, sy1 = o['swatch']; sw = src[sy0:sy1, sx0:sx1].astype(np.float32)
+        rng = np.random.default_rng(4); P = 18
+        win = np.outer(np.hanning(P), np.hanning(P)).astype(np.float32)[..., None] + 1e-3
+        acc = np.zeros((H + P, W + P, 3), np.float32); ws = np.zeros((H + P, W + P, 1), np.float32)
+        ys, xs = np.where(mask > 0)
+        for yy in range(max(0, ys.min() - P), min(H, ys.max() + P), P // 3):
+            for xx in range(max(0, xs.min() - P), min(W, xs.max() + P), P // 3):
+                oy = rng.integers(0, sw.shape[0] - P + 1); ox = rng.integers(0, sw.shape[1] - P + 1)
+                acc[yy:yy + P, xx:xx + P] += sw[oy:oy + P, ox:ox + P] * win; ws[yy:yy + P, xx:xx + P] += win
+        tex = (acc / np.maximum(ws, 1e-3))[P // 2:P // 2 + H, P // 2:P // 2 + W]
+        wgt = (mask == 0).astype(np.float32)
+        mean = cv2.GaussianBlur(src.astype(np.float32) * wgt[..., None], (0, 0), 14) / np.maximum(cv2.GaussianBlur(wgt, (0, 0), 14)[..., None], 1e-3)
+        fill = np.clip(mean + (tex - cv2.GaussianBlur(tex, (0, 0), 14)) * 1.2, 0, 255)
+        clean = np.where(mask[..., None] > 0, fill, clean).astype(np.uint8)
+    soft = cv2.GaussianBlur((mask > 0).astype(np.float32), (0, 0), 1.5)[..., None]
+    clean = np.clip(clean * soft + src * (1 - soft), 0, 255).astype(np.uint8)
+    big = cv2.resize(clean, (W * 2, H * 2), interpolation=cv2.INTER_LANCZOS4)
+    big = cv2.addWeighted(big, 1.3, cv2.GaussianBlur(big, (0, 0), 1.2), -0.3, 0)
+    cv2.imwrite(os.path.join(ROOT, 'assets', 'tables', tid, 'playfield.jpg'), big, [cv2.IMWRITE_JPEG_QUALITY, 88])
+    print('ok', tid)
+
+for t in sys.argv[1:] or ['ice', 'dragon', 'ocean']: run(t)

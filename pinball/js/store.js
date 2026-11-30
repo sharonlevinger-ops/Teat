@@ -2,11 +2,18 @@
 // daily challenge, settings and the auto-saved game. Every access is guarded: private mode
 // or blocked storage simply falls back to defaults.
 
+// records, history and the weekly table are kept per table; the forest keeps its original keys
+let TBL = '';
+export function setTable(id) { TBL = id && id !== 'forest' ? '@' + id : ''; }
+export const TABLE_KEY = 'fcp_table';
+export function loadTableId() { try { return localStorage.getItem(TABLE_KEY) || 'forest'; } catch { return 'forest'; } }
+export function saveTableId(id) { try { localStorage.setItem(TABLE_KEY, id); } catch { /* ignore */ } }
+
 const K = {
   profiles: 'fcp_profiles_v1',
-  best: (id) => `fcp_best_v1:${id}`,
+  best: (id) => `fcp_best_v1:${id}${TBL}`,
   legacyBest: 'fcp_best_v1',
-  history: (id) => `fcp_hist_v1:${id}`,
+  history: (id) => `fcp_hist_v1:${id}${TBL}`,
   daily: (id) => `fcp_daily_v1:${id}`,
   settings: 'fcp_settings_v1',
   save: 'fcp_save_v1',
@@ -27,7 +34,7 @@ export function loadProfiles() {
     p = { list: [{ id: 'sharon', name: 'שרון' }], selected: ['sharon'] };
     // first run after this update: the old single record belongs to Sharon
     const legacy = read(K.legacyBest, null);
-    if (legacy && !read(K.best('sharon'), null)) write(K.best('sharon'), legacy);
+    if (legacy && !read('fcp_best_v1:sharon', null)) write('fcp_best_v1:sharon', legacy);
     write(K.profiles, p);
   }
   if (!Array.isArray(p.selected) || !p.selected.length) p.selected = [p.list[0].id];
@@ -51,6 +58,7 @@ export function removeProfile(p, id) {
   if (!p.selected.length) p.selected = [p.list[0].id];
   saveProfiles(p);
   remove(K.best(id)); remove(K.history(id)); remove(K.daily(id));
+  for (const t of ['@ice', '@dragon', '@ocean']) { remove(`fcp_best_v1:${id}${t}`); remove(`fcp_hist_v1:${id}${t}`); }
   return true;
 }
 export const profileName = (p, id) => (p.list.find((x) => x.id === id) || {}).name || '';
@@ -197,7 +205,7 @@ export function weeklyRule(d = new Date()) {
   const k = weekKey(d); const n = +k.slice(0, 4) * 53 + +k.slice(5);
   return { week: k, ...WEEKLY_RULES[n % WEEKLY_RULES.length] };
 }
-const WK = (w) => `fcp_week_v1:${w}`;
+const WK = (w) => `fcp_week_v1:${w}${TBL}`;
 export function loadWeek(w = weekKey()) { const t = read(WK(w), []); return Array.isArray(t) ? t : []; }
 export function addWeekResult(name, score, w = weekKey(), remote = false) {
   const t = loadWeek(w);

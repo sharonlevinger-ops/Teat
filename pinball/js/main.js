@@ -16,7 +16,7 @@ import * as L from './layout.js';
 const $ = (s) => document.querySelector(s);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const CAM_KEY = 'fcp_cam2';
-export const APP_VERSION = '3.1.0';
+export const APP_VERSION = '4.0.0';
 
 async function boot() {
   const canvas = $('#gl');
@@ -30,7 +30,10 @@ async function boot() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-  $('#loadTxt').textContent = 'בונים את היער…';
+  // the chosen table must be active before anything is built
+  const tableId = L.useTable(Store.loadTableId());
+  Store.setTable(tableId);
+  $('#loadTxt').textContent = `בונים את ${L.TEXT.name}…`;
   await nextFrame();
   const physics = new Physics();
   const world = new World(renderer);
@@ -207,7 +210,7 @@ async function boot() {
     ui.renderTitle({
       profiles: game.profiles, best: Store.loadBest(first), bestName: Store.profileName(game.profiles, first),
       daily: { challenge: Store.todayChallenge(), ...Store.dailyStatus(first) },
-      hist: Store.historySummary(Store.loadHistory(first)), hasSave: !!Store.loadSave(), standalone,
+      hist: Store.historySummary(Store.loadHistory(first)), hasSave: (() => { const sv = Store.loadSave(); return !!sv && (sv.table || 'forest') === L.ID; })(), standalone,
       season: Store.currentSeason(), weekly: Store.weeklyRule(),
     });
   }
@@ -216,6 +219,7 @@ async function boot() {
     if (i >= 0) { if (p.selected.length > 1) p.selected.splice(i, 1); } else if (p.selected.length < 4) p.selected.push(id);
     Store.saveProfiles(p); refreshTitle();
   };
+  ui.on.pickTable = (id) => { if (id === L.ID) return; Store.saveTableId(id); $('#loading').classList.remove('hide'); $('#loadTxt').textContent = 'מחליפים שולחן…'; setTimeout(() => location.reload(), 60); };
   ui.on.removePlayer = (id) => { Store.removeProfile(game.profiles, id); refreshTitle(); };
   ui.on.refresh = refreshTitle;
   tap('#btnAddP', () => {
@@ -296,7 +300,7 @@ async function boot() {
   $('#restoreFile').addEventListener('change', (e) => { const f = e.target.files[0]; if (!f) return; f.text().then(doRestore); e.target.value = ''; });
 
   // practice
-  tap('#btnPractice', () => ui.showScreen('practiceScr'));
+  tap('#btnPractice', () => { ui.renderPractice(); ui.showScreen('practiceScr'); });
   for (const b of document.querySelectorAll('[data-practice]')) b.addEventListener('click', (e) => { e.stopPropagation(); sound.play('click'); const k = b.dataset.practice; const p = game.profiles; begin(() => game.startGame({ players: [{ id: p.selected[0], name: Store.profileName(p, p.selected[0]) }], practice: k })); });
 
   // settings

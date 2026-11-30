@@ -6,25 +6,26 @@ import * as Store from './store.js';
 export const BALL_SAVE_SECONDS = 15; // default; Settings can change it (0 / 8 / 15 / 20)
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
+// names follow the active table's theme (getters, so Object.entries works after a table switch)
+const T = () => L.TEXT;
 export const ACHIEVEMENTS = {
-  wizard: 'מולטיבול המכשף',
-  princess: 'הצלת הנסיכה',
-  treasure: 'מטמון הגמדים',
+  get wizard() { return T().mb1; },
+  get princess() { return T().savedAch; },
+  get treasure() { return T().treasure; },
   mage: 'אמן M-A-G-E',
   combo5: 'קומבו x5',
   skill: 'מכת פתיחה',
   million: 'מיליון נקודות',
-  mystery: 'סוד המסתורין',
-  final: 'הקרב האחרון',
+  get mystery() { return 'סוד ' + T().mystery.replace(/^חור /, ''); },
+  get final() { return T().final; },
   daily: 'אתגר יומי',
 };
-
-export const SHOT_NAMES = { towerRamp: 'רמפת המגדל', crystal: 'רמפת הקריסטל', orbit: 'הקפת היער', tower: 'חור המגדל', castle: 'שער הטירה', mine: 'המכרה', mystery: 'חור המסתורין' };
-export const PRACTICE = {
-  crystal: { name: 'רמפת הקריסטל', flipper: 'הפליפר השמאלי', feed: { x: 126, y: 942, vx: 0, vy: 260 } },
-  towerRamp: { name: 'רמפת המגדל', flipper: 'הפליפר הימני', feed: { x: 597, y: 946, vx: 0, vy: 260 } },
-  orbit: { name: 'הקפת היער', flipper: 'הפליפר השמאלי-עליון', feed: { x: 230, y: 494, vx: -40, vy: 650 } },
+export const SHOT_NAMES = {
+  get towerRamp() { return T().towerRamp; }, get crystal() { return T().crystal; }, get orbit() { return T().orbit; },
+  get tower() { return T().towerHole; }, get castle() { return T().gate; }, get mine() { return T().mine; }, get mystery() { return T().mystery; },
 };
+export const PRACTICE = Object.fromEntries(['crystal', 'towerRamp', 'orbit'].map((k) => [k, null]));
+for (const k of Object.keys(PRACTICE)) Object.defineProperty(PRACTICE, k, { enumerable: true, get: () => ({ name: T()[k], ...L.PRACTICE[k] }) });
 
 // fields that belong to one player (swapped on every turn change in multiplayer)
 const PLAYER_FIELDS = ['score', 'ballNum', 'bonusX', 'mageDone', 'mage', 'towerLocks', 'castleHits', 'gateOpen', 'dwarfs', 'treasures',
@@ -191,7 +192,7 @@ export class Game {
         this.sound.play('bumper');
         this.addScore(1000 * this.mult, obj.x, obj.y);
         this.mushroomHits++;
-        if (this.mushroomHits % 12 === 0 && this.mult < 5) { this.mult++; this.ui.message(`מכפיל פטריות x${this.mult}`, 'הנבגים זוהרים!', '#ff9ef0', 1.5); this.sound.play('magic'); this.world.setMood(this.moodName()); }
+        if (this.mushroomHits % 12 === 0 && this.mult < 5) { this.mult++; this.ui.message(`${L.TEXT.bumpers} x${this.mult}`, L.TEXT.bumpersSub, '#ff9ef0', 1.5); this.sound.play('magic'); this.world.setMood(this.moodName()); }
         if (this.skillWindow > 0) { this.skillWindow = 0; const v = this.addScore(50000); this.ui.message('מכת פתיחה!', '+' + fmt(v), '#fff27a', 1.8); this.sound.play('jackpot'); this.world.fx('lightshow'); this.achieve('skill'); }
         break;
       }
@@ -208,7 +209,7 @@ export class Game {
         if (this.drops.every(Boolean)) {
           this.addScore(25000);
           this.mysteryLit = true; this.kick.L = this.kick.R = true; // re-arm the outlane save on both sides
-          this.ui.message('מגני הנסיך נפלו!', 'חור המסתורין דולק', '#9fb8ff', 1.8);
+          this.ui.message(L.TEXT.drops, L.TEXT.mystery + ' דולק', '#9fb8ff', 1.8);
           this.sound.play('magic');
           this.later(1.4, () => this.resetDrops());
         }
@@ -223,7 +224,7 @@ export class Game {
           this.shields = [false, false, false];
           this.ballSave = Math.max(this.ballSave, 15);
           this.addScore(30000);
-          this.ui.message('ברכת הנסיך', 'הצלת כדור ל-15 שניות', '#ff9a8a', 1.8);
+          this.ui.message(L.TEXT.bless, 'הצלת כדור ל-15 שניות', '#ff9a8a', 1.8);
           this.sound.play('save');
         }
         break;
@@ -232,9 +233,9 @@ export class Game {
         if (this.gateOpen) break;
         this.world.fx('gate'); this.sound.play('target');
         this.castleHits++;
-        this.addScore(5000, 505, 470);
+        this.addScore(5000, L.castleGate.x, L.castleGate.y);
         if (this.castleHits >= 3) this.openGate();
-        else this.ui.message('שער הטירה', `עוד ${3 - this.castleHits} פגיעות`, '#ffd27a', 1);
+        else this.ui.message(L.TEXT.gate, `עוד ${3 - this.castleHits} פגיעות`, '#ffd27a', 1);
         break;
       }
       case 'flipper': break;
@@ -256,7 +257,7 @@ export class Game {
     this.gateOpen = true; this.flags.gate = true;
     L.castleGate.seg.enabled = false;
     this.world.fx('gateOpen', { open: true });
-    this.ui.message('שער הטירה נפתח!', 'הכניסו כדור להצלת הנסיכה', '#ffcf6a', 2.2);
+    this.ui.message(L.TEXT.gateOpen, L.TEXT.gateOpenSub, '#ffcf6a', 2.2);
     this.sound.play('lock');
   }
   closeGate() {
@@ -297,13 +298,14 @@ export class Game {
     };
     for (const r of L.rollovers) sens('ro' + r.id, r.x, r.y, r.r, () => this.rollover(r, b));
     sens('pool', L.pool.x, L.pool.y, L.pool.r, () => this.poolHit(b));
+    for (const t of L.shieldTargets) if (t.sensor) sens('sh' + t.i, t.x, t.y, t.r + 4, () => this.onHit('shield', b, t, 200));
     for (const k of L.kickbacks) {
-      const inLane = k.side === 'L' ? b.x < 100 : b.x > 618 && b.x < L.FIELD.laneIn;
+      const inLane = L.inOutlane({ x: b.x, y: 99999 }) && (k.side === 'L' ? b.x < L.CX : b.x > L.CX);
       if (inLane && py < k.y && b.y >= k.y && b.vy > 0) this.kickback(k, b);
     }
     // spinner + orbit
     const sp = L.spinner;
-    if ((py - sp.y) * (b.y - sp.y) < 0 && b.x > sp.a[0] && b.x < sp.b[0]) {
+    if (sp && (py - sp.y) * (b.y - sp.y) < 0 && b.x > sp.a[0] && b.x < sp.b[0]) {
       const spins = Math.max(1, Math.round(Math.abs(b.vy) / 160));
       this.world.fx('spin', { speed: Math.abs(b.vy) });
       for (let i = 0; i < Math.min(spins, 8); i++) setTimeout(() => this.sound.play('spinner'), i * 45);
@@ -400,7 +402,7 @@ export class Game {
         this.addScore((this.towerRampBoost ? 20000 : 10000) * this.mult, h.x, h.y);
         this.towerRampBoost = false;
         if (this.multiball === 'final') { this.finalHit(h.x, h.y); return 1.0; }
-        if (this.multiball) { const v = this.jackpot(100000); this.ui.message('ג׳קפוט המכשף!', '+' + fmt(v), '#7fc8ff', 1.6); this.sound.play('jackpot'); this.world.fx('lightshow'); return 1.0; }
+        if (this.multiball) { const v = this.jackpot(100000); this.ui.message(L.TEXT.mb1Jackpot, '+' + fmt(v), '#7fc8ff', 1.6); this.sound.play('jackpot'); this.world.fx('lightshow'); return 1.0; }
         this.towerLocks++;
         this.sound.play('lock');
         if (this.towerLocks >= 3) {
@@ -408,7 +410,7 @@ export class Game {
           this.startMultiball('wizard', h);
           return 2.2;
         }
-        this.ui.message(`נעילת מגדל ${this.towerLocks}/3`, 'הלהבה הכחולה מתחזקת', '#8fc8ff', 1.6);
+        this.ui.message(`${L.TEXT.lock} ${this.towerLocks}/3`, L.TEXT.lockSub, '#8fc8ff', 1.6);
         this.shot('tower', h.x, h.y);
         return 1.4;
       }
@@ -435,13 +437,13 @@ export class Game {
           ['קיקבק כפול', () => { this.kick.L = this.kick.R = true; }],
           ['בונוס +1', () => { this.bonusX = Math.min(5, this.bonusX + 1); }],
           ['הצלת כדור 20 שניות', () => { this.ballSave = Math.max(this.ballSave, 20); }],
-          ['שני גמדים', () => { this.advanceDwarf(); this.advanceDwarf(); }],
-          ['שער הטירה נפתח', () => { if (!this.gateOpen && !this.castleMode) this.openGate(); else this.addScore(80000); }],
-          ['מכפיל פטריות +1', () => { this.mult = Math.min(5, this.mult + 1); }],
+          [`שני ${L.TEXT.helpers}`, () => { this.advanceDwarf(); this.advanceDwarf(); }],
+          [L.TEXT.gateOpen.replace('!', ''), () => { if (!this.gateOpen && !this.castleMode) this.openGate(); else this.addScore(80000); }],
+          [`${L.TEXT.bumpers} +1`, () => { this.mult = Math.min(5, this.mult + 1); }],
         ];
         const [label, fn] = awards[Math.floor(Math.random() * awards.length)];
         fn();
-        this.ui.message('חור המסתורין', label, '#d79bff', 2);
+        this.ui.message(L.TEXT.mystery, label, '#d79bff', 2);
         this.sound.play('magic');
         this.shot('mystery', h.x, h.y);
         return 1.8;
@@ -455,7 +457,7 @@ export class Game {
           this.dwarfs = 0;
           this.world.fx('treasure'); this.world.setMood('treasure');
           this.later(3, () => this.world.setMood(this.moodName()));
-          this.ui.message('מטמון הגמדים!', '+' + fmt(v), '#ffd24a', 2.6);
+          this.ui.message(L.TEXT.treasure + '!', '+' + fmt(v), '#ffd24a', 2.6);
           this.sound.play('treasure'); this.world.fx('lightshow');
           this.achieve('treasure'); this.flags.treasure = true; this.stats.shots.mine++;
           this.checkFinalReady();
@@ -472,7 +474,7 @@ export class Game {
   advanceDwarf() {
     if (this.dwarfs >= 7) return;
     this.dwarfs++;
-    if (this.dwarfs === 7) { this.ui.message('7 הגמדים מוכנים', 'היכנסו למכרה למטמון!', '#ffb347', 2); this.sound.play('magic'); }
+    if (this.dwarfs === 7) { this.ui.message(L.TEXT.ready, L.TEXT.readySub, '#ffb347', 2); this.sound.play('magic'); }
   }
 
   startMultiball(kind, hole) {
@@ -480,8 +482,8 @@ export class Game {
     this.sound.play('multiball'); this.world.fx('lightshow');
     this.sound.intensity = 1;
     this.world.setMood(kind === 'castle' ? 'castle' : 'multiball');
-    if (kind === 'wizard') { this.ui.message('מולטיבול המכשף!', 'ג׳קפוט במגדל ובכל רמפה', '#7fc8ff', 2.6); this.achieve('wizard'); this.world.fx('flame'); this.flags.wizard = true; }
-    else if (kind === 'castle') { this.ui.message('הצילו את הנסיכה!', 'רמפת הקריסטל = ג׳קפוט', '#ffcf6a', 2.6); this.flags.castle = true; }
+    if (kind === 'wizard') { this.ui.message(L.TEXT.mb1 + '!', L.TEXT.mb1Sub, '#7fc8ff', 2.6); this.achieve('wizard'); this.world.fx('flame'); this.flags.wizard = true; }
+    else if (kind === 'castle') { this.ui.message(L.TEXT.mb2, L.TEXT.mb2Sub, '#ffcf6a', 2.6); this.flags.castle = true; }
     this.checkFinalReady();
     const extra = Math.max(0, 3 - this.phys.balls.length);
     this.pendingBalls += extra;
@@ -505,7 +507,7 @@ export class Game {
     if (this.finalReady || this.multiball === 'final') return;
     if (this.flags.wizard && this.flags.castle && this.flags.treasure) {
       this.finalReady = true;
-      this.later(2.8, () => { this.ui.message('הקרב האחרון מוכן!', 'הכניסו כדור לחור המגדל', '#ff7ad9', 2.6); this.sound.play('lock'); this.world.fx('lightshow'); });
+      this.later(2.8, () => { this.ui.message(L.TEXT.final + ' מוכן!', 'הכניסו כדור ל' + L.TEXT.towerHole, '#ff7ad9', 2.6); this.sound.play('lock'); this.world.fx('lightshow'); });
     }
   }
   startFinal(hole) {
@@ -513,7 +515,7 @@ export class Game {
     this.finalT = 45; this.finalJackpot = 0;
     this.flags = newFlags(); // the next final needs all three again
     this.startMultiball('final', hole);
-    this.ui.message('הקרב האחרון!', '45 שניות · כל מכה = ג׳קפוט', '#ff7ad9', 2.8);
+    this.ui.message(L.TEXT.final + '!', '45 שניות · כל מכה = ג׳קפוט', '#ff7ad9', 2.8);
     this.world.setMood('treasure'); this.world.fx('flame');
     this.achieve('final');
   }
@@ -532,7 +534,7 @@ export class Game {
     this.sound.intensity = 0;
     if (kind === 'final') {
       this.finalT = 0;
-      this.ui.message('הקרב האחרון הסתיים', `${this.finalJackpot} ג׳קפוטים`, '#ff7ad9', 2.2);
+      this.ui.message(L.TEXT.final + ' הסתיים', `${this.finalJackpot} ג׳קפוטים`, '#ff7ad9', 2.2);
       this.world.setMood(this.moodName());
       return;
     }
@@ -563,39 +565,39 @@ export class Game {
     this.ramps++;
     if (this.multiball === 'final') { this.stats.shots[name === 'tower' ? 'towerRamp' : name]++; this.finalHit(b.x, b.y); return; }
     if (name === 'orbit') {
-      const v = this.addScore(25000 * this.mult, 600, 900);
-      this.ui.message('הקפת היער', '+' + fmt(v), '#b7ff8a', 1.2);
-      this.sound.play('magic'); this.advanceDwarf(); this.shot('orbit', 600, 900);
+      const v = this.addScore(25000 * this.mult, b.x, b.y);
+      this.ui.message(L.TEXT.orbit, '+' + fmt(v), '#b7ff8a', 1.2);
+      this.sound.play('magic'); this.advanceDwarf(); this.shot('orbit', b.x, b.y);
       if (this.multiball === 'wizard') { const j = this.jackpot(50000); this.sound.play('jackpot'); this.world.fx('lightshow'); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.2); }
       return;
     }
     if (name === 'tower') {
-      const v = this.addScore(30000 * this.mult, 150, 900);
+      const v = this.addScore(30000 * this.mult, b.x, b.y);
       this.towerRampBoost = true;
-      this.ui.message('רמפת המגדל', '+' + fmt(v), '#cfe6ff', 1.1);
+      this.ui.message(L.TEXT.towerRamp, '+' + fmt(v), '#cfe6ff', 1.1);
       if (this.multiball === 'wizard') { const j = this.jackpot(75000); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.4); this.sound.play('jackpot'); this.world.fx('lightshow'); }
-      this.advanceDwarf(); this.shot('towerRamp', 150, 900);
+      this.advanceDwarf(); this.shot('towerRamp', b.x, b.y);
     } else {
       this.world.fx('crystal');
       if (this.castleMode) {
         this.jackpots++;
-        const v = this.jackpot(250000 + 50000 * (this.jackpots - 1), 430, 280);
+        const v = this.jackpot(250000 + 50000 * (this.jackpots - 1), b.x, b.y);
         this.ui.message(`ג׳קפוט ${this.jackpots}`, '+' + fmt(v), '#ffe27a', 1.8);
         this.sound.play('jackpot'); this.world.fx('lightshow');
-        this.world.fx('burst', { x: 430, y: 270, color: 0xffe27a, n: 60 });
+        this.world.fx('burst', { x: b.x, y: b.y, color: 0xffe27a, n: 60 });
         if (this.jackpots === 3 && !this.princessSaved) {
           this.princessSaved = true;
           const p = this.addScore(1_000_000);
-          this.ui.message('הנסיכה ניצלה!', '+' + fmt(p), '#ff9ad0', 3);
+          this.ui.message(L.TEXT.saved, '+' + fmt(p), '#ff9ad0', 3);
           this.sound.play('treasure'); this.world.fx('lightshow'); this.achieve('princess'); this.flags.princess = true;
-          this.world.fx('burst', { x: 540, y: 300, h: 160, color: 0xff9ad0, n: 120, speed: 3 });
+          this.world.fx('burst', { x: L.FX.castle[0], y: L.FX.castle[1], h: 160, color: 0xff9ad0, n: 120, speed: 3 });
         }
       } else {
-        const v = this.addScore(40000 * this.mult, 440, 350);
-        this.ui.message('רמפת הקריסטל', '+' + fmt(v), '#7fe6ff', 1.1);
+        const v = this.addScore(40000 * this.mult, b.x, b.y);
+        this.ui.message(L.TEXT.crystal, '+' + fmt(v), '#7fe6ff', 1.1);
         if (this.multiball === 'wizard') { const j = this.jackpot(75000); this.sound.play('jackpot'); this.world.fx('lightshow'); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.4); }
       }
-      this.advanceDwarf(); this.shot('crystal', 430, 280);
+      this.advanceDwarf(); this.shot('crystal', b.x, b.y);
     }
   }
 
@@ -717,8 +719,8 @@ export class Game {
     if (best && best[1] > 0) out.push(`המכה הכי מוצלחת: ${SHOT_NAMES[best[0]]} ×${best[1]}`);
     else out.push('נסו לכוון לרמפות: הן שוות הכי הרבה');
     if (st.stats.ballTimes.length) out.push(`זמן ממוצע לכדור: ${Math.round(st.stats.ballTimes.reduce((a, b) => a + b, 0) / st.stats.ballTimes.length)} שניות`);
-    if (!st.stats.shots.towerRamp) out.push('טיפ: רמפת המגדל נפתחת בקלות מהפליפר הימני, כשהכדור באמצע הפליפר');
-    else if (!st.stats.shots.crystal) out.push('טיפ: לרמפת הקריסטל מכוונים מקצה הפליפר השמאלי');
+    if (!st.stats.shots.towerRamp) out.push(`טיפ: ל${L.TEXT.towerRamp} מכוונים מ${L.PRACTICE.towerRamp.flipper}`);
+    else if (!st.stats.shots.crystal) out.push(`טיפ: ל${L.TEXT.crystal} מכוונים מ${L.PRACTICE.crystal.flipper}`);
     return out.slice(0, 4);
   }
 
@@ -751,17 +753,17 @@ export class Game {
   nextGoal() {
     if (this.practice) { const p = this.practiceStats; return `🎯 אימון ${PRACTICE[this.practice].name}: ${p.hits}/${p.tries}${p.tries ? ` (${Math.round((p.hits / p.tries) * 100)}%)` : ''}`; }
     if (this.multiball === 'final') return `⚔️ הקרב האחרון: ${Math.ceil(this.finalT)} שניות · כל מכה = ג׳קפוט`;
-    if (this.finalReady) return '⚔️ הקרב האחרון מוכן: חור המגדל';
-    if (this.multiball === 'castle') return `👑 רמפת הקריסטל = ג׳קפוט (${this.jackpots}/3)`;
-    if (this.multiball === 'wizard') return '🔥 ג׳קפוט: חור המגדל, הרמפות וההקפה';
-    if (this.gateOpen) return '🏰 השער פתוח: הכניסו כדור לטירה';
-    if (this.dwarfs >= 7) return '⛏️ המטמון מוכן: היכנסו למכרה';
-    if (this.towerLocks === 2) return '🔥 עוד נעילה אחת במגדל: מולטיבול';
-    if (this.mysteryLit) return '❓ חור המסתורין דולק';
+    if (this.finalReady) return `⚔️ ${L.TEXT.final} מוכן: ${L.TEXT.towerHole}`;
+    if (this.multiball === 'castle') return `👑 ${L.TEXT.crystal} = ג׳קפוט (${this.jackpots}/3)`;
+    if (this.multiball === 'wizard') return `🔥 ג׳קפוט: ${L.TEXT.towerHole}, הרמפות וההקפה`;
+    if (this.gateOpen) return `🏰 ${L.TEXT.gateOpen} ${L.TEXT.gateOpenSub}`;
+    if (this.dwarfs >= 7) return `⛏️ ${L.TEXT.readySub}`;
+    if (this.towerLocks === 2) return `🔥 עוד נעילה אחת: ${L.TEXT.mb1}`;
+    if (this.mysteryLit) return `❓ ${L.TEXT.mystery} דולק`;
     const opts = [
-      [3 - this.castleHits, `🏰 עוד ${3 - this.castleHits} פגיעות בשער הטירה`],
-      [3 - this.towerLocks, `🔥 נעילות מגדל ${this.towerLocks}/3`],
-      [(7 - this.dwarfs) / 2, `⛏️ גמדים ${this.dwarfs}/7: רמפות, הקפות ומכרה`],
+      [3 - this.castleHits, `🏰 עוד ${3 - this.castleHits} פגיעות ב${L.TEXT.gate}`],
+      [3 - this.towerLocks, `🔥 ${L.TEXT.lock} ${this.towerLocks}/3`],
+      [(7 - this.dwarfs) / 2, `⛏️ ${L.TEXT.helpers} ${this.dwarfs}/7: רמפות, הקפות ו${L.TEXT.mine}`],
       [this.mage.filter((m) => !m).length, `✨ חסר ב-M-A-G-E: ${'MAGE'.split('').filter((c, i) => !this.mage[i]).join(' ')}`],
     ];
     return opts.sort((a, b) => a[0] - b[0])[0][1];
@@ -777,7 +779,7 @@ export class Game {
       return { x: b.x, y: b.y, vx: b.vx, vy: b.vy, launched: !!b.launched };
     });
     return {
-      v: 1, t: Date.now(), cur: this.cur, rule: this.rule || null, players: this.players.map((p) => ({ id: p.id, name: p.name, state: p.state ? { ...p.state, gameAch: [...p.state.gameAch] } : null })),
+      v: 1, t: Date.now(), table: L.ID, cur: this.cur, rule: this.rule || null, players: this.players.map((p) => ({ id: p.id, name: p.name, state: p.state ? { ...p.state, gameAch: [...p.state.gameAch] } : null })),
       table: { drops: this.drops, kick: this.kick, ballSave: this.ballSave, mult: this.mult, mushroomHits: this.mushroomHits, castleMode: this.castleMode, multiball: this.multiball, jackpots: this.jackpots, finalT: this.finalT, finalJackpot: this.finalJackpot, towerRampBoost: this.towerRampBoost, ballSaveArmed: this.ballSaveArmed },
       balls: balls.length ? balls : [{ x: L.PLUNGER.x, y: L.PLUNGER.y, vx: 0, vy: 0, launched: false }],
     };

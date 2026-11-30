@@ -121,7 +121,7 @@ export class World {
     this.shieldFlash = [0, 0, 0];
     this.ringFx = [];
     this.buildFlippers();
-    this.buildSpinner();
+    if (L.spinner) this.buildSpinner();
     this.buildCenterPost();
     this.particles = new Particles(this.table);
     this.buildBalls();
@@ -197,7 +197,7 @@ export class World {
   // ---------------- the concept-art playfield ----------------
   buildPlayfield() {
     const loader = new THREE.TextureLoader();
-    const map = loader.load('assets/playfield.jpg');
+    const map = loader.load(L.ART.playfield);
     map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = this.maxAniso;
     this.pfMat = new THREE.MeshBasicMaterial({ map, toneMapped: false });
     const pf = new THREE.Mesh(flat(L.IMG.w, L.IMG.h), this.pfMat);
@@ -217,12 +217,28 @@ export class World {
     }
     // drop-target sprites (original pixels) over the inpainted art
     this.dropMeshes = L.dropTargets.map((d, i) => {
-      const tx = loader.load(`assets/target${i}.png`); tx.colorSpace = THREE.SRGBColorSpace;
-      const m = new THREE.Mesh(flat(52, 52), new THREE.MeshBasicMaterial({ map: tx, transparent: true, toneMapped: false, depthWrite: false }));
-      m.position.copy(V(d.cx, d.cy, LIFT)); m.renderOrder = 2;
+      if (L.ART.targets) {
+        const tx = loader.load(L.ART.targets[i]); tx.colorSpace = THREE.SRGBColorSpace;
+        const m = new THREE.Mesh(flat(52, 52), new THREE.MeshBasicMaterial({ map: tx, transparent: true, toneMapped: false, depthWrite: false }));
+        m.position.copy(V(d.cx, d.cy, LIFT)); m.renderOrder = 2;
+        this.add(m);
+        return { m, down: 0, target: 0 };
+      }
+      // tables without target art: a small glowing 3D target standing on the playfield
+      const mat = new THREE.MeshStandardMaterial({ color: L.ART.targetColor, emissive: L.ART.targetColor, emissiveIntensity: 0.55, metalness: 0.3, roughness: 0.35, transparent: true });
+      const m = new THREE.Mesh(new THREE.BoxGeometry(30 * S, 24 * S, 7 * S), mat);
+      m.position.copy(V(d.cx, d.cy, 12)); m.rotation.y = -Math.atan2(d.b[1] - d.a[1], d.b[0] - d.a[0]); m.castShadow = true;
       this.add(m);
-      return { m, down: 0, target: 0 };
+      return { m, down: 0, target: 0, solid: true };
     });
+    // holes that the art does not show: a dark pit with a chrome rim
+    for (const h of L.holes) {
+      if (!L.ART.drawHoles.includes(h.id)) continue;
+      const pit = new THREE.Mesh(new THREE.CircleGeometry(h.r * S, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.92, depthWrite: false }));
+      pit.position.copy(V(h.x, h.y, LIFT * 0.6)); pit.renderOrder = 2; this.add(pit);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry((h.r + 1.5) * S, 2 * S, 8, 32).rotateX(Math.PI / 2), this.mats.chrome);
+      rim.position.copy(V(h.x, h.y, 1)); this.add(rim);
+    }
   }
 
   glow(x, y, size, color, renderOrder = 3, map = this.dot) {
@@ -236,6 +252,7 @@ export class World {
     return this.add(m);
   }
   lamp(name, x, y, color, size = 34, { dim = true, onI = 1, offDim = 0.55, dimSize, map } = {}) {
+    if (!L.ART.lampDim) dim = false; // art without drawn lights: glow only, never darken it
     const l = new Lamp(this.glow(x, y, size, color, 3, map || this.dot), dim ? this.dimDisc(x, y, dimSize || size * 0.7) : null, { onI, offDim });
     this.lamps.set(name, l);
     return l;
@@ -258,34 +275,34 @@ export class World {
     const ring = T.ringTexture();
     for (const h of L.holes) this.lamp('hole_' + h.id, h.x, h.y, { tower: 0x55b8ff, castle: 0xffcf6a, mystery: 0xc36bff, mystery2: 0xc36bff, mine: 0xffa030 }[h.id], h.r * 3.3, { dim: false, map: ring, onI: 0.9 });
     L.shieldTargets.forEach((s, i) => this.lamp('shield_' + i, s.lamp[0], s.lamp[1], 0xff6a40, 34, { dim: false, onI: 0.55 }));
-    this.lamp('crystal_glow', 640, 420, 0x40b0ff, 180, { dim: false, onI: 0.5 });
+    this.lamp('crystal_glow', L.LAMPS.crystalGlow[0], L.LAMPS.crystalGlow[1], 0x40b0ff, 180, { dim: false, onI: 0.5 });
 
     // bumper flashes, sling flashes, flame and water effects
     this.bumperGlows = L.bumpers.map((b) => ({ m: this.glow(b.cap[0], b.cap[1], 100, b.color), b, flash: 0 }));
     this.slingGlows = L.slings.map((s) => ({ m: this.glow((s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2, 120, s.side === 'L' ? 0x7fd0ff : 0xffb080), kick: 0 }));
     this.flameGlow = this.glow(A.flame[0], A.flame[1], 150, 0x3d8bff);
     this.flameMat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, boost: { value: 1 } },
+      uniforms: { time: { value: 0 }, boost: { value: 1 }, colA: { value: new THREE.Vector3(...L.ART.flameColor) }, colB: { value: new THREE.Vector3(...L.ART.flameHot) } },
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: `varying vec2 vUv; uniform float time; uniform float boost; ${NOISE_GLSL}
+      fragmentShader: `varying vec2 vUv; uniform float time; uniform float boost; uniform vec3 colA; uniform vec3 colB; ${NOISE_GLSL}
         void main(){ vec2 uv=vUv; float n=fbm(vec2(uv.x*3.0, uv.y*2.5+time*2.4));
           float w=uv.y*0.42+0.04; float d=abs(uv.x-0.5+(n-0.5)*0.35*(1.0-uv.y));
           float f=smoothstep(w, w*0.15, d)*smoothstep(1.0,0.85,uv.y)*pow(uv.y,0.7);
-          vec3 c=mix(vec3(0.1,0.35,1.0), vec3(0.75,0.95,1.0), smoothstep(0.3,0.9,f));
+          vec3 c=mix(colA, colB, smoothstep(0.3,0.9,f));
           gl_FragColor=vec4(c*f*0.55*boost, f); }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
     });
     const fl = new THREE.Mesh(flat(56, 80), this.flameMat); fl.position.copy(V(A.flame[0], A.flame[1] + 4, LIFT * 3)); fl.renderOrder = 4; this.add(fl);
     this.waterMat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, ripple: { value: 0 } },
+      uniforms: { time: { value: 0 }, ripple: { value: 0 }, poolCol: { value: new THREE.Vector3(...L.ART.poolColor) } },
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: `varying vec2 vUv; uniform float time; uniform float ripple; ${NOISE_GLSL}
+      fragmentShader: `varying vec2 vUv; uniform float time; uniform float ripple; uniform vec3 poolCol; ${NOISE_GLSL}
         void main(){ vec2 p=vUv*2.0-1.0; float r=length(p); float a=atan(p.y,p.x);
           float sw=a + time*0.8 + 2.4/(r+0.35); vec2 q=vec2(cos(sw),sin(sw))*r*3.0;
           float n=fbm(q+time*0.3); float bands=pow(sin(sw*3.0 + n*5.0)*0.5+0.5, 4.0);
           float rip=max(0.0, sin(r*30.0 - time*12.0))*ripple*exp(-r*1.5);
           float edge=1.0-smoothstep(0.82,1.0,r);
-          vec3 c=vec3(0.35,0.8,1.0)*(bands*0.35 + rip*0.8);
+          vec3 c=poolCol*(bands*0.35 + rip*0.8);
           gl_FragColor=vec4(c*edge, 1.0); }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
     });
@@ -346,10 +363,11 @@ export class World {
   buildCorridorGuide() {
     const pts = [];
     const add = (a, b, n) => { for (let i = 0; i < n; i++) { const t = i / n; pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } };
-    const top = [372, 830], split = [362, 1000];
+    const fy = L.flippers[0].y, cx = L.CX;
+    const top = [cx, fy - 305], split = [cx - 8, fy - 135];
     add(top, split, 5);
     const left = [], right = [];
-    for (let i = 0; i < 4; i++) { const t = (i + 1) / 4; left.push([split[0] + (292 - split[0]) * t, split[1] + (1112 - split[1]) * t]); right.push([split[0] + (432 - split[0]) * t, split[1] + (1112 - split[1]) * t]); }
+    for (let i = 0; i < 4; i++) { const t = (i + 1) / 4; left.push([split[0] + (cx - 70 - split[0]) * t, split[1] + (fy - 23 - split[1]) * t]); right.push([split[0] + (cx + 70 - split[0]) * t, split[1] + (fy - 23 - split[1]) * t]); }
     this.guide = [];
     pts.forEach((p, i) => this.guide.push({ m: this.glow(p[0], p[1], 26, 0xbfe8ff), k: i }));
     left.forEach((p, i) => this.guide.push({ m: this.glow(p[0], p[1], 24, 0xffe2a0), k: 5 + i }));
@@ -409,7 +427,7 @@ export class World {
         this.ringFx.push({ m: this.glow(h.x, h.y, 30, 0xffb050, 5), t: 0 });
         break;
       }
-      case 'gate': this.particles.emit(V(527, 455, 20), 0xffd27a, 10, 0.8, 0.5, 0.06); break;
+      case 'gate': this.particles.emit(V(L.FX.gate[0], L.FX.gate[1], 20), 0xffd27a, 10, 0.8, 0.5, 0.06); break;
       case 'gateOpen': this.gateOpen = !!data.open; break;
       case 'spin': this.spinnerVel = Math.min(60, this.spinnerVel + data.speed / 40); break;
       case 'flame': this.flameBoost = 2.4; this.particles.emit(V(L.LAMPS.flame[0], L.LAMPS.flame[1], 60), 0x7fc4ff, 40, 1.6, 1.2, 0.1, 1.4, 0.3); break;
@@ -462,20 +480,23 @@ export class World {
     for (const sg of this.slingGlows) { sg.kick = Math.max(0, sg.kick - dt * 6); sg.m.material.opacity = sg.kick * 0.8; sg.m.visible = sg.kick > 0.01; }
     for (const d of this.dropMeshes) {
       d.down += (d.target - d.down) * Math.min(1, dt * 14);
-      d.m.material.opacity = 1 - d.down; d.m.scale.setScalar(1 - d.down * 0.25); d.m.visible = d.down < 0.98;
+      if (d.solid) { d.m.position.y = (12 - d.down * 30) * S; d.m.material.opacity = 1 - d.down * 0.7; d.m.visible = d.down < 0.98; }
+      else { d.m.material.opacity = 1 - d.down; d.m.scale.setScalar(1 - d.down * 0.25); d.m.visible = d.down < 0.98; }
     }
+    if (this.spinnerG) {
     this.spinnerVel *= Math.pow(0.35, dt);
     this.spinnerAngle += this.spinnerVel * dt;
     if (this.spinnerVel < 0.3) { const rest = Math.round((this.spinnerAngle + Math.PI / 2) / Math.PI) * Math.PI - Math.PI / 2; this.spinnerAngle += (rest - this.spinnerAngle) * Math.min(1, dt * 6); }
     this.spinnerG.rotation.x = this.spinnerAngle;
     this.spinnerMat.emissiveIntensity = Math.min(2, this.spinnerVel * 0.08);
+    }
     if (rnd() < dt * 4 * c.glow) this.particles.emit(V(L.LAMPS.flame[0] + (rnd() - 0.5) * 20, L.LAMPS.flame[1] + 10, 30), 0x8fd0ff, 1, 0.3, 1.2, 0.05, 1.5, -0.2);
     if (rnd() < dt * 3) this.particles.emit(V(L.pool.x + (rnd() - 0.5) * 150, L.pool.y + (rnd() - 0.5) * 90, 4), 0x9ff0ff, 1, 0.2, 1.4, 0.04, 1, -0.15);
     // seasonal motes drifting over the whole table
     if (this.seasonSparkle !== undefined && rnd() < dt * 2.2) this.particles.emit(V(60 + rnd() * 640, 120 + rnd() * 1050, 30 + rnd() * 40), this.seasonSparkle, 1, 0.15, 2.2, 0.05, 0.3, -0.05);
     this.crystalFlash = Math.max(0, (this.crystalFlash || 0) - dt * 1.2);
     if (rnd() < dt * (2 + this.crystalFlash * 30)) { const s = phys?.rails?.crystal; if (s) { const q = s.at(rnd() * s.length); this.particles.emit(V(q.x, q.y, 6), 0xbff0ff, 1, 0.15, 0.9, 0.06, 0.5, 0); } }
-    if (this.princessGlow && rnd() < dt * 10) this.particles.emit(V(540 + (rnd() - 0.5) * 80, 300 + (rnd() - 0.5) * 80, 40), 0xff9ad0, 1, 0.4, 1.2, 0.06, 1, -0.1);
+    if (this.princessGlow && rnd() < dt * 10) this.particles.emit(V(L.FX.castle[0] + (rnd() - 0.5) * 80, L.FX.castle[1] + (rnd() - 0.5) * 80, 40), 0xff9ad0, 1, 0.4, 1.2, 0.06, 1, -0.1);
 
     // expanding light ring where a ball comes out of a hole / tunnel
     this.ringFx = this.ringFx.filter((r) => {

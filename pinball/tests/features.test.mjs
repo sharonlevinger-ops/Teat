@@ -142,8 +142,8 @@ test('next goal follows the game state', () => {
   const { g } = mk();
   g.startGame({ players: [{ id: 'sharon', name: 'שרון' }] });
   g.castleHits = 2; assert.match(g.nextGoal(), /שער הטירה/);
-  g.dwarfs = 7; assert.match(g.nextGoal(), /המטמון מוכן/);
-  g.gateOpen = true; assert.match(g.nextGoal(), /השער פתוח/);
+  g.dwarfs = 7; assert.match(g.nextGoal(), /למטמון/);
+  g.gateOpen = true; assert.match(g.nextGoal(), /נפתח/);
 });
 
 test('settings: difficulty changes the centre post, speed scales gravity, balls per game', () => {
