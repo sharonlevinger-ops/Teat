@@ -16,7 +16,7 @@ import * as L from './layout.js';
 const $ = (s) => document.querySelector(s);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const CAM_KEY = 'fcp_cam2';
-export const APP_VERSION = '4.0.0';
+export const APP_VERSION = '4.1.0';
 
 async function boot() {
   const canvas = $('#gl');
@@ -55,6 +55,7 @@ async function boot() {
   composer.addPass(new OutputPass());
 
   const sound = new Sound();
+  sound.setTheme(L.ID);
   const ui = new UI();
   let settings = Store.loadSettings();
   const game = new Game(physics, world, sound, ui, settings);

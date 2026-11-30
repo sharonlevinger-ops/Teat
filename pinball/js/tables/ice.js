@@ -13,8 +13,8 @@ export default function ice() {
       [[650, 425], [650, 1050]],                                       // right wall
     ],
     solids: [
-      [[52, 90], [228, 160], [232, 320], [205, 352], [150, 352], [52, 350]],                                                   // wolf cliff
-      [[466, 204], [505, 150], [650, 150], [650, 425], [600, 430], [568, 400], [548, 400], [548, 360], [512, 360], [512, 400], [498, 400], [466, 372]], // ice palace (gate pocket)
+      [[52, 90], [140, 92], [215, 150], [232, 210], [228, 300], [200, 345], [140, 352], [52, 350]],                                                   // wolf cliff
+      [[466, 204], [500, 120], [560, 60], [650, 150], [650, 425], [600, 430], [568, 400], [548, 400], [548, 360], [512, 360], [512, 400], [470, 400], [440, 330], [452, 260]], // ice palace (gate pocket)
     ],
     posts: [{ x: 245, y: 768, r: 6 }, { x: 545, y: 790, r: 6 }],
     lower: {
@@ -29,10 +29,10 @@ export default function ice() {
     shields: [[498, 918, 17], [460, 978, 17], [536, 992, 15]],
     castleGate: { a: [512, 402], b: [548, 402], x: 530, y: 386 },
     holes: [
-      { id: 'tower', x: 212, y: 382, r: 16, kick: { vx: 40, vy: 620 }, out: [216, 398] },
+      { id: 'tower', x: 138, y: 368, r: 16, kick: { vx: 60, vy: 620 }, out: [146, 384] },
       { id: 'castle', x: 530, y: 378, r: 16, kick: { vx: -200, vy: 820 }, out: [530, 420] },
       { id: 'mystery', x: 455, y: 505, r: 17, kick: { vx: -300, vy: 600 } },
-      { id: 'mine', x: 160, y: 832, r: 18, kick: { vx: 0, vy: 260 }, out: [150, 905], tunnel: true },
+      { id: 'mine', x: 168, y: 832, r: 19, kick: { vx: 0, vy: 260 }, out: [150, 905], tunnel: true },
     ],
     rollovers: [{ id: 'M', x: 85, y: 995, r: 15 }, { id: 'A', x: 150, y: 985, r: 15 }, { id: 'G', x: 588, y: 985, r: 15 }, { id: 'E', x: 629, y: 998, r: 15 }],
     kickbacks: [{ side: 'L', x: 85, y: 1050 }, { side: 'R', x: 629, y: 1052 }],
@@ -50,7 +50,7 @@ export default function ice() {
     lamps: {
       dwarf: [[70, 742], [90, 736], [110, 732], [130, 730], [150, 732], [170, 736], [190, 742]],
       lowerRow: [[337, 1112], [357, 1112], [377, 1112], [397, 1112], [417, 1112]],
-      arrows: { towerHole: [225, 425], towerRamp: [245, 728], orbit: [95, 485], castle: [530, 440], crystal: [548, 742] },
+      arrows: { towerHole: [150, 410], towerRamp: [245, 728], orbit: [95, 485], castle: [530, 440], crystal: [548, 742] },
       kick: { L: [85, 1075], R: [629, 1077] },
       mage: { M: [85, 995], A: [150, 985], G: [588, 985], E: [629, 998] },
       towerLocks: [[150, 300], [175, 292], [200, 284]],
@@ -58,7 +58,7 @@ export default function ice() {
       castleGate: [[512, 352], [530, 344], [548, 352]],
       crystalGlow: [620, 560],
     },
-    art: { playfield: 'assets/tables/ice/playfield.jpg', targets: null, drawHoles: ['tower', 'castle', 'mystery', 'mine'],
+    art: { playfield: 'assets/tables/ice/playfield.jpg', targets: null, drawHoles: ['castle', 'mystery'],
       flameColor: [0.2, 0.6, 1.0], flameHot: [0.85, 0.97, 1.0], poolColor: [0.45, 1.0, 0.8], lampDim: false, targetColor: 0x9fd8ff },
     text: {
       name: 'ארמון הקרח', emoji: '❄️', tag: 'מאורת הזאבים · ארמון הקרח · מערת הקרח',

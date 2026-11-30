@@ -10,7 +10,9 @@ ROOT = os.path.join(HERE, '..')
 DUMP = """import * as L from './js/layout.js'; L.useTable(process.argv[1]);
 console.log(JSON.stringify({ flippers: L.flippers }));"""
 
-OPTS = {'ocean': {'grow': 6, 'method': 'swatch', 'outline': 8, 'swatch': (340, 1066, 386, 1092)}}  # sand is smooth: interpolate instead of copying patches
+# 'caps': drawn flippers measured on the art, (pivot, tip, pivot radius, tip radius) incl. the black outline
+OPTS = {'ocean': {'geom': False, 'color': False, 'method': 'swatch', 'swatch': (340, 1066, 386, 1092),
+                  'caps': [((263, 1066), (335, 1109), 21, 14), ((488, 1066), (412, 1106), 23, 16)]}}  # sand is smooth: interpolate instead of copying patches
 
 def run(tid):
     o = OPTS.get(tid, {}); g = o.get('grow', 5)
@@ -18,15 +20,18 @@ def run(tid):
     H, W = src.shape[:2]
     lay = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', DUMP, tid], cwd=ROOT))
     mask = np.zeros((H, W), np.uint8)
-    for f in lay['flippers']:
+    for f in (lay['flippers'] if o.get('geom', True) else []):
         x0, y0 = f['x'], f['y']
         x1, y1 = x0 + math.cos(f['rest']) * f['len'], y0 + math.sin(f['rest']) * f['len']
         p, q = (int(round(x0)), int(round(y0))), (int(round(x1)), int(round(y1)))
         cv2.line(mask, p, q, 255, thickness=2 * (f['r0'] + g))
         cv2.circle(mask, p, f['r0'] + g + 1, 255, -1); cv2.circle(mask, q, f['r1'] + g + 2, 255, -1)
+    for (p0, p1, r0, r1) in o.get('caps', []):
+        cv2.line(mask, p0, p1, 255, thickness=int((r0 + r1)))
+        cv2.circle(mask, p0, r0, 255, -1); cv2.circle(mask, p1, r1, 255, -1)
     # the drawn flipper itself: bright body + its dark outline, found by colour near each flipper
     hsv = cv2.cvtColor(src, cv2.COLOR_BGR2HSV)
-    for f in lay['flippers']:
+    for f in (lay['flippers'] if o.get('color', True) else []):
         bx0, by0 = int(f['x'] - 40), int(f['y'] - 45)
         bx1, by1 = int(f['x'] + math.cos(f['rest']) * f['len'] + 40), int(f['y'] + math.sin(f['rest']) * f['len'] + 45)
         X0, X1 = sorted((bx0, bx1)); Y0, Y1 = sorted((by0, by1))
@@ -36,7 +41,7 @@ def run(tid):
         nb, lb, st, _ = cv2.connectedComponentsWithStats(body, 8)
         if nb > 1:
             big_i = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
-            if st[big_i, cv2.CC_STAT_AREA] > 300:
+            if st[big_i, cv2.CC_STAT_AREA] > 120:
                 blob = cv2.dilate((lb == big_i).astype(np.uint8) * 255, np.ones((3, 3), np.uint8), iterations=o.get('outline', 6))
                 mask[Y0:Y1, X0:X1] = np.maximum(mask[Y0:Y1, X0:X1], blob)
     clean = src.copy()
@@ -63,8 +68,9 @@ def run(tid):
                 oy = rng.integers(0, sw.shape[0] - P + 1); ox = rng.integers(0, sw.shape[1] - P + 1)
                 acc[yy:yy + P, xx:xx + P] += sw[oy:oy + P, ox:ox + P] * win; ws[yy:yy + P, xx:xx + P] += win
         tex = (acc / np.maximum(ws, 1e-3))[P // 2:P // 2 + H, P // 2:P // 2 + W]
-        wgt = (mask == 0).astype(np.float32)
-        mean = cv2.GaussianBlur(src.astype(np.float32) * wgt[..., None], (0, 0), 14) / np.maximum(cv2.GaussianBlur(wgt, (0, 0), 14)[..., None], 1e-3)
+        hv = cv2.cvtColor(src, cv2.COLOR_BGR2HSV)
+        wgt = ((mask == 0) & (hv[..., 2] > 115) & (hv[..., 1] > 45) & (hv[..., 1] < 170)).astype(np.float32)
+        mean = cv2.GaussianBlur(src.astype(np.float32) * wgt[..., None], (0, 0), 18) / np.maximum(cv2.GaussianBlur(wgt, (0, 0), 18)[..., None], 1e-3)
         fill = np.clip(mean + (tex - cv2.GaussianBlur(tex, (0, 0), 14)) * 1.2, 0, 255)
         clean = np.where(mask[..., None] > 0, fill, clean).astype(np.uint8)
     soft = cv2.GaussianBlur((mask > 0).astype(np.float32), (0, 0), 1.5)[..., None]

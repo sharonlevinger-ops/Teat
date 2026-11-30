@@ -77,3 +77,13 @@ for (const id of ['ice', 'dragon', 'ocean', 'forest']) {
     assert.ok(st.drains > 5, 'balls never drain');
   });
 }
+
+test('every table has a complete sound theme', async () => {
+  const { THEMES } = await import('../js/audio.js');
+  for (const t of L.TABLES) {
+    const th = THEMES[t.id];
+    assert.ok(th, 'theme for ' + t.id);
+    for (const k of ['chords', 'bpm', 'pad', 'lead', 'arp', 'bass', 'drum', 'ambience', 'bumper', 'ramp']) assert.ok(th[k] !== undefined, `${t.id}.${k}`);
+    assert.equal(th.arp.length, 8);
+  }
+});

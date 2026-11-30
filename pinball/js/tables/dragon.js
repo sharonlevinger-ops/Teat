@@ -13,10 +13,10 @@ export default function dragon() {
       [[652, 480], [652, 1050]],                                       // right wall
     ],
     solids: [
-      [[55, 60], [170, 60], [288, 175], [290, 300], [255, 390], [170, 430], [55, 430]],                                         // volcano
-      [[482, 152], [560, 90], [660, 110], [660, 480], [542, 480], [542, 446], [498, 446], [498, 470], [470, 330]],               // dragon lair (gate pocket)
+      [[55, 60], [170, 60], [240, 120], [288, 175], [290, 300], [262, 380], [200, 420], [120, 430], [55, 430]],                                         // volcano
+      [[482, 152], [520, 92], [600, 92], [660, 110], [660, 480], [542, 480], [542, 446], [498, 446], [498, 470], [470, 330]],               // dragon lair (gate pocket)
       [[528, 770], [652, 640], [652, 860], [600, 880], [545, 850]],                                       // knights' camp
-      [[116, 700], [230, 650], [280, 700], [285, 760], [230, 760], [180, 790], [116, 800]],                                       // dwarven forge
+      [[116, 700], [230, 650], [280, 700], [285, 760], [230, 760], [196, 750], [140, 750], [140, 790], [116, 800]],                                       // dwarven forge
     ],
     posts: [{ x: 325, y: 712, r: 6 }, { x: 455, y: 778, r: 6 }],
     lower: {
@@ -35,7 +35,7 @@ export default function dragon() {
       { id: 'castle', x: 520, y: 460, r: 16, kick: { vx: -250, vy: 820 }, out: [520, 495] },
       { id: 'mystery', x: 262, y: 920, r: 20, kick: { vx: 0, vy: 260 }, out: [140, 905], tunnel: true },
       { id: 'mystery2', x: 468, y: 945, r: 20, kick: { vx: 0, vy: 260 }, out: [590, 908], tunnel: true },
-      { id: 'mine', x: 228, y: 800, r: 18, kick: { vx: 0, vy: 260 }, out: [140, 905], tunnel: true },
+      { id: 'mine', x: 168, y: 768, r: 18, kick: { vx: 0, vy: 260 }, out: [140, 905], tunnel: true },
     ],
     rollovers: [{ id: 'M', x: 78, y: 995, r: 15 }, { id: 'A', x: 138, y: 985, r: 15 }, { id: 'G', x: 590, y: 985, r: 15 }, { id: 'E', x: 632, y: 1040, r: 14 }],
     kickbacks: [{ side: 'L', x: 78, y: 1050 }, { side: 'R', x: 632, y: 1052 }],
@@ -51,7 +51,7 @@ export default function dragon() {
         pts: [[684, 310, 0], [684, 230, 20], [660, 150, 35], [560, 96, 45], [460, 104, 40], [410, 150, 25], [384, 205, 8], [375, 235, 2]] },
     },
     lamps: {
-      dwarf: [[110, 630], [130, 626], [150, 623], [170, 622], [190, 623], [210, 626], [230, 630]],
+      dwarf: [[110, 632], [130, 626], [150, 623], [170, 622], [190, 623], [210, 626], [230, 630]],
       lowerRow: [[332, 1110], [352, 1110], [372, 1110], [392, 1110], [412, 1110]],
       arrows: { towerHole: [362, 480], towerRamp: [325, 668], orbit: [626, 640], castle: [520, 515], crystal: [458, 728] },
       kick: { L: [78, 1075], R: [632, 1077] },
@@ -61,7 +61,7 @@ export default function dragon() {
       castleGate: [[500, 438], [520, 432], [540, 438]],
       crystalGlow: [600, 560],
     },
-    art: { playfield: 'assets/tables/dragon/playfield.jpg', targets: null, drawHoles: ['tower', 'castle', 'mine'],
+    art: { playfield: 'assets/tables/dragon/playfield.jpg', targets: null, drawHoles: ['tower', 'castle'],
       flameColor: [1.0, 0.35, 0.05], flameHot: [1.0, 0.9, 0.5], poolColor: [1.0, 0.75, 0.3], lampDim: false, targetColor: 0xff8a3a },
     text: {
       name: 'הר הדרקון', emoji: '🐉', tag: 'הר הגעש · מאורת הדרקון · נפחיית הגמדים',
