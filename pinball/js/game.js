@@ -277,11 +277,11 @@ export class Game {
       if (sideIn || (py >= e.y && b.y < e.y && Math.abs(b.x - e.x) < e.w / 2 && b.vy < 0)) {
         if (speed >= r.minSpeed) {
           this.phys.enterRail(b, name, speed);
-          this.sound.play(r.noScore ? 'wire' : name === 'orbit' ? 'wire' : 'ramp');
+          this.sound.play(r.noScore ? 'wire' : (r.as || name) === 'orbit' ? 'wire' : 'ramp');
           if (name === 'crystal') this.world.fx('crystal');
           return;
         }
-        if (sideIn) { b.vx = -Math.abs(b.vx) * 0.35; this.sound.play('rampFail'); } else if (name !== 'orbit') { b.y = e.y + 1; b.vy = Math.abs(b.vy) * 0.35; this.sound.play('rampFail'); }
+        if (sideIn) { b.vx = -Math.abs(b.vx) * 0.35; this.sound.play('rampFail'); } else if ((r.as || name) !== 'orbit') { b.y = e.y + 1; b.vy = Math.abs(b.vy) * 0.35; this.sound.play('rampFail'); }
       }
     }
     // saucers
@@ -557,6 +557,7 @@ export class Game {
 
   onRailExit(b, name) {
     if (this.state !== 'playing' || L.ramps[name].noScore) return;
+    name = L.ramps[name].as || name; // a second entry of the same ramp scores as that ramp
     if (this.practice) {
       if ((name === 'tower' ? 'towerRamp' : name) === this.practice) { this.practiceStats.hits++; this.sound.play('jackpot'); this.world.fx('lightshow'); this.ui.message('פגיעה!', `${this.practiceStats.hits}/${this.practiceStats.tries}`, '#7fffa0', 1); }
       this.later(0.8, () => { if (this.state === 'playing' && this.practice) this.feedPractice(); });

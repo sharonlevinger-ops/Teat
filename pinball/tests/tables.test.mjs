@@ -26,7 +26,7 @@ export function soak(id, seconds = 1500, seed = 11) {
       const e = r.entry, sp = Math.hypot(b.vx, b.vy), sd = r.side;
       const sideIn = sd && px < sd.x && b.x >= sd.x && b.y > sd.y0 && b.y < sd.y1 && b.vx > 0;
       if (sideIn || (py >= e.y && b.y < e.y && Math.abs(b.x - e.x) < e.w / 2 && b.vy < 0)) {
-        if (sp >= r.minSpeed) p.enterRail(b, name, sp); else if (name !== 'orbit') { b.y = e.y + 1; b.vy = Math.abs(b.vy) * 0.35; }
+        if (sp >= r.minSpeed) p.enterRail(b, name, sp); else if ((r.as || name) !== 'orbit') { b.y = e.y + 1; b.vy = Math.abs(b.vy) * 0.35; }
       }
     }
     for (const h of L.holes) {
@@ -37,7 +37,7 @@ export function soak(id, seconds = 1500, seed = 11) {
       }
     }
   };
-  p.handlers.onRailExit = (b, n) => { st.rails[n] = (st.rails[n] || 0) + 1; };
+  p.handlers.onRailExit = (b, n) => { n = L.ramps[n].as || n; st.rails[n] = (st.rails[n] || 0) + 1; };
   const launch = () => { const b = p.addBall(L.PLUNGER.x, L.PLUNGER.y); b.vy = -(1400 + rnd() * 2000); return b; };
   let b = launch(), still = 0;
   const dt = 1 / 60;
