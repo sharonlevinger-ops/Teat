@@ -195,5 +195,5 @@ export default function forest() {
   const FX = { castle: [540, 300], gate: [527, 455] };
   const gates = [];
   const standups = [], trapZone = null, current = null;
-  return { ID, ART, TEXT, PRACTICE, FX, gates, standups, trapZone, current, IMG, BALL_R, CX, STRUCTURE_MOVES, FIELD, walls, TOWER_POLY, CASTLE_POLY, MINE_POLY, SLING_L, SLING_R, CENTER_POST, posts, slings, bumpers, MUSH_SPRITES, flippers, dropTargets, TARGET_SPRITE, shieldTargets, castleGate, holes, spinner, rollovers, kickbacks, pool, ramps, PLUNGER, DRAIN_Y, inOutlane, LAMPS };
+  return { ID, ART, TEXT, PRACTICE, FX, gates, standups, trapZone, current, IMG, BALL_R, CX, STRUCTURE_MOVES, FIELD, walls, TOWER_POLY, CASTLE_POLY, MINE_POLY, SLING_L, SLING_R, CENTER_POST, posts, slings, bumpers, MUSH_SPRITES, flippers, dropTargets, TARGET_SPRITE, shieldTargets, castleGate, holes, spinner, rollovers, kickbacks, pool, ramps, PLUNGER, DRAIN_Y, inOutlane, OUTLANE_Y: 1045, LAMPS };
 }

@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="פינבול">
   <meta name="theme-color" content="#0b130e">
-  <meta name="app-version" content="5.2.0">
+  <meta name="app-version" content="5.3.0">
   <title>פינבול היער והטירה</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
@@ -40,20 +40,21 @@
       </div>
     </header>
     <div id="goal" class="goal"></div>
+    <div id="goalSub" class="goal sub"></div>
+    <div id="frameFlash"></div>
     <div id="msg"></div>
     <div id="toast"></div>
     <div id="camName"></div>
     <div id="pops"></div>
     <button id="plunger" aria-label="קפיץ שיגור"><span class="meter"><span id="plungerFill"></span></span><span class="lbl">החזיקו או<br>גררו למטה</span></button>
     <div id="flipBtns"><button id="fbL" class="fb" aria-label="פליפרים שמאליים">◀</button><button id="fbR" class="fb" aria-label="פליפר ימני">▶</button></div>
-    <div id="hint"><div><b>◀</b><span>הקשה בצד שמאל<br>שני הפליפרים השמאליים</span></div><div><b>▶</b><span>הקשה בצד ימין<br>הפליפר הימני</span></div><div class="nudge"><b>⇡</b><span>החלקה מהירה למעלה = ניעור השולחן · 3 ניעורים תוך 5 שניות = TILT</span></div></div>
+    <div id="hint"><div><b>◀</b><span>הקשה בצד שמאל<br>הפליפר השמאלי</span></div><div><b>▶</b><span>הקשה בצד ימין<br>הפליפר הימני</span></div><div class="nudge"><b>⇡</b><span>החלקה מהירה למעלה = ניעור השולחן · 3 ניעורים תוך 5 שניות = TILT</span></div></div>
   </div>
 
   <section id="title" class="screen">
     <div class="bg"></div>
     <div class="card">
       <h1><span>פינבול</span>היער והטירה</h1>
-      <p class="season" id="seasonLbl"></p>
       <div id="tables" class="tables"></div>
       <div class="who">
         <div id="players" class="chips"></div>
@@ -62,12 +63,23 @@
       <div class="quick" id="quickBest"></div>
       <button id="btnContinue" class="big alt" hidden>המשך המשחק השמור</button>
       <button id="btnStart" class="big play">שחק</button>
-      <button id="btnWeekly" class="weekly"><span id="weeklyLbl"></span></button>
-      <button id="btnChamp" class="weekly champ">🏆 אליפות ארבעת הלוחות <small id="champLbl"></small></button>
+      <button id="btnChal" class="weekly">🎯 אתגרים <small id="chalLbl"></small></button>
       <button id="backupNag" class="nag" hidden></button>
       <div class="row4"><button id="btnProfile" class="ghost">👤 פרופיל</button><button id="btnPractice" class="ghost">🎯 אימון</button><button id="btnSettings" class="ghost">⚙️ הגדרות</button><button id="btnRulesT" class="ghost">📜 חוקים</button></div>
       <p class="help" id="installHint">להתקנה באייפון: שיתוף ← הוספה למסך הבית</p>
       <p class="help"><span id="appVersion" dir="ltr"></span></p>
+    </div>
+  </section>
+
+  <!-- challenges: daily, weekly, four-tables championship and the month's season, grouped off the start screen -->
+  <section id="chalScr" class="screen">
+    <div class="card small">
+      <h2>🎯 אתגרים</h2>
+      <p class="season" id="seasonLbl"></p>
+      <div id="chalDaily" class="daily"></div>
+      <button id="btnWeekly" class="weekly"><span id="weeklyLbl"></span></button>
+      <button id="btnChamp" class="weekly champ">🏆 אליפות ארבעת הלוחות <small id="champLbl"></small></button>
+      <button class="big" data-close="chalScr">חזרה</button>
     </div>
   </section>
 
@@ -150,7 +162,7 @@
     <div class="card small settings">
       <h2>⚙️ הגדרות</h2>
       <div class="set"><div class="sl">קושי</div><div class="seg" data-key="difficulty"><button data-val="easy">קל</button><button data-val="normal">רגיל</button><button data-val="hard">קשה</button></div><div class="sd">קל: פליפרים ארוכים · רגיל: אורך רגיל · קשה: פליפרים קצרים ורווח גדול ביניהם</div></div>
-      <div class="set"><div class="sl">הצלת כדור בהתחלה</div><div class="seg" data-key="ballSave"><button data-val="0">בלי</button><button data-val="8">8 ש׳</button><button data-val="15">15 ש׳</button><button data-val="20">20 ש׳</button></div></div>
+      <div class="set"><div class="sl">הצלת כדור בהתחלה</div><div class="seg" data-key="ballSave"><button data-val="0">בלי</button><button data-val="10">10 ש׳</button><button data-val="15">15 ש׳</button><button data-val="20">20 ש׳</button></div></div>
       <div class="set"><div class="sl">כדורים למשחק</div><div class="seg" data-key="balls"><button data-val="3">3</button><button data-val="5">5</button></div></div>
       <div class="set"><div class="sl">מהירות</div><div class="seg" data-key="speed"><button data-val="0.85">איטי</button><button data-val="1">רגיל</button><button data-val="1.15">מהיר</button></div></div>
       <div class="set"><div class="sl">שליטה</div><div class="seg" data-key="controls"><button data-val="halves">חצאי מסך</button><button data-val="buttons">כפתורים</button></div></div>

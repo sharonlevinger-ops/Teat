@@ -13,7 +13,7 @@ export class UI {
     this.msgEl = $('#msg'); this.toastEl = $('#toast'); this.popLayer = $('#pops');
     this.plungerBtn = $('#plunger'); this.plungerFill = $('#plungerFill');
     this.camName = $('#camName');
-    this.goalEl = $('#goal');
+    this.goalEl = $('#goal'); this.goalSubEl = $('#goalSub'); this.frameEl = $('#frameFlash');
     this.on = {}; // callbacks set by main: togglePlayer(id), removePlayer(id), addPlayer(name)
     this.popups = [];
     this.msgQueue = []; this.msgUntil = 0;
@@ -21,9 +21,19 @@ export class UI {
     this.project = null; // (x,y,h) -> {x,y} screen
   }
 
-  message(title, sub = '', color = '#ffe08a', dur = 1.5) {
-    this.msgQueue.push({ title, sub, color, dur });
-    if (this.msgQueue.length > 3) this.msgQueue.splice(0, this.msgQueue.length - 3);
+  // centre messages: big moments always get through; minor ones are dropped first, or skipped when the queue is busy
+  message(title, sub = '', color = '#ffe08a', dur = 1.5, { minor = false } = {}) {
+    if (minor && this.msgQueue.length) return;
+    this.msgQueue.push({ title, sub, color, dur: minor ? Math.min(dur, 1) : dur, minor });
+    while (this.msgQueue.length > 3) {
+      const i = this.msgQueue.findIndex((m) => m.minor);
+      this.msgQueue.splice(i >= 0 ? i : 0, 1);
+    }
+  }
+  // red flash around the screen edge (nudge warning / tilt): seen without looking away from the ball
+  flashFrame(strong = false) {
+    const el = this.frameEl; if (!el) return;
+    el.classList.remove('on', 'strong'); void el.offsetWidth; el.classList.add('on'); if (strong) el.classList.add('strong');
   }
   showNext(now) {
     const m = this.msgQueue.shift(); if (!m) return;
@@ -91,6 +101,8 @@ export class UI {
     const goal = game.state === 'playing' ? game.nextGoal() : '';
     if (this.goalEl.textContent !== goal) this.goalEl.textContent = goal;
     this.goalEl.classList.toggle('on', !!goal && !this.msgEl.classList.contains('show'));
+    const sub = game.goalSub ? game.goalSub() : '';
+    if (this.goalSubEl) { if (this.goalSubEl.textContent !== sub) this.goalSubEl.textContent = sub; this.goalSubEl.classList.toggle('on', !!sub && !this.msgEl.classList.contains('show')); }
     // popups follow their world position
     const msgBox = this.msgEl.classList.contains('show') ? this.msgEl.getBoundingClientRect() : null;
     this.popups = this.popups.filter((p) => {
@@ -139,6 +151,8 @@ export class UI {
     const d = m.daily;
     $('#quickBest').innerHTML = `🏆 שיא של ${esc(m.bestName)}: <b>${fmt(best.score || 0)}</b>${d.streak ? ` · 🔥 רצף ${d.streak}` : ''}${d.doneToday ? ' · ✅ אתגר היום' : ''}`;
     $('#weeklyLbl').textContent = m.weekly ? `🗓 אתגר השבוע: ${m.weekly.name}` : '';
+    $('#chalDaily').innerHTML = `<div class="dl">🎯 האתגר של היום${d.streak ? ` · רצף ${d.streak} 🔥` : ''}</div>${d.doneToday ? '✅ ' : ''}${esc(d.challenge.text)}`;
+    $('#chalLbl').textContent = d.doneToday ? '· ✅ היום' : m.champ ? `· אליפות ${m.champ.idx + 1}/4` : '· יומי, שבועי ואליפות';
     $('#btnContinue').hidden = !m.hasSave;
     $('#champLbl').textContent = m.champ ? `· בתהליך: לוח ${m.champ.idx + 1}/4` : m.champBest && m.champBest.total ? `· שיא ${fmt(m.champBest.total)}` : '';
     const nag = $('#backupNag');
@@ -192,23 +206,30 @@ export class UI {
     for (const b of document.querySelectorAll('[data-practice]')) { const p = PRACTICE[b.dataset.practice]; b.innerHTML = `${esc(p.name)}<small>${esc(p.flipper)}</small>`; }
   }
 
-  renderRules() {
-    const t = L.TEXT;
+  renderRules(game) {
+    const t = L.TEXT, gh = L.ART.gateHits || 3;
+    const save = game ? ((game.rule && game.rule.ballSave !== undefined) ? game.rule.ballSave : (game.settings.ballSave ?? 10)) : 10;
+    const one = (w) => w.replace(/ים$/, '');
     document.querySelector('#rulesScr .rl').innerHTML = [
-      ['🔥 ' + t.towerHole, `3 כניסות ← ${t.mb1} (3 כדורים, ג׳קפוט בכל רמפה).`],
-      ['🏰 ' + t.gate, `3 פגיעות ← ${t.gateOpen.replace('!', '')}. כדור פנימה ← ${t.mb2.replace('!', '')}: ${t.mb2Sub}, 3 ג׳קפוטים = ${t.saved.replace('!', '')}.`],
-      ['⛏️ ' + t.mine, `כל רמפה, הקפה או כניסה ל${t.mine} מדליקה ${t.helpers.replace(/ים$/, '')}. 7 ${t.helpers} ← ${t.treasure}.`],
+      ['🔥 ' + t.towerHole, `3 כניסות ← ${t.mb1} (3 כדורים). במולטיבול: 2 מכות טוענות את הג׳קפוט, והרמפה הבאה או ${t.towerHole} אוספות אותו.`],
+      ['🏰 ' + t.gate, `${gh} פגיעות ← ${t.gateOpen.replace('!', '')} (כל פתיחה נוספת דורשת עוד 2). כדור פנימה ← ${t.mb2.replace('!', '')}: ${t.mb2Sub}, 3 ג׳קפוטים = ${t.saved.replace('!', '')}.`],
+      ['⛏️ ' + t.mine, `כל רמפה, הקפה או כניסה ל${t.mine} מדליקה ${one(t.helpers)}. 7 ${t.helpers} ← ${t.treasure}.`],
       ['⚔️ ' + t.final, `${t.mb1} + ${t.mb2.replace('!', '')} + ${t.treasure} באותו משחק ← ${t.towerHole} פותח 45 שניות שבהן כל מכה היא ג׳קפוט.`],
-      ['🛡 מטרות', `3 המטרות הנופלות ← ${t.mystery} דולק והצלת הצד חוזרת. 3 המגינים ← הצלת כדור 15 שניות.`],
-      ['✨ M-A-G-E', 'עברו בכל ארבע התעלות (הפליפרים מזיזים את האותיות) ← בונוס x+1 והצלת צד.'],
+      ['🎯 מכת פתיחה', 'כשהכדור על הקפיץ הפגוש הדולק מתחלף. שחררו את הקפיץ כשהפגוש הרצוי דולק, ופגיעה בו תוך 5 שניות = 50,000.'],
+      ['💰 ג׳קפוט מתגבר', `גדל כל שנייה (עד 120,000) ונאסף ב${t.towerRamp}. הערך מופיע בשורה השנייה למעלה.`],
+      ['⚡ ' + (t.streak || 'מצב כפול'), `5 × ${t.crystal} ← 20 שניות של ניקוד כפול. ההתקדמות מופיעה בשורה השנייה למעלה.`],
+      ['🌀 ' + (t.poolJackpot || 'ג׳קפוט הבריכה'), 'כל מעבר שלישי בבריכה מדליק את הג׳קפוט, והמעבר הבא אוסף אותו.'],
+      ['🛡 מטרות', `3 המטרות הנופלות ← ${t.mystery} דולק. 3 המגינים ← הצלת כדור 15 שניות.`],
+      ['✨ M-A-G-E', 'עברו בכל ארבע התעלות (הפליפרים מזיזים את האותיות) ← בונוס x+1. אם הצלת הצד עוד דולקת, היא מוחלפת בבונוס x+2.'],
       ['💥 ' + t.bumpers, 'כל 12 פגיעות בפגושים ← מכפיל x+1 (עד x5) עד סוף הכדור.'],
-      ['💫 קומבו', 'מכות חשובות ברצף, תוך 5 שניות זו מזו, שוות בונוס הולך וגדל.'],
-      ['🛟 הצלות', '15 שניות ראשונות של כל כדור · הצלה אחת בתעלות הצד לכל כדור.'],
+      ['💫 קומבו', 'מכות חשובות ברצף, תוך 5 שניות זו מזו, שוות בונוס הולך וגדל. רמפה מצד אחד ומיד מהצד השני (3 שניות) = קומבו צד לצד.'],
+      ['🛟 הצלות', `${save ? `${save} השניות הראשונות של כל כדור · ` : ''}הצלה אחת בתעלות הצד לכל כדור: הכדור עולה וחוזר לפליפר. נורה מהבהבת בתעלה = ההצלה עוד זמינה.`],
+      ['⇡ ניעור', 'החלקה מהירה למעלה בצד שמאל דוחפת את הכדור ימינה, ובצד ימין שמאלה. 2 ניעורים תוך 5 שניות = אזהרה, 3 = TILT: הפליפרים מתים, ועד שהכדור נופל אין ניקוד, הצלה ובונוס. במקלדת: חץ למעלה או N.'],
     ].map(([h, d]) => `<li><b>${esc(h)}</b> ${esc(d)}</li>`).join('');
   }
 
   renderRulesLive(game) {
-    this.renderRules();
+    this.renderRules(game);
     const el = $('#rulesLive');
     if (game.state !== 'playing' || game.practice) { el.textContent = ''; return; }
     el.innerHTML = `<b>עכשיו:</b> ${esc(game.nextGoal())}<br>${esc(L.TEXT.lock)} ${game.towerLocks}/3 · ${esc(L.TEXT.gate)} ${game.gateOpen ? 'פתוח' : game.castleHits + '/' + game.gateNeed()} · ${esc(L.TEXT.helpers)} ${game.dwarfs}/7 · M-A-G-E ${game.mage.filter(Boolean).length}/4${game.finalReady ? ' · ⚔️ הקרב האחרון מוכן' : ''}`;

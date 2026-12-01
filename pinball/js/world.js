@@ -277,8 +277,8 @@ export class World {
     ['bx_2', 'bx_3', 'bx_4', 'bx_5', 'ballsave'].forEach((n, i) => this.lamp(n, A.lowerRow[i][0], A.lowerRow[i][1], lcol[i], 36));
     const acol = { towerHole: 0xffc860, towerRamp: 0x40ff80, orbit: 0xffc860, castle: 0xff9a40, crystal: 0x40ff80 };
     for (const [k, [x, y]] of Object.entries(A.arrows)) this.lamp('arrow_' + k, x, y, acol[k], 70, { dimSize: 48 });
-    this.lamp('kick_L', A.kick.L[0], A.kick.L[1], 0xffb060, 46, { dimSize: 30 });
-    this.lamp('kick_R', A.kick.R[0], A.kick.R[1], 0xffe0a0, 46, { dimSize: 30 });
+    // outlane save lamps: green, blinking while that side's save is still waiting (game.updateLamps)
+    for (const sd of ['L', 'R']) if (A.kick[sd]) this.lamp('kick_' + sd, A.kick[sd][0], A.kick[sd][1], 0x6dff8a, 46, { dimSize: 30 });
     for (const [c, [x, y]] of Object.entries(A.mage)) this.lamp('mage_' + c, x, y, 0xffd27a, 40, { offDim: 0.35, dimSize: 26 });
     A.towerLocks.forEach(([x, y], i) => this.lamp('tower_lock_' + i, x, y, 0x9a7bff, 46, { dim: false }));
     this.lamp('tower_rune', A.towerRune[0], A.towerRune[1], 0x5ab8ff, 70, { dim: false });
@@ -447,7 +447,13 @@ export class World {
     }
   }
 
-  ballWorld(b) { return V(b.x, b.y, R + (b.h || 0)); }
+  // drawn between the last two physics steps (renderAlpha from the main loop); a jump (hole, rail exit) is not blended
+  ballWorld(b) {
+    const a = this.renderAlpha ?? 1;
+    let x = b.x, y = b.y;
+    if (a < 1 && b.ox !== undefined && Math.abs(b.x - b.ox) + Math.abs(b.y - b.oy) < 60) { x = b.ox + (b.x - b.ox) * a; y = b.oy + (b.y - b.oy) * a; }
+    return V(x, y, R + (b.h || 0));
+  }
 
   // ---------------- effects API ----------------
   fx(type, data = {}) {
@@ -492,6 +498,12 @@ export class World {
       case 'octopus': this.octoFlash = 1; this.particles.emit(V(L.FX.octopus[0], L.FX.octopus[1], 40), 0xc890ff, 22, 1.2, 0.9, 0.08, 1, 0.3); break;
       case 'flipperLen': L.flippers.forEach((f, i) => { if (!f.baseLen || !this.flipperMeshes[i]) return; for (const c of this.flipperMeshes[i].userData.stretch) c.scale.x = data.k; }); break; // difficulty: longer / shorter lower flippers
       case 'ring': this.ringFx.push({ m: this.glow(data.x, data.y, 30, 0xffe2a0, 5), t: 0 }); break;
+      case 'railFlash': { // a made ramp: a quick spark trail along the whole wireform
+        const rl = data.rail; if (!rl) break;
+        for (let i = 0; i <= 18; i++) { const q = rl.at((i / 18) * rl.length); this.particles.emit(V(q.x, q.y, q.h + 8), 0xfff2c0, 2, 0.25, 0.5, 0.07, 0.3, 0); }
+        break;
+      }
+      case 'lost': this.slowT = 0.5; this.setMood('drain'); break; // the last ball is gone: slow-motion beat, lights dip
       case 'burst': if (p) this.particles.emit(p, data.color ?? 0xffffff, data.n ?? 40, data.speed ?? 2, 1.1, 0.1, 1.5); break;
     }
   }
@@ -562,7 +574,7 @@ export class World {
     // expanding light ring where a ball comes out of a hole / tunnel
     this.ringFx = this.ringFx.filter((r) => {
       r.t += dt; const k = r.t / 0.45;
-      if (k >= 1) { this.table.remove(r.m); r.m.material.dispose(); return false; }
+      if (k >= 1) { this.table.remove(r.m); r.m.material.dispose(); r.m.geometry.dispose(); return false; }
       r.m.scale.setScalar(1 + k * 3); r.m.material.opacity = (1 - k) * 0.9;
       return true;
     });

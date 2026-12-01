@@ -109,7 +109,7 @@ export class Sound {
       case 'nudge': this.tone(55, 0.16, { type: 'sine', vol: 0.5, slide: 0.7 }); this.burst(0.07, { freq: 300, q: 0.8, vol: 0.45, type: 'lowpass' }); break;
       case 'tiltWarn': this.tone(880, 0.12, { type: 'square', vol: 0.14 }); this.tone(660, 0.18, { type: 'square', vol: 0.14, at: 0.14 }); break;
       case 'tilt': this.tone(110, 0.9, { type: 'sawtooth', vol: 0.25, slide: 0.4 }); this.burst(0.4, { freq: 500, q: 0.6, vol: 0.3, type: 'lowpass', slide: 0.3 }); break;
-      case 'bumper': { const [bf, bt] = this.theme.bumper; this.tone(160, 0.18, { type: 'square', vol: 0.22, slide: 0.45 }); this.burst(0.08, { freq: 3000, vol: 0.35 }); this.tone(bf * (1 + Math.random() * 0.3), 0.25, { type: bt, vol: 0.12, verb: 0.6 });
+      case 'bumper': { const [bf, bt] = this.theme.bumper; this.tone(160, 0.18, { type: 'square', vol: 0.22, slide: 0.45 }); this.burst(0.08, { freq: 3000, vol: 0.35 }); this.tone(bf * Math.pow(2, Math.min(12, Math.max(0, v | 0)) / 12), 0.25, { type: bt, vol: 0.12, verb: 0.6 }); // a run of hits climbs a semitone each
         if (this.theme.ambience === 'fire') this.burst(0.25, { freq: 900, q: 0.5, vol: 0.2, type: 'lowpass', slide: 0.4 });
         if (this.theme.bubbles) this.bubble(3); break; }
       case 'sling': this.burst(0.06, { freq: 2600, q: 1.5, vol: 0.45 }); this.tone(220, 0.08, { type: 'square', vol: 0.15, slide: 0.6 }); break;

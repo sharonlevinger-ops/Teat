@@ -12,6 +12,12 @@ export const TILT_NUDGES = 3;     // nudges inside the window that tilt the mach
 export const TILT_WINDOW = 5;     // seconds
 const NUDGE_COOLDOWN = 0.35;      // one swipe = one nudge
 export const FLIPPER_LEN = { easy: 1.06, normal: 1, hard: 0.92 }; // × each table's flipper length
+export const PROG_MAX = 120000;          // progressive jackpot cap
+export const STREAK_RAMPS = 5;           // main ramps for the double-score streak
+const SIDE_COMBO_WINDOW = 3, SIDE_COMBO_VALUE = 25000;
+const WIZARD_JACKPOT = 100000, JACKPOT_CHARGE = 2;
+const SKILL_CYCLE = 0.5;                 // seconds each bumper stays lit while the ball waits in the plunger lane
+const STUCK_RADIUS = 40, STUCK_SECONDS = 6; // a ball wandering inside this circle this long gets a nudge
 
 // fields that belong to one player (swapped on every turn change in multiplayer)
 const PLAYER_FIELDS = ['score', 'ballNum', 'bonusX', 'mageDone', 'mage', 'towerLocks', 'castleHits', 'gateOpen', 'dwarfs', 'treasures',
@@ -55,7 +61,7 @@ export class Game {
       ballSave: 0, ballSaveArmed: true, multiball: false, ramps: 0, gameAch: new Set(), skillWindow: 0, towerRampBoost: false,
       pendingBalls: 0, ballLostTimer: 0, tilt: false, stats: newStats(), flags: newFlags(), finalReady: false, finalT: 0, finalJackpot: 0,
       gateOpens: 0, skillBumper: -1, poolCount: 0, poolLit: false, progJ: 25000, streak: 0, streakT: 0, standups: [], trapT: 0,
-      dailyDone: false,
+      dailyDone: false, skillLock: -1, skillCycleI: -1, mbCharge: 0, jpLit: false, lastRampSide: null, lastRampT: -9, bumpChain: 0,
     });
   }
 
@@ -166,7 +172,7 @@ export class Game {
     this.lastShotT = this.time;
     if (this.combo >= 2) {
       const v = this.addScore(10000 * this.combo, x, y);
-      this.ui.message(`קומבו x${this.combo}`, '+' + fmt(v), '#7fe6ff', 1.2);
+      this.ui.message(`קומבו x${this.combo}`, '+' + fmt(v), '#7fe6ff', 1.2, { minor: true });
       this.sound.play('combo', this.combo);
       if (this.combo > this.bestCombo) this.bestCombo = this.combo;
       if (this.combo >= 5) this.achieve('combo5');
@@ -180,10 +186,12 @@ export class Game {
     switch (type) {
       case 'bumper': {
         this.world.fx('bumper', { bumper: obj });
-        this.sound.play('bumper');
+        this.bumpChain = this.time - (this.lastBumpT ?? -9) < 1 ? Math.min(12, (this.bumpChain || 0) + 1) : 0; // a run of hits climbs the scale
+        this.lastBumpT = this.time;
+        this.sound.play('bumper', this.bumpChain);
         this.addScore((L.ART.bumperValue || 1000) * this.mult, obj.x, obj.y);
         this.mushroomHits++;
-        if (this.mushroomHits % 12 === 0 && this.mult < 5) { this.mult++; this.ui.message(`${L.TEXT.bumpers} x${this.mult}`, L.TEXT.bumpersSub, '#ff9ef0', 1.5); this.sound.play('magic'); this.world.setMood(this.moodName()); }
+        if (this.mushroomHits % 12 === 0 && this.mult < 5) { this.mult++; this.ui.message(`${L.TEXT.bumpers} x${this.mult}`, L.TEXT.bumpersSub, '#ff9ef0', 1.5, { minor: true }); this.sound.play('magic'); this.world.setMood(this.moodName()); }
         if (this.skillWindow > 0 && L.bumpers.indexOf(obj) !== this.skillBumper) { this.skillWindow = 0; this.world.fx('skillTarget', { i: -1 }); }
         if (this.skillWindow > 0) { this.skillWindow = 0; this.world.fx('skillTarget', { i: -1 }); const v = this.addScore(50000); this.ui.message('מכת פתיחה!', '+' + fmt(v), '#fff27a', 1.8); this.sound.play('jackpot'); this.world.fx('lightshow'); this.achieve('skill'); }
         break;
@@ -200,7 +208,7 @@ export class Game {
         this.addScore(2500 * this.mult, obj.cx, obj.cy);
         if (this.drops.every(Boolean)) {
           this.addScore(25000);
-          this.mysteryLit = true; this.kick.L = this.kick.R = true; // re-arm the outlane save on both sides
+          this.mysteryLit = true;
           this.ui.message(L.TEXT.drops, L.TEXT.mystery + ' דולק', '#9fb8ff', 1.8);
           this.sound.play('magic');
           this.later(1.4, () => this.resetDrops());
@@ -228,7 +236,6 @@ export class Game {
         this.castleHits++;
         this.addScore(5000, L.castleGate.x, L.castleGate.y);
         if (this.castleHits >= this.gateNeed()) this.openGate();
-        else this.ui.message(L.TEXT.gate, `עוד ${this.gateNeed() - this.castleHits} פגיעות`, '#ffd27a', 1);
         break;
       }
       case 'flipper': if (imp > 180) this.sound.play('flipHit', vol); break;
@@ -340,7 +347,9 @@ export class Game {
   onLaunched() {
     if (this.ballSaveArmed) { this.ballSave = (this.rule && this.rule.ballSave !== undefined) ? this.rule.ballSave : (this.settings.ballSave ?? BALL_SAVE_SECONDS); this.ballSaveArmed = false; }
     this.skillWindow = 5;
-    this.skillBumper = Math.floor(rng() * L.bumpers.length); // only this (blinking) bumper scores the skill shot
+    // the bumper that was lit when the plunger was released (timed by the player); random only if nobody chose
+    this.skillBumper = this.skillLock >= 0 ? this.skillLock : Math.floor(rng() * L.bumpers.length);
+    this.skillLock = -1;
     this.world.fx('skillTarget', { i: this.skillBumper });
   }
 
@@ -354,10 +363,12 @@ export class Game {
       if (this.mage.every(Boolean)) {
         this.mage = [false, false, false, false];
         this.mageDone++;
-        if (this.bonusX < 5) this.bonusX++;
-        this.kick.L = this.kick.R = true;
+        // risk / reward: finishing M-A-G-E while the outlane save is still lit trades the save for a double step
+        const traded = L.kickbacks.some((kb) => this.kick[kb.side]);
+        this.bonusX = Math.min(5, this.bonusX + (traded ? 2 : 1));
+        if (traded) this.kick.L = this.kick.R = false;
         this.addScore(25000);
-        this.ui.message('M · A · G · E', `בונוס x${this.bonusX} · קיקבק דולק`, '#ffd27a', 2);
+        this.ui.message('M · A · G · E', traded ? `בונוס x${this.bonusX} · ההצלה בצד הוחלפה בבונוס כפול` : `בונוס x${this.bonusX}`, '#ffd27a', 2);
         this.sound.play('magic');
         this.achieve('mage');
       }
@@ -378,7 +389,7 @@ export class Game {
       this.poolLit = false;
       const v = this.addScore(15000 * this.mult, b.x, b.y);
       this.ui.message(L.TEXT.poolJackpot || 'ג׳קפוט הבריכה', '+' + fmt(v), '#7fe6ff', 1.4); this.sound.play('jackpot'); this.world.fx('lightshow');
-    } else if (++this.poolCount % 3 === 0) { this.poolLit = true; this.ui.message((L.TEXT.poolJackpot || 'ג׳קפוט הבריכה') + ' דולק', 'עברו שוב בבריכה', '#7fe6ff', 1.4); this.sound.play('magic'); }
+    } else if (++this.poolCount % 3 === 0) { this.poolLit = true; this.ui.message((L.TEXT.poolJackpot || 'ג׳קפוט הבריכה') + ' דולק', 'עברו שוב בבריכה', '#7fe6ff', 1.4, { minor: true }); this.sound.play('magic'); }
   }
 
   kickback(k, b) {
@@ -432,6 +443,7 @@ export class Game {
         this.addScore((this.towerRampBoost ? 20000 : 10000) * this.mult, h.x, h.y);
         this.towerRampBoost = false;
         if (this.multiball === 'final') { this.finalHit(h.x, h.y); return 1.0; }
+        if (this.multiball === 'wizard') { this.wizardShot(h.x, h.y, true); return 1.0; }
         if (this.multiball) { const v = this.jackpot(100000); this.ui.message(L.TEXT.mb1Jackpot, '+' + fmt(v), '#7fc8ff', 1.6); this.sound.play('jackpot'); this.world.fx('lightshow'); return 1.0; }
         this.towerLocks++;
         this.sound.play('lock');
@@ -464,9 +476,9 @@ export class Game {
         this.achieve('mystery');
         const awards = [
           ['100,000 נקודות', () => this.addScore(100000)],
-          ['קיקבק כפול', () => { this.kick.L = this.kick.R = true; }],
+          ['ג׳קפוט מתגבר +30,000', () => { this.progJ = Math.min(PROG_MAX, this.progJ + 30000); }],
           ['בונוס +1', () => { this.bonusX = Math.min(5, this.bonusX + 1); }],
-          ['הצלת כדור 20 שניות', () => { this.ballSave = Math.max(this.ballSave, 20); }],
+          [`${L.TEXT.crystal} +1 לרצף`, () => { this.streak = Math.min(4, this.streak + 1); }],
           [`שני ${L.TEXT.helpers}`, () => { this.advanceDwarf(); this.advanceDwarf(); }],
           [L.TEXT.gateOpen.replace('!', ''), () => { if (!this.gateOpen && !this.castleMode) this.openGate(); else this.addScore(80000); }],
           [`${L.TEXT.bumpers} +1`, () => { this.mult = Math.min(5, this.mult + 1); }],
@@ -509,6 +521,7 @@ export class Game {
 
   startMultiball(kind, hole) {
     this.multiball = kind;
+    this.mbCharge = 0; this.jpLit = false;
     this.sound.play('multiball'); this.world.fx('lightshow');
     this.sound.intensity = 1;
     this.world.setMood(kind === 'castle' ? 'castle' : 'multiball');
@@ -558,6 +571,7 @@ export class Game {
   }
 
   endMultiball() {
+    this.mbCharge = 0; this.jpLit = false;
     if (!this.multiball) return;
     const kind = this.multiball;
     this.multiball = false;
@@ -588,7 +602,9 @@ export class Game {
 
   onRailExit(b, name) {
     if (!this.live || L.ramps[name].noScore) return;
+    const origName = name;
     name = L.ramps[name].as || name; // a second entry of the same ramp scores as that ramp
+    this.world.fx('railFlash', { rail: this.phys.rails[origName] });
     if (this.practice) {
       if ((name === 'tower' ? 'towerRamp' : name) === this.practice) { this.practiceStats.hits++; this.sound.play('jackpot'); this.world.fx('lightshow'); this.ui.message('פגיעה!', `${this.practiceStats.hits}/${this.practiceStats.tries}`, '#7fffa0', 1); }
       this.later(0.8, () => { if (this.state === 'playing' && this.practice) this.feedPractice(); });
@@ -598,9 +614,9 @@ export class Game {
     if (this.multiball === 'final') { this.stats.shots[name === 'tower' ? 'towerRamp' : name]++; this.finalHit(b.x, b.y); return; }
     if (name === 'orbit') {
       const v = this.addScore(25000 * this.mult, b.x, b.y);
-      this.ui.message(L.TEXT.orbit, '+' + fmt(v), '#b7ff8a', 1.2);
       this.sound.play('magic'); this.advanceDwarf(); this.shot('orbit', b.x, b.y);
-      if (this.multiball === 'wizard') { const j = this.jackpot(50000); this.sound.play('jackpot'); this.world.fx('lightshow'); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.2); }
+      if (this.multiball === 'wizard') this.wizardShot(b.x, b.y);
+      this.sideCombo(b, origName);
       return;
     }
     if (name === 'tower') {
@@ -609,8 +625,7 @@ export class Game {
       this.progJ = 25000;
       const v = this.addScore(30000 * this.mult, b.x, b.y);
       this.towerRampBoost = true;
-      this.ui.message(L.TEXT.towerRamp, '+' + fmt(v), '#cfe6ff', 1.1);
-      if (this.multiball === 'wizard') { const j = this.jackpot(75000); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.4); this.sound.play('jackpot'); this.world.fx('lightshow'); }
+      if (this.multiball === 'wizard') this.wizardShot(b.x, b.y);
       this.advanceDwarf(); this.shot('towerRamp', b.x, b.y);
     } else {
       this.world.fx('crystal');
@@ -629,16 +644,42 @@ export class Game {
         }
       } else {
         const v = this.addScore(40000 * this.mult, b.x, b.y);
-        this.ui.message(L.TEXT.crystal, '+' + fmt(v), '#7fe6ff', 1.1);
-        if (this.multiball === 'wizard') { const j = this.jackpot(75000); this.sound.play('jackpot'); this.world.fx('lightshow'); this.ui.message('ג׳קפוט!', '+' + fmt(j), '#7fc8ff', 1.4); }
+        if (this.multiball === 'wizard') this.wizardShot(b.x, b.y);
       }
       this.advanceDwarf(); this.shot('crystal', b.x, b.y);
-      if (++this.streak >= 5 && this.streakT <= 0) {
+      if (++this.streak >= STREAK_RAMPS && this.streakT <= 0) {
         this.streak = 0; this.streakT = 20;
         this.ui.message(L.TEXT.streak || 'מצב כפול!', '20 שניות · כל ניקוד כפול', '#ff9a40', 2.4);
         this.sound.play('multiball'); this.world.fx('lightshow'); this.world.fx('streak', { on: true });
       }
     }
+    this.sideCombo(b, origName);
+  }
+
+  // a ramp from one side right after a ramp from the other side (within 3 s) = side-to-side combo
+  sideCombo(b, rampName) {
+    const side = L.ramps[rampName].entry.x < L.CX ? 'L' : 'R';
+    if (this.lastRampSide && this.lastRampSide !== side && this.time - this.lastRampT < SIDE_COMBO_WINDOW) {
+      const v = this.jackpot(SIDE_COMBO_VALUE * this.mult, b.x, b.y - 40);
+      this.ui.message('קומבו צד לצד!', '+' + fmt(v), '#9fffd8', 1.4);
+      this.sound.play('jackpot'); this.world.fx('burst', { x: b.x, y: b.y, color: 0x9fffd8, n: 30 });
+      this.lastRampSide = null;
+    } else this.lastRampSide = side;
+    this.lastRampT = this.time;
+  }
+
+  // wizard multiball: each shot charges the jackpot; once lit (2 shots) the next ramp or the lock hole collects it
+  wizardShot(x, y, hole = false) {
+    if (this.jpLit) {
+      this.jpLit = false; this.mbCharge = 0;
+      const v = this.jackpot(WIZARD_JACKPOT, x, y);
+      this.ui.message(L.TEXT.mb1Jackpot, '+' + fmt(v), '#7fc8ff', 1.6);
+      this.sound.play('jackpot'); this.world.fx('lightshow');
+      return;
+    }
+    if (hole && this.mbCharge === 0) { this.addScore(10000, x, y); }
+    this.mbCharge = (this.mbCharge || 0) + 1;
+    if (this.mbCharge >= JACKPOT_CHARGE) { this.jpLit = true; this.ui.message('ג׳קפוט דולק!', `רמפה או ${L.TEXT.towerHole}`, '#7fc8ff', 1.4); this.sound.play('magic'); }
   }
 
   // ------------------------------------------------------------------ plunger
@@ -646,9 +687,11 @@ export class Game {
     const b = this.phys.balls.find((x) => x.mode === 'field' && x.x > L.FIELD.laneIn && x.y > 1150);
     this.sound.play('plunger');
     if (!b) return;
+    if (!b.launched && this.skillCycleI >= 0) this.skillLock = this.skillCycleI; // skill shot: lock the bumper lit right now
     b.vy = -(950 + power * 2550) * (0.98 + rng() * 0.04);
     b.vx = 0;
   }
+  laneBusy() { return this.phys.balls.some((x) => x.x > L.FIELD.laneIn && x.y > L.PLUNGER.y - 90 && x.mode === 'field'); }
   ballInLane() { return this.phys.balls.some((x) => x.mode === 'field' && x.x > L.FIELD.laneIn && x.y > L.PLUNGER.y - 62 && Math.abs(x.vy) < 60); }
 
   // the ball sits on (or just above) the flippers, where the player can still flip it
@@ -670,13 +713,14 @@ export class Game {
     this.nudges = this.nudges.filter((t) => this.time - t < TILT_WINDOW);
     this.nudges.push(this.time);
     if (this.nudges.length >= TILT_NUDGES) this.doTilt();
-    else if (this.nudges.length === TILT_NUDGES - 1) { this.ui.message('⚠️ זהירות!', 'עוד ניעור אחד = הטיה', '#ffb347', 1.2); this.sound.play('tiltWarn'); }
+    else if (this.nudges.length === TILT_NUDGES - 1) { this.ui.flashFrame?.(); this.ui.message('⚠️ זהירות!', 'עוד ניעור אחד = הטיה', '#ffb347', 1.2); this.sound.play('tiltWarn'); }
     return true;
   }
   doTilt() {
     this.tilt = true; this.phys.tilted = true; this.phys.releaseFlippers();
     this.ballSave = 0; this.skillWindow = 0;
     if (this.streakT > 0) { this.streakT = 0; this.world.fx('streak', { on: false }); }
+    this.ui.flashFrame?.(true);
     this.ui.message('TILT', 'הכדור אבד: בלי ניקוד ובלי בונוס', '#ff4a4a', 2.6);
     this.sound.play('tilt');
     this.world.setMood('drain');
@@ -700,8 +744,8 @@ export class Game {
     }
     if (this.ballSave > 0) this.ballSave = Math.max(0, this.ballSave - dt);
     if (this.state === 'playing' && !this.practice) {
-      if (this.streakT > 0) { this.streakT -= dt; if (this.streakT <= 0) { this.world.fx('streak', { on: false }); this.ui.message((L.TEXT.streak || 'מצב כפול') + ' הסתיים', '', '#ff9a40', 1.2); } }
-      this.progJ = Math.min(120000, this.progJ + 400 * dt);
+      if (this.streakT > 0) { this.streakT -= dt; if (this.streakT <= 0) { this.world.fx('streak', { on: false }); this.ui.message((L.TEXT.streak || 'מצב כפול') + ' הסתיים', '', '#ff9a40', 1.2, { minor: true }); } }
+      this.progJ = Math.min(PROG_MAX, this.progJ + 400 * dt);
       const tz = L.trapZone; // a pen the ball can loiter in: after a few seconds it is nudged out
       if (tz) {
         const inZ = this.phys.balls.find((o) => o.mode === 'field' && o.x > tz.x0 && o.x < tz.x1 && o.y > tz.y0 && o.y < tz.y1);
@@ -718,6 +762,15 @@ export class Game {
       this.sound.play('treasure'); this.world.fx('lightshow'); this.achieve('daily');
     }
     if (this.skillWindow > 0) this.skillWindow = Math.max(0, this.skillWindow - dt);
+    // skill shot: while a new ball waits on the plunger the lit bumper steps round; the release locks it
+    const waiting = this.state === 'playing' && !this.practice && this.phys.balls.some((o) => o.mode === 'field' && !o.launched && o.x > L.FIELD.laneIn);
+    const ci = !waiting || !L.bumpers.length ? -1 : this.skillLock >= 0 ? this.skillLock : Math.floor(this.time / SKILL_CYCLE) % L.bumpers.length;
+    if (ci !== this.skillCycleI) { this.skillCycleI = ci; if (ci >= 0 || this.skillWindow <= 0) this.world.fx('skillTarget', { i: ci }); }
+    // the last ball is past the flippers with nothing to save it: a short slow-motion beat and the lights dip
+    if (this.state === 'playing' && !this.practice && !this.multiball && this.ballSave <= 0) {
+      const fb = this.phys.balls.length === 1 && this.pendingBalls === 0 ? this.phys.balls[0] : null;
+      if (fb && fb.mode === 'field' && !fb.lostFx && fb.y > L.flippers[0].y + 60 && fb.vy > 0 && fb.x < L.FIELD.laneIn) { fb.lostFx = true; this.world.fx('lost'); }
+    }
 
     // drains & stuck balls
     for (const b of [...this.phys.balls]) {
@@ -727,6 +780,10 @@ export class Game {
         const inLane = b.x > L.FIELD.laneIn && b.y > L.PLUNGER.y - 62;
         const restingOnFlippers = this.onFlippers(b); // the player can flip it: no auto-nudge
         if (sp < 12 && !inLane && !restingOnFlippers) { b.still += dt; if (b.still > 2.2) { b.vx = (rng() - 0.5) * 600; b.vy = -500 - rng() * 300; b.still = 0; } } else b.still = 0;
+        // a ball rocking back and forth in one small spot (too fast for the 'still' check) also gets a nudge
+        if (inLane || restingOnFlippers || L.flippers.some((f) => Math.hypot(b.x - f.x, b.y - f.y) < f.len + 20)) b.anc = null; // the player may be holding it on a flipper
+        else if (!b.anc || Math.hypot(b.x - b.anc.x, b.y - b.anc.y) > STUCK_RADIUS) b.anc = { x: b.x, y: b.y, t: this.time };
+        else if (this.time - b.anc.t > STUCK_SECONDS) { b.vx = (rng() - 0.5) * 700; b.vy = -600 - rng() * 300; b.anc = null; }
       }
     }
     // rolling sound
@@ -747,9 +804,16 @@ export class Game {
     if (this.ballSave > 0 && !this.tilt && (left === 0 || this.multiball)) {
       this.ui.message('הכדור ניצל!', 'שוב לשיגור', '#ff8a8a', 1.4);
       this.sound.play('save');
-      const nb = this.phys.addBall(L.PLUNGER.x, L.PLUNGER.y);
-      nb.launched = true;
-      if (this.multiball) this.later(0.6, () => this.plungerLaunch(0.55 + rng() * 0.1));
+      this.pendingBalls++;
+      const respawn = () => {
+        if (this.state !== 'playing') { this.pendingBalls--; return; }
+        if (this.laneBusy()) { this.later(0.6, respawn); return; } // another ball is still on the plunger
+        this.pendingBalls--;
+        const nb = this.phys.addBall(L.PLUNGER.x, L.PLUNGER.y);
+        nb.launched = true;
+        if (this.multiball) this.later(0.6, () => this.plungerLaunch(0.55 + rng() * 0.1));
+      };
+      respawn();
       return;
     }
     if (this.multiball && left <= 1) this.endMultiball();
@@ -771,6 +835,7 @@ export class Game {
   }
 
   nextTurn() {
+    if (this.state !== 'playing') return; // quit / game over while the end-of-ball timer was running
     this.bonusX = 1;
     this.ballNum++;
     this.savePlayerState();
@@ -816,6 +881,7 @@ export class Game {
   }
 
   nextGoal() { return Meta.nextGoal(this); }
+  goalSub() { return Meta.goalSub(this); }
 
   serialize() { return Meta.serialize(this); }
   restore(sv) { return Meta.restore(this, sv); }

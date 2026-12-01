@@ -38,8 +38,8 @@ export default function dragon() {
       { id: 'mystery2', x: 468, y: 945, r: 20, kick: { vx: 0, vy: 260 }, out: [590, 908], tunnel: true },
       { id: 'mine', x: 168, y: 768, r: 18, kick: { vx: 0, vy: 260 }, out: [140, 905], tunnel: true },
     ],
-    rollovers: [{ id: 'M', x: 78, y: 995, r: 15 }, { id: 'A', x: 138, y: 985, r: 15 }, { id: 'G', x: 590, y: 985, r: 15 }, { id: 'E', x: 632, y: 1040, r: 14 }],
-    kickbacks: [{ side: 'L', x: 78, y: 1050 }, { side: 'R', x: 632, y: 1052 }],
+    rollovers: [{ id: 'M', x: 78, y: 995, r: 15 }, { id: 'A', x: 138, y: 985, r: 15 }, { id: 'G', x: 590, y: 985, r: 15 }, { id: 'E', x: 568, y: 1050, r: 15 }], // E sits in the right inlane: the right outlane is closed by the knights' camp
+    kickbacks: [{ side: 'L', x: 78, y: 1050 }],                     // no right save: that outlane can't be reached
     pool: { x: 385, y: 545, rx: 130, ry: 100, r: 95 },
     ramps: {
       crystal: { entry: { x: 452, y: 772, w: 84, diry: -1 }, minSpeed: 640, exit: { vx: -80, vy: 300 },
@@ -55,8 +55,8 @@ export default function dragon() {
       dwarf: [[110, 632], [130, 626], [150, 623], [170, 622], [190, 623], [210, 626], [230, 630]],
       lowerRow: [[332, 1110], [352, 1110], [372, 1110], [392, 1110], [412, 1110]],
       arrows: { towerHole: [362, 480], towerRamp: [325, 668], orbit: [626, 640], castle: [520, 515], crystal: [458, 728] },
-      kick: { L: [78, 1075], R: [632, 1077] },
-      mage: { M: [78, 995], A: [138, 985], G: [590, 985], E: [632, 1040] },
+      kick: { L: [78, 1075] },
+      mage: { M: [78, 995], A: [138, 985], G: [590, 985], E: [568, 1050] },
       towerLocks: [[200, 380], [225, 360], [250, 340]],
       towerRune: [155, 118], flame: [155, 112],
       castleGate: [[500, 438], [520, 432], [540, 438]],

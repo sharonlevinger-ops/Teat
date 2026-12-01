@@ -1,7 +1,7 @@
 // Shared game data: achievement and shot names (themed by the active table), practice shots.
 import * as L from './layout.js';
 
-export const BALL_SAVE_SECONDS = 15; // default; Settings can change it (0 / 8 / 15 / 20)
+export const BALL_SAVE_SECONDS = 10; // default; Settings can change it (0 / 10 / 15 / 20)
 export const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
 // names follow the active table's theme (getters, so Object.entries works after a table switch)

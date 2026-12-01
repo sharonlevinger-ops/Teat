@@ -1,4 +1,4 @@
-// Ball save: a ball lost within 15 s of launch comes back to the plunger; later it counts as lost.
+// Ball save: a ball lost within the ball-save time (default 10 s) of launch comes back to the plunger; later it counts as lost.
 import test from 'node:test';
 import assert from 'node:assert';
 import { Physics } from '../js/physics.js';
@@ -23,12 +23,12 @@ function launchAndDrainAfter(sec) {
   return g;
 }
 
-test('ball save lasts 15 seconds', () => {
-  assert.equal(BALL_SAVE_SECONDS, 15);
-  const saved = launchAndDrainAfter(14);
+test('ball save lasts 10 seconds by default', () => {
+  assert.equal(BALL_SAVE_SECONDS, 10);
+  const saved = launchAndDrainAfter(9);
   assert.equal(saved.ballNum, 1, 'still ball 1');
   assert.equal(saved.phys.balls.length, 1, 'ball returned to the plunger');
   assert.ok(msgs.includes('הכדור ניצל!'));
-  const lost = launchAndDrainAfter(16);
+  const lost = launchAndDrainAfter(11);
   assert.equal(lost.phys.balls.length, 0, 'ball lost after the save window');
 });

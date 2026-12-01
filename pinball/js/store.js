@@ -1,6 +1,7 @@
 // Local-first storage (localStorage): player profiles, per-player records & history,
 // daily challenge, settings and the auto-saved game. Every access is guarded: private mode
 // or blocked storage simply falls back to defaults.
+import * as L from './layout.js';
 
 // records, history and the weekly table are kept per table; the forest keeps its original keys
 let TBL = '';
@@ -88,15 +89,16 @@ export function historySummary(h) {
 
 // ------------------------------------------------------------------ daily challenge
 export const CHALLENGES = [
-  { id: 'crystal3', text: '3 רמפות קריסטל במשחק אחד', done: (s) => s.shots.crystal >= 3 },
-  { id: 'wizard', text: 'להפעיל את מולטיבול המכשף', done: (s) => s.flags.wizard },
+  // texts use the active table's names (getters), so the ice table says 'ice ramp', not 'crystal ramp'
+  { id: 'crystal3', get text() { return `3 × ${L.TEXT.crystal} במשחק אחד`; }, done: (s) => s.shots.crystal >= 3 },
+  { id: 'wizard', get text() { return `להפעיל את ${L.TEXT.mb1}`; }, done: (s) => s.flags.wizard },
   { id: 'score500', text: 'לצבור 500,000 נקודות', done: (s) => s.score >= 500000 },
-  { id: 'orbit4', text: '4 הקפות יער במשחק אחד', done: (s) => s.shots.orbit >= 4 },
-  { id: 'treasure', text: 'לאסוף את מטמון הגמדים', done: (s) => s.flags.treasure },
+  { id: 'orbit4', get text() { return `4 × ${L.TEXT.orbit} במשחק אחד`; }, done: (s) => s.shots.orbit >= 4 },
+  { id: 'treasure', get text() { return `לאסוף את ${L.TEXT.treasure}`; }, done: (s) => s.flags.treasure },
   { id: 'mage2', text: 'להשלים M-A-G-E פעמיים', done: (s) => s.mageDone >= 2 },
   { id: 'combo4', text: 'קומבו x4', done: (s) => s.bestCombo >= 4 },
-  { id: 'gate', text: 'לפתוח את שער הטירה', done: (s) => s.flags.gate },
-  { id: 'tower3', text: '3 רמפות מגדל במשחק אחד', done: (s) => s.shots.towerRamp >= 3 },
+  { id: 'gate', get text() { return `לפתוח את ${L.TEXT.gate}`; }, done: (s) => s.flags.gate },
+  { id: 'tower3', get text() { return `3 × ${L.TEXT.towerRamp} במשחק אחד`; }, done: (s) => s.shots.towerRamp >= 3 },
 ];
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export function todayChallenge(d = new Date()) {
@@ -123,7 +125,7 @@ export function dailyStatus(id, d = new Date()) {
 }
 
 // ------------------------------------------------------------------ settings
-export const DEFAULT_SETTINGS = { difficulty: 'easy', ballSave: 15, balls: 3, speed: 1, controls: 'halves', glow: true, battery: false };
+export const DEFAULT_SETTINGS = { difficulty: 'easy', ballSave: 10, balls: 3, speed: 1, controls: 'halves', glow: true, battery: false };
 export function loadSettings() { return { ...DEFAULT_SETTINGS, ...read(K.settings, {}) }; }
 export function saveSettings(s) { write(K.settings, s); }
 
@@ -201,7 +203,7 @@ export const currentSeason = (d = new Date()) => SEASONS[d.getMonth()];
 // sends a short result code that is added to the local table (the check digit only catches typos).
 export const WEEKLY_RULES = [
   { id: 'two', name: '2 כדורים בלבד', text: 'רק 2 כדורים למשחק', balls: 2 },
-  { id: 'fast', name: 'יער סוער', text: 'מהירות גבוהה כל השבוע', speed: 1.15 },
+  { id: 'fast', name: 'רוח סוערת', text: 'מהירות גבוהה כל השבוע', speed: 1.15 },
   { id: 'jackpot', name: 'ג׳קפוט כפול', text: 'כל ג׳קפוט שווה כפול', jackpotX: 2 },
   { id: 'nosave', name: 'בלי רשת ביטחון', text: 'בלי הצלת כדור בהתחלה', ballSave: 0 },
   { id: 'mushroom', name: 'נבגי קסם', text: 'מכפיל הפטריות מתחיל ב-x2', mult: 2 },

@@ -31,9 +31,10 @@ function dropInto(p, g, k, hold) {
 
 for (const id of ['forest', 'ice', 'dragon', 'ocean']) {
   for (const side of ['L', 'R']) {
-    test(`${id} ${side}: outlane save lands the ball in the inlane and on the flipper, once per ball`, () => {
+    test(`${id} ${side}: outlane save lands the ball in the inlane and on the flipper, once per ball`, (t) => {
       const { p, g } = mk(id);
       const k = L.kickbacks.find((q) => q.side === side);
+      if (!k) { t.skip('no save on this side (the outlane is closed)'); return; }
       const first = dropInto(p, g, k, true);
       assert.ok(first.rode, 'kicked up the outlane');
       assert.ok(first.landed, 'landed in the inlane');
@@ -49,14 +50,29 @@ for (const id of ['forest', 'ice', 'dragon', 'ocean']) {
   }
 }
 
-test('dropping all drop targets re-arms the save on BOTH sides', () => {
+test('the outlane save is once per ball: drop targets no longer re-arm it', () => {
   const { p, g } = mk('forest');
   g.kick.L = g.kick.R = false;                       // save already used
   for (const d of L.dropTargets) g.onHit('drop', p.balls[0], d, 500);
-  assert.equal(g.kick.L, true, 'left save re-armed');
-  assert.equal(g.kick.R, true, 'right save re-armed');
-  const r = dropInto(p, g, L.kickbacks[0], true);
-  assert.equal(r.drained, false);
+  assert.equal(g.kick.L || g.kick.R, false, 'still used up');
+  assert.equal(g.mysteryLit, true, 'the drops still light the mystery hole');
+});
+
+test('M-A-G-E with the save still lit trades it for a double bonus step', () => {
+  const { p, g } = mk('forest');
+  const b = p.balls[0];
+  for (const r of L.rollovers) g.rollover(r, b);
+  assert.equal(g.bonusX, 3, 'x1 + 2');
+  assert.equal(g.kick.L || g.kick.R, false, 'save traded away');
+  for (const r of L.rollovers) g.rollover(r, b);
+  assert.equal(g.bonusX, 4, 'without a save: + 1');
+});
+
+test('dragon: no save on the closed right side, E sits in the right inlane', () => {
+  L.useTable('dragon');
+  assert.deepEqual(L.kickbacks.map((k) => k.side), ['L']);
+  const e = L.rollovers.find((r) => r.id === 'E');
+  assert.ok(e.x < 612, 'E is inside the inlane guide');
 });
 
 test('no centre post on any table; the flipper tips are about two balls apart', () => {

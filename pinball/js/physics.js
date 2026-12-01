@@ -174,6 +174,7 @@ export class Physics {
       for (const g of this.segs) if (g.enabled) this.collideSeg(b, g);
       for (const c of this.circles) if (c.enabled) this.collideCircle(b, c);
       if (!b.outlane && L.inOutlane(b)) { b.outlane = true; b.outSide = b.x < L.CX ? 'L' : 'R'; }
+      else if (b.outlane && b.vy < 0 && b.y < L.OUTLANE_Y - 20) b.outlane = false; // knocked back up out of the outlane: the flippers see it again
       if (!b.outlane) for (const f of this.flippers) this.collideFlipper(b, f);
 
       // hard bounds (safety net against tunnelling)
@@ -249,8 +250,8 @@ export class Physics {
 
   collideCircle(b, c) {
     const dx = b.x - c.x, dy = b.y - c.y, d = Math.hypot(dx, dy), rr = R + c.r;
-    if (d >= rr || d < 1e-6) return;
-    const nx = dx / d, ny = dy / d;
+    if (d >= rr) return;
+    const nx = d > 1e-6 ? dx / d : 0, ny = d > 1e-6 ? dy / d : -1; // dead centre: push straight up
     const imp = this.resolve(b, nx, ny, rr - d, c.e, 0.02);
     if (c.kind === 'bumper') {
       // active pop bumper: guaranteed strong outward kick
@@ -279,8 +280,9 @@ export class Physics {
     const qx = px + ux * t, qy = py + uy * t;
     const rad = c.r0 + (c.r1 - c.r0) * (t / c.len);
     const dx = b.x - qx, dy = b.y - qy, d = Math.hypot(dx, dy), rr = R + rad;
-    if (d >= rr || d < 1e-6) return;
-    const nx = dx / d, ny = dy / d;
+    if (d >= rr) return;
+    let nx, ny;
+    if (d > 1e-6) { nx = dx / d; ny = dy / d; } else { nx = -uy * (c.side === 'L' ? 1 : -1); ny = ux * (c.side === 'L' ? 1 : -1); if (ny > 0) { nx = -nx; ny = -ny; } } // on the axis: out the top face
     // surface velocity at contact point
     const rx = b.x - nx * R - px, ry = b.y - ny * R - py;
     const svx = -f.omega * ry, svy = f.omega * rx;

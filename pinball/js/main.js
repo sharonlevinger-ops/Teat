@@ -16,9 +16,10 @@ import * as L from './layout.js';
 const $ = (s) => document.querySelector(s);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const CAM_KEY = 'fcp_cam2';
-export const APP_VERSION = '5.2.0';
+export const APP_VERSION = '5.3.0';
 const STEP = 1 / 240;      // fixed physics step: same ball behaviour at 60 Hz, 120 Hz or while the frame rate dips
-const MAX_STEPS = 60;      // catch up at most 0.25 s in one frame
+const MAX_STEPS = 24;      // catch up at most 0.1 s in one frame (a slow device slows the game instead of choking)
+const SLOW_MO = 0.35;      // speed of the 'ball is lost' beat
 
 async function boot() {
   const canvas = $('#gl');
@@ -132,6 +133,7 @@ async function boot() {
   function releaseAll() {
     touchSide.clear(); swipes.clear(); keys.clear();
     sideCount.L = sideCount.R = 0;
+    pulling = false; dragY0 = dragPull = null; // a plunger touch lost in the background must not stay 'held'
     physics.releaseFlippers();
     for (const id of ['#fbL', '#fbR']) $(id).classList.remove('down');
   }
@@ -256,11 +258,14 @@ async function boot() {
   });
   $('#newName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnAddP').click(); });
 
+  let hintT = 0;
   function begin(fn) {
-    ui.hideTitle(); ui.hideOver(); ui.showScreen('practiceScr', false);
+    // a new game always starts running: no pause / hand-off card left over from the last one
+    paused = false; releaseAll(); $('#pause').classList.remove('show'); ui.showScreen('handoffScr', false);
+    ui.hideTitle(); ui.hideOver(); ui.showScreen('practiceScr', false); ui.showScreen('chalScr', false);
     sound.unlock(); sound.startMusic();
     fn();
-    const h = $('#hint'); h.classList.add('show'); setTimeout(() => h.classList.remove('show'), 4500);
+    const h = $('#hint'); h.classList.add('show'); clearTimeout(hintT); hintT = setTimeout(() => h.classList.remove('show'), 4500);
   }
   function start(rule = null) {
     Store.clearSave();
@@ -274,6 +279,7 @@ async function boot() {
   tap('#btnMenu', () => { ui.hideOver(); game.state = 'attract'; game.practice = null; physics.balls.length = 0; ruleOverride = null; applySettings(); refreshTitle(); });
 
   // profile, weekly challenge
+  tap('#btnChal', () => ui.showScreen('chalScr'));
   tap('#btnProfile', () => ui.renderProfile());
   tap('#btnWeekly', () => { const r = Store.weeklyRule(); ui.renderWeekly(r, Store.loadWeek(r.week)); $('#codeMsg').textContent = ''; });
   // ---------------- four-tables championship: one ball on every table, total score
@@ -305,7 +311,7 @@ async function boot() {
       players: c.order.map((id) => { const t = L.TABLES.find((x) => x.id === id); return { name: `${t.emoji} ${t.name}`, score: c.scores[id] || 0 }; }), insights: ['🏆 סך הכל ארבעת הלוחות'], ach: r.ach });
   };
 
-  tap('#btnWeeklyPlay', () => { ui.showScreen('weeklyScr', false); start(Store.weeklyRule()); });
+  tap('#btnWeeklyPlay', () => { ui.showScreen('weeklyScr', false); ui.showScreen('chalScr', false); start(Store.weeklyRule()); });
   tap('#btnCodeAdd', () => {
     const r = Store.weeklyRule(), res = Store.parseResultCode($('#codeIn').value);
     const msg = $('#codeMsg');
@@ -388,7 +394,7 @@ async function boot() {
   { const c = Store.loadChamp(); if (c && c.idx > 0 && c.order[c.idx] === L.ID && sessionStorage.getItem('fcp_champ_auto') !== String(c.idx)) { try { sessionStorage.setItem('fcp_champ_auto', String(c.idx)); } catch { /* ignore */ } setTimeout(() => champPlay(c), 400); } }
   $('#loading').classList.add('hide');
   let last = performance.now();
-  let fpsAcc = 0, fpsN = 0, lowT = 0, highT = 0, acc = 0;
+  let fpsAcc = 0, fpsN = 0, lowT = 0, highT = 0, acc = 0, renderAlpha = 1, tiltWas = false;
   const ballW = new THREE.Vector3();
   let lastW = 0, lastH = 0;
   function frame(now) {
@@ -410,14 +416,24 @@ async function boot() {
     else physics.plunger.pull = Math.max(0, physics.plunger.pull - dt * 6);
     // fixed-step physics; a big moment (jackpot, multiball) freezes the ball for a few frames (hit-stop)
     let sim = 0;
-    if (world.hitStop > 0) world.hitStop = Math.max(0, world.hitStop - dt);
+    if (world.hitStop > 0) { world.hitStop = Math.max(0, world.hitStop - dt); renderAlpha = 1; }
     else {
-      acc += dt;
+      let sdt = dt;
+      if (world.slowT > 0) { world.slowT = Math.max(0, world.slowT - dt); sdt = dt * SLOW_MO; } // the 'ball is lost' beat
+      acc += sdt;
       let n = 0;
-      while (acc >= STEP && n < MAX_STEPS) { physics.step(STEP); acc -= STEP; sim += STEP; n++; }
+      while (acc >= STEP && n < MAX_STEPS) {
+        for (const b of physics.balls) { b.ox = b.x; b.oy = b.y; }
+        physics.step(STEP); acc -= STEP; sim += STEP; n++;
+      }
       if (n === MAX_STEPS) acc = 0;
+      renderAlpha = n ? Math.min(1, acc / STEP) : 1;
     }
+    world.renderAlpha = renderAlpha; // draw balls between the last two physics steps (smooth at any refresh rate)
     game.update(sim);
+    // after a tilt clears, flippers follow the fingers that are still down
+    if (tiltWas && !physics.tilted) { physics.setFlipper('L', sideCount.L > 0); physics.setFlipper('R', sideCount.R > 0); }
+    tiltWas = physics.tilted;
     if (game.state === 'attract') attractLamps(world, now);
     world.update(dt, physics, game);
     // camera follows the lowest (most dangerous) ball
