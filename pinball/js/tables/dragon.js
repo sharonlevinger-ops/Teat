@@ -29,7 +29,8 @@ export default function dragon() {
     },
     bumpers: [[375, 178, 26, 0xff9a30], [310, 235, 26, 0xffb040], [440, 235, 26, 0xff8020], [375, 292, 26, 0xffc050, true]],
     drops: { centers: [[226, 462], [252, 479], [278, 496]], dir: [0.84, 0.54] },
-    shields: [[628, 895, 16, true], [628, 960, 16, true], [628, 1020, 16, true]], // rollover shields in the right outlane
+    // knights' shields: three glowing rollover pads in the open field by the camp (the drawn ones sit in the closed right outlane)
+    shields: [[420, 860, 15, true], [468, 878, 15, true], [516, 896, 15, true]],
     castleGate: { a: [498, 474], b: [542, 474], x: 520, y: 460 },
     holes: [
       { id: 'tower', x: 362, y: 438, r: 16, kick: { vx: 0, vy: 620 }, out: [362, 458] },
@@ -63,7 +64,7 @@ export default function dragon() {
       crystalGlow: [600, 560],
     },
     art: { playfield: 'assets/tables/dragon/playfield.jpg', targets: null, drawHoles: ['tower', 'castle'],
-      flameColor: [1.0, 0.35, 0.05], flameHot: [1.0, 0.9, 0.5], poolColor: [1.0, 0.75, 0.3], lampDim: false, rails3d: true, scoreScale: 0.6, bumperValue: 400, targetColor: 0xff8a3a },
+      flameColor: [1.0, 0.35, 0.05], flameHot: [1.0, 0.9, 0.5], poolColor: [1.0, 0.75, 0.3], lampDim: false, rails3d: true, scoreScale: 0.6, bumperValue: 400, targetColor: 0xff8a3a, shieldPads: true },
     text: {
       name: 'הר הדרקון', emoji: '🐉', tag: 'הר הגעש · מאורת הדרקון · נפחיית הגמדים',
       towerHole: 'פתח הר הגעש', lock: 'נעילת לבה', lockSub: 'הר הגעש מתעורר',

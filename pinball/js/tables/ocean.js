@@ -31,6 +31,7 @@ export default function ocean() {
     bumpers: [[385, 190, 27, 0x8fd8ff], [312, 256, 27, 0xc89aff], [457, 256, 27, 0xff9ae0], [385, 330, 27, 0xb0a0ff]],
     drops: { centers: [[300, 452], [322, 466], [344, 480]], dir: [0.85, 0.52] },
     shields: [[568, 880, 16, true], [570, 912, 16, true], [572, 944, 16, true]], // seahorse rollovers in the right inlane
+    standups: [[318, 792, 12], [385, 808, 12], [452, 792, 12]],   // pearls in the open water between the clam and the flippers
     castleGate: { a: [355, 652], b: [405, 652], x: 380, y: 640 },
     holes: [
       { id: 'tower', x: 270, y: 532, r: 17, kick: { vx: 120, vy: 600 }, out: [276, 545] },
@@ -66,7 +67,7 @@ export default function ocean() {
       crystalGlow: [600, 560],
     },
     art: { playfield: 'assets/tables/ocean/playfield.jpg', targets: null, drawHoles: ['castle'],
-      flameColor: [0.2, 0.7, 1.0], flameHot: [0.9, 1.0, 1.0], poolColor: [0.4, 0.85, 1.0], lampDim: false, rails3d: true, scoreScale: 0.32, bumperValue: 700, gateHits: 4, targetColor: 0x7fe6ff },
+      flameColor: [0.2, 0.7, 1.0], flameHot: [0.9, 1.0, 1.0], poolColor: [0.4, 0.85, 1.0], lampDim: false, rails3d: true, poolLamps: true, standupColor: [0xfff3e0, 0xffc890], scoreScale: 0.32, bumperValue: 700, gateHits: 4, targetColor: 0x7fe6ff },
     text: {
       name: 'הממלכה התת-ימית', emoji: '🌊', tag: 'הספינה הטבועה · הצדפה והפנינה · מערת האוצר',
       towerHole: 'פתח הספינה', lock: 'נעילת הספינה', lockSub: 'הספינה הטבועה מתעוררת',
@@ -76,7 +77,7 @@ export default function ocean() {
       crystal: 'רמפת הזכוכית', towerRamp: 'רמפת הספינה', orbit: 'הקפת המדוזות', mine: 'מערת האוצר',
       helpers: 'צדפים', ready: '7 הצדפים מוכנים', readySub: 'היכנסו למערת האוצר!', treasure: 'תיבת האוצר',
       drops: 'שונית האלמוגים נפתחה!', bless: 'ברכת סוסוני הים', bumpers: 'מכפיל מדוזות', bumpersSub: 'המדוזות זוהרות!',
-      final: 'זעם התמנון', mystery: 'מערבולת המסתורין', streak: 'גל הזכוכית', poolJackpot: 'ג׳קפוט הפנינה', standups: 'המטרות הושלמו!',
+      final: 'זעם התמנון', mystery: 'מערבולת המסתורין', streak: 'גל הזכוכית', poolJackpot: 'ג׳קפוט הפנינה', standups: 'הפנינים נאספו!',
     },
     practice: {
       crystal: { flipper: 'הפליפר השמאלי', feed: { x: 150, y: 878, vx: 0, vy: 260 } },

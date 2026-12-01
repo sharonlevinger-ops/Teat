@@ -115,6 +115,7 @@ export class Game {
     this.clearTilt();
     this.mult = (this.rule && this.rule.mult) || 1; this.mushroomHits = 0;
     this.kick.L = this.kick.R = true; // one outlane save per ball (left or right)
+    this.blessUsed = false; this.standupsDone = false;
     this.stats.ballStart = this.time;
     return b;
   }
@@ -222,10 +223,13 @@ export class Game {
         this.shields[i] = true;
         if (this.shields.every(Boolean)) {
           this.shields = [false, false, false];
-          this.ballSave = Math.max(this.ballSave, 15);
           this.addScore(30000);
-          this.ui.message(L.TEXT.bless, 'הצלת כדור ל-15 שניות', '#ff9a8a', 1.8);
-          this.sound.play('save');
+          if (!this.blessUsed) { // the 15 s save from the shields: once per ball, later sets only score
+            this.blessUsed = true;
+            this.ballSave = Math.max(this.ballSave, 15);
+            this.ui.message(L.TEXT.bless, 'הצלת כדור ל-15 שניות', '#ff9a8a', 1.8);
+            this.sound.play('save');
+          } else { this.ui.message(L.TEXT.bless, '+30,000', '#ff9a8a', 1, { minor: true }); this.sound.play('magic'); }
         }
         break;
       }
@@ -310,7 +314,7 @@ export class Game {
     };
     for (const r of L.rollovers) sens('ro' + r.id, r.x, r.y, r.r, () => this.rollover(r, b));
     sens('pool', L.pool.x, L.pool.y, L.pool.r, () => this.poolHit(b));
-    if (L.standups) for (const t of L.standups) sens('su' + t.i, t.x, t.y, t.r + 15, () => this.standupHit(t, b));
+    if (L.standups) for (const t of L.standups) sens('su' + t.i, t.x, t.y, t.r + (L.ART.standupReach ?? 15), () => this.standupHit(t, b));
     for (const t of L.shieldTargets) if (t.sensor) sens('sh' + t.i, t.x, t.y, t.r + 4, () => this.onHit('shield', b, t, 200));
     for (const k of L.kickbacks) {
       const inLane = L.inOutlane({ x: b.x, y: 99999 }) && (k.side === 'L' ? b.x < L.CX : b.x > L.CX);
@@ -337,9 +341,12 @@ export class Game {
       this.standups[t.i] = true;
       if (L.standups.every((s) => this.standups[s.i])) {
         this.standups = [];
-        this.mysteryLit = true; this.advanceDwarf();
+        this.advanceDwarf();
         const v = this.addScore(30000);
-        this.ui.message(L.TEXT.standups || 'המטרות הושלמו!', `+${fmt(v)} · ${L.TEXT.mystery} דולק`, '#bfe8ff', 1.8); this.sound.play('magic');
+        const first = !this.standupsDone; // lights the mystery hole once per ball; later sets score and advance the helpers
+        this.standupsDone = true;
+        if (first) this.mysteryLit = true;
+        this.ui.message(L.TEXT.standups || 'המטרות הושלמו!', `+${fmt(v)}${first ? ` · ${L.TEXT.mystery} דולק` : ''}`, '#bfe8ff', first ? 1.8 : 1, { minor: !first }); this.sound.play('magic');
       }
     }
   }
@@ -616,6 +623,7 @@ export class Game {
       const v = this.addScore(25000 * this.mult, b.x, b.y);
       this.sound.play('magic'); this.advanceDwarf(); this.shot('orbit', b.x, b.y);
       if (this.multiball === 'wizard') this.wizardShot(b.x, b.y);
+      if (this.castleMode) this.castleCharge();
       this.sideCombo(b, origName);
       return;
     }
@@ -626,10 +634,15 @@ export class Game {
       const v = this.addScore(30000 * this.mult, b.x, b.y);
       this.towerRampBoost = true;
       if (this.multiball === 'wizard') this.wizardShot(b.x, b.y);
+      if (this.castleMode) this.castleCharge();
       this.advanceDwarf(); this.shot('towerRamp', b.x, b.y);
     } else {
       this.world.fx('crystal');
-      if (this.castleMode) {
+      if (this.castleMode && !this.jpLit) {
+        this.addScore(40000 * this.mult, b.x, b.y);
+        this.castleCharge(); // the jackpot isn't lit yet: this shot charges it
+      } else if (this.castleMode) {
+        this.jpLit = false; this.mbCharge = 0;
         this.jackpots++;
         const v = this.jackpot(250000 + 50000 * (this.jackpots - 1), b.x, b.y);
         this.ui.message(`ג׳קפוט ${this.jackpots}`, '+' + fmt(v), '#ffe27a', 1.8);
@@ -666,6 +679,13 @@ export class Game {
       this.lastRampSide = null;
     } else this.lastRampSide = side;
     this.lastRampT = this.time;
+  }
+
+  // castle multiball: any ramp or orbit charges the jackpot; once lit (2 shots) the main ramp collects it
+  castleCharge() {
+    if (this.jpLit) return;
+    this.mbCharge = (this.mbCharge || 0) + 1;
+    if (this.mbCharge >= JACKPOT_CHARGE) { this.jpLit = true; this.ui.message('ג׳קפוט דולק!', L.TEXT.crystal, '#ffe27a', 1.4); this.sound.play('magic'); }
   }
 
   // wizard multiball: each shot charges the jackpot; once lit (2 shots) the next ramp or the lock hole collects it

@@ -65,7 +65,7 @@ export default function ice() {
       crystalGlow: [620, 560],
     },
     art: { playfield: 'assets/tables/ice/playfield.jpg', targets: null, drawHoles: ['castle', 'mystery'],
-      flameColor: [0.2, 0.6, 1.0], flameHot: [0.85, 0.97, 1.0], poolColor: [0.45, 1.0, 0.8], lampDim: false, rails3d: true, iceSlide: true, scoreScale: 0.75, bumperValue: 1200, targetColor: 0x9fd8ff },
+      flameColor: [0.2, 0.6, 1.0], flameHot: [0.85, 0.97, 1.0], poolColor: [0.45, 1.0, 0.8], lampDim: false, rails3d: true, iceSlide: true, poolLamps: true, scoreScale: 0.75, bumperValue: 1200, targetColor: 0x9fd8ff },
     text: {
       name: 'ארמון הקרח', emoji: '❄️', tag: 'מאורת הזאבים · ארמון הקרח · מערת הקרח',
       towerHole: 'מאורת הזאבים', lock: 'נעילת זאב', lockSub: 'הזאבים מתעוררים',

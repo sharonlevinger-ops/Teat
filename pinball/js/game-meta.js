@@ -26,7 +26,7 @@ export function nextGoal(g) {
   if (g.streakT > 0) return `🔥 ${L.TEXT.streak || 'מצב כפול'}: ${Math.ceil(g.streakT)} שניות`;
   if (g.multiball === 'final') return `⚔️ הקרב האחרון: ${Math.ceil(g.finalT)} שניות · כל מכה = ג׳קפוט`;
   if (g.finalReady) return `⚔️ ${L.TEXT.final} מוכן: ${L.TEXT.towerHole}`;
-  if (g.multiball === 'castle') return `👑 ${L.TEXT.crystal} = ג׳קפוט (${g.jackpots}/3)`;
+  if (g.multiball === 'castle') return g.jpLit ? `👑 ג׳קפוט דולק! ${L.TEXT.crystal} (${g.jackpots}/3)` : `⚡ טוענים ג׳קפוט ${g.mbCharge || 0}/2: כל רמפה או הקפה (${g.jackpots}/3)`;
   if (g.multiball === 'wizard') return g.jpLit ? `🔥 ג׳קפוט דולק! כל רמפה או ${L.TEXT.towerHole}` : `⚡ טוענים ג׳קפוט ${g.mbCharge || 0}/2: רמפות, הקפה ו${L.TEXT.towerHole}`;
   if (g.gateOpen) return `🏰 ${L.TEXT.gateOpen} ${L.TEXT.gateOpenSub}`;
   if (g.dwarfs >= 7) return `⛏️ ${L.TEXT.readySub}`;
@@ -94,12 +94,13 @@ export function updateLamps(g) {
   set('tower_rune', g.multiball === 'wizard' ? 3 : 1);
   set('hole_tower', g.finalReady || g.multiball === 'final' || g.towerLocks === 2 || g.multiball === 'wizard' ? 3 : 2);
   set('arrow_towerHole', g.finalReady || g.towerLocks === 2 ? 3 : 2);
-  set('arrow_towerRamp', g.streakT > 0 || g.jpLit ? 3 : g.multiball === 'wizard' ? 2 : g.towerRampBoost ? 1 : 2);
+  set('arrow_towerRamp', g.streakT > 0 || (g.jpLit && g.multiball === 'wizard') ? 3 : g.multiball === 'wizard' ? 2 : g.towerRampBoost ? 1 : 2);
   for (let i = 0; i < 3; i++) { set('castle_gate_' + i, g.gateOpen || i < g.castleHits ? 1 : 0); set('gatef_' + i, g.gateOpen || i < g.castleHits ? 1 : 0); }
   set('castle_inside', g.gateOpen ? 2 : g.castleMode ? 1 : 0);
   set('hole_castle', g.gateOpen ? 3 : 0);
   set('arrow_castle', g.gateOpen ? 3 : 2);
-  set('arrow_crystal', g.castleMode || g.streakT > 0 || g.jpLit ? 3 : g.multiball ? 2 : 1); set('arrow_orbit', g.jpLit ? 3 : 2);
+  const wizJp = g.jpLit && g.multiball === 'wizard';
+  set('arrow_crystal', g.castleMode ? (g.jpLit ? 3 : 2) : g.streakT > 0 || wizJp ? 3 : g.multiball ? 2 : 1); set('arrow_orbit', wizJp ? 3 : 2);
   set('crystal_glow', g.castleMode ? 2 : 0);
   set('arrow_bumpers', g.skillWindow > 0 ? 3 : g.mult > 1 ? 1 : 0);
   for (let i = 0; i < 7; i++) set('dwarf_' + i, g.dwarfs === 7 ? 3 : i < g.dwarfs ? 1 : 0);
@@ -109,6 +110,7 @@ export function updateLamps(g) {
   'MAGE'.split('').forEach((c, i) => set('mage_' + c, g.mage[i] ? 1 : 0));
   set('kick_L', g.kick.L ? 2 : 0); set('kick_R', g.kick.R ? 2 : 0); // blinking = this side's save is still waiting
   ['2', '3', '4', '5'].forEach((n) => set('bx_' + n, g.bonusX >= +n ? 1 : 0));
+  for (let i = 0; i < 3; i++) set('pool_' + i, g.poolLit ? 3 : i < g.poolCount % 3 ? 1 : 0);
   set('ballsave', g.ballSave > 3 ? 2 : g.ballSave > 0 ? 3 : 0);
   for (let i = 0; i < 3; i++) { set('drop_' + i, g.drops[i] ? 0 : 1); set('shield_' + i, g.shields[i] ? 1 : 0); }
 }

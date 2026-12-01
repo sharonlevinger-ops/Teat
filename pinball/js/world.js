@@ -123,7 +123,8 @@ export class World {
     this.skillI = -1; this.streakOn = false;
     // stand-up targets (frost crystals etc.): glowing faceted pillars
     this.standupMeshes = (L.standups || []).map((t) => {
-      const mat = new THREE.MeshPhysicalMaterial({ color: 0xbfe8ff, emissive: 0x5ab8ff, emissiveIntensity: 0.5, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.9, flatShading: true });
+      const [sc, se] = L.ART.standupColor || [0xbfe8ff, 0x5ab8ff];
+      const mat = new THREE.MeshPhysicalMaterial({ color: sc, emissive: se, emissiveIntensity: 0.5, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.9, flatShading: true });
       const m = new THREE.Mesh(new THREE.OctahedronGeometry(t.r * S, 0), mat); m.scale.y = 2.2; m.position.copy(V(t.x, t.y, t.r * 1.6)); m.castShadow = true;
       this.add(m); return { m, mat, hit: 0 };
     });
@@ -286,6 +287,10 @@ export class World {
     const ring = T.ringTexture();
     for (const h of L.holes) this.lamp('hole_' + h.id, h.x, h.y, { tower: 0x55b8ff, castle: 0xffcf6a, mystery: 0xc36bff, mystery2: 0xc36bff, mine: 0xffa030 }[h.id], h.r * 3.3, { dim: false, map: ring, onI: 0.9 });
     L.shieldTargets.forEach((s, i) => this.lamp('shield_' + i, s.lamp[0], s.lamp[1], 0xff6a40, 34, { dim: false, onI: 0.55 }));
+    // rollover pads where the art has none (always faintly visible, the shield lamp lights on top)
+    if (L.ART.shieldPads) for (const s of L.shieldTargets) { const pad = this.glow(s.x, s.y, 50, L.ART.targetColor || 0xffa060, 2); pad.material.opacity = 0.55; }
+    // pool progress: one lamp per pass toward the pool jackpot (all three blink while it is lit)
+    if (L.ART.poolLamps) { const P = L.pool; [[-0.75, 0.15], [0, -0.85], [0.75, 0.15]].forEach(([dx, dy], i) => this.lamp('pool_' + i, P.x + dx * P.rx, P.y + dy * P.ry, 0xbff8ff, 46, { dim: false })); }
     this.lamp('crystal_glow', L.LAMPS.crystalGlow[0], L.LAMPS.crystalGlow[1], 0x40b0ff, 180, { dim: false, onI: 0.5 });
 
     // bumper flashes, sling flashes, flame and water effects

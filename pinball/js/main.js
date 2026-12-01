@@ -16,7 +16,7 @@ import * as L from './layout.js';
 const $ = (s) => document.querySelector(s);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const CAM_KEY = 'fcp_cam2';
-export const APP_VERSION = '5.3.0';
+export const APP_VERSION = '5.4.0';
 const STEP = 1 / 240;      // fixed physics step: same ball behaviour at 60 Hz, 120 Hz or while the frame rate dips
 const MAX_STEPS = 24;      // catch up at most 0.1 s in one frame (a slow device slows the game instead of choking)
 const SLOW_MO = 0.35;      // speed of the 'ball is lost' beat
