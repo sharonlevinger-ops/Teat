@@ -58,11 +58,9 @@ export default function forest() {
   poly([[100, 875], [100, 1040], [228, 1111]]);               // left inlane guide + MA strip
   poly([[618, 945], [618, 1040], [492, 1111]]);               // right inlane guide + GE strip
 
-  // short rubber post between the lower flippers (like a real machine's centre post):
-  // a ball straight down the middle bounces onto a flipper instead of draining
-  const CENTER_POST = { x: CX, y: 1194, r: 9 }; // gap to each flipper tip < ball: it rests there until flipped
+  // no centre post: the longer flippers leave about two balls between the tips
+  const CENTER_POST = null;
   const posts = [
-    CENTER_POST,
     { x: 100, y: 875, r: 6 }, { x: 618, y: 945, r: 6 },
     { x: 162, y: 896, r: 7 }, { x: 212, y: 1032, r: 6 }, { x: SLING_R[0][0], y: SLING_R[0][1], r: 7 }, { x: mv('shield', [m(212), 1032])[0], y: mv('shield', [m(212), 1032])[1], r: 6 },
     { x: 284, y: 532, r: 5 }, { x: 398, y: 538, r: 5 }, { x: 655, y: 605, r: 6 },
@@ -88,74 +86,22 @@ export default function forest() {
   // ---- flippers: lower pair + upper-left (right-middle and castle flippers removed) ---------
   const deg = Math.PI / 180;
   const flippers = [
-    { id: 'LL', side: 'L', x: 239, y: 1135, len: 91, r0: 14, r1: 9, rest: 31.6 * deg, up: -28 * deg },
-    { id: 'LR', side: 'R', x: m(239), y: 1135, len: 91, r0: 14, r1: 9, rest: Math.PI - 31.6 * deg, up: Math.PI + 28 * deg },
+    { id: 'LL', side: 'L', x: 239, y: 1135, len: 100, baseLen: 100, r0: 14, r1: 9, rest: 31.6 * deg, up: -28 * deg },
+    { id: 'LR', side: 'R', x: m(239), y: 1135, len: 100, baseLen: 100, r0: 14, r1: 9, rest: Math.PI - 31.6 * deg, up: Math.PI + 28 * deg },
     { id: 'UL', side: 'L', x: 185, y: 619, len: 70, r0: 12, r1: 8, rest: 27 * deg, up: -25 * deg },
   ];
 
   // ---- drop targets: the 3 shields under the castle ---------------------------------------
   const dropTargets = [[579, 501], [599, 538], [616, 576]].map(([cx, cy], i) => {
     const ux = 0.434, uy = 0.901, half = 17;
-  
-  // ---- table identity, art, theme words, practice feeds, effect points
-  const ID = 'forest';
-  const ART = {
-    playfield: 'assets/playfield.jpg', targets: ['assets/target0.png', 'assets/target1.png', 'assets/target2.png'],
-    drawHoles: [], scoreScale: 1, bumperValue: 1000, flameColor: [0.1, 0.35, 1.0], flameHot: [0.75, 0.95, 1.0], poolColor: [0.35, 0.8, 1.0], lampDim: true,
-  };
-  const TEXT = {
-    name: 'היער והטירה', emoji: '🌲', tag: 'מגדל המכשף · הטירה והנסיכה · מכרה הגמדים',
-    towerHole: 'חור המגדל', lock: 'נעילת מגדל', lockSub: 'הלהבה הכחולה מתחזקת',
-    mb1: 'מולטיבול המכשף', mb1Sub: 'ג׳קפוט במגדל ובכל רמפה', mb1Jackpot: 'ג׳קפוט המכשף!',
-    gate: 'שער הטירה', gateOpen: 'שער הטירה נפתח!', gateOpenSub: 'הכניסו כדור להצלת הנסיכה',
-    mb2: 'הצילו את הנסיכה!', mb2Sub: 'רמפת הקריסטל = ג׳קפוט', saved: 'הנסיכה ניצלה!', savedAch: 'הצלת הנסיכה',
-    crystal: 'רמפת הקריסטל', towerRamp: 'רמפת המגדל', orbit: 'הקפת היער', mine: 'המכרה',
-    helpers: 'גמדים', ready: '7 הגמדים מוכנים', readySub: 'היכנסו למכרה למטמון!', treasure: 'מטמון הגמדים',
-    drops: 'מגני הנסיך נפלו!', bless: 'ברכת הנסיך', bumpers: 'מכפיל פטריות', bumpersSub: 'הנבגים זוהרים!',
-    final: 'הקרב האחרון', mystery: 'חור המסתורין', streak: 'קסם הקריסטל', poolJackpot: 'ג׳קפוט בריכת הקסם', standups: 'המטרות הושלמו!',
-  };
-  const PRACTICE = {
-    crystal: { flipper: 'הפליפר השמאלי', feed: { x: 126, y: 942, vx: 0, vy: 260 } },
-    towerRamp: { flipper: 'הפליפר הימני', feed: { x: 597, y: 946, vx: 0, vy: 260 } },
-    orbit: { flipper: 'הפליפר השמאלי-עליון', feed: { x: 230, y: 494, vx: -40, vy: 650 } },
-  };
-  const FX = { castle: [540, 300], gate: [527, 455] };
-  const gates = [];
-  const standups = [], trapZone = null, current = null;
-  return { ID, ART, TEXT, PRACTICE, FX, gates, standups, trapZone, current, i, cx, cy, a: [cx - ux * half, cy - uy * half], b: [cx + ux * half, cy + uy * half], nx: -uy, ny: ux };
+    return { i, cx, cy, a: [cx - ux * half, cy - uy * half], b: [cx + ux * half, cy + uy * half], nx: -uy, ny: ux };
   });
   const TARGET_SPRITE = { x0: 552, y0: 470, x1: 640, y1: 604 };
 
   // ---- prince shields (stand-ups) on the drawn shields of the lower-right structure ----------
   const shieldTargets = [[480, 947, 15], [538, 967, 15], [556, 926, 13]].map(([x0, y0, r], i) => {
     const [x, y] = mv('shield', [x0, y0]);
-  
-  // ---- table identity, art, theme words, practice feeds, effect points
-  const ID = 'forest';
-  const ART = {
-    playfield: 'assets/playfield.jpg', targets: ['assets/target0.png', 'assets/target1.png', 'assets/target2.png'],
-    drawHoles: [], scoreScale: 1, bumperValue: 1000, flameColor: [0.1, 0.35, 1.0], flameHot: [0.75, 0.95, 1.0], poolColor: [0.35, 0.8, 1.0], lampDim: true,
-  };
-  const TEXT = {
-    name: 'היער והטירה', emoji: '🌲', tag: 'מגדל המכשף · הטירה והנסיכה · מכרה הגמדים',
-    towerHole: 'חור המגדל', lock: 'נעילת מגדל', lockSub: 'הלהבה הכחולה מתחזקת',
-    mb1: 'מולטיבול המכשף', mb1Sub: 'ג׳קפוט במגדל ובכל רמפה', mb1Jackpot: 'ג׳קפוט המכשף!',
-    gate: 'שער הטירה', gateOpen: 'שער הטירה נפתח!', gateOpenSub: 'הכניסו כדור להצלת הנסיכה',
-    mb2: 'הצילו את הנסיכה!', mb2Sub: 'רמפת הקריסטל = ג׳קפוט', saved: 'הנסיכה ניצלה!', savedAch: 'הצלת הנסיכה',
-    crystal: 'רמפת הקריסטל', towerRamp: 'רמפת המגדל', orbit: 'הקפת היער', mine: 'המכרה',
-    helpers: 'גמדים', ready: '7 הגמדים מוכנים', readySub: 'היכנסו למכרה למטמון!', treasure: 'מטמון הגמדים',
-    drops: 'מגני הנסיך נפלו!', bless: 'ברכת הנסיך', bumpers: 'מכפיל פטריות', bumpersSub: 'הנבגים זוהרים!',
-    final: 'הקרב האחרון', mystery: 'חור המסתורין', streak: 'קסם הקריסטל', poolJackpot: 'ג׳קפוט בריכת הקסם', standups: 'המטרות הושלמו!',
-  };
-  const PRACTICE = {
-    crystal: { flipper: 'הפליפר השמאלי', feed: { x: 126, y: 942, vx: 0, vy: 260 } },
-    towerRamp: { flipper: 'הפליפר הימני', feed: { x: 597, y: 946, vx: 0, vy: 260 } },
-    orbit: { flipper: 'הפליפר השמאלי-עליון', feed: { x: 230, y: 494, vx: -40, vy: 650 } },
-  };
-  const FX = { castle: [540, 300], gate: [527, 455] };
-  const gates = [];
-  const standups = [], trapZone = null, current = null;
-  return { ID, ART, TEXT, PRACTICE, FX, gates, standups, trapZone, current, i, x, y, r, cx: x, cy: y, lamp: i === 2 ? mv('shield', [495, 902]) : [x, y] };
+    return { i, x, y, r, cx: x, cy: y, lamp: i === 2 ? mv('shield', [495, 902]) : [x, y] };
   });
 
   const castleGate = { a: [505, 461], b: [548, 461], x: 527, y: 450 };
@@ -175,7 +121,8 @@ export default function forest() {
     { id: 'M', x: 72, y: 998, r: 15 }, { id: 'A', x: 127, y: 972, r: 15 },
     { id: 'G', x: 590, y: 985, r: 15 }, { id: 'E', x: 650, y: 1012, r: 15 },
   ];
-  const kickbacks = [{ side: 'L', x: 72, y: 1050 }, { side: 'R', x: 650, y: 1052 }];
+  // trig: the line a falling ball crosses to fire the kickback · top: top of the inlane guide · inlane: where the saved ball lands
+  const kickbacks = [{ side: 'L', x: 72, y: 1050, trig: 1020, top: 875, inlane: [131, 924] }, { side: 'R', x: 650, y: 1052, trig: 1022, top: 945, inlane: [591, 973] }];
   const pool = { x: 376, y: 726, rx: 102, ry: 72, r: 80 };
 
   // ---- rails: one-way wireforms/ramps following the drawn ramps. points [x, y, height]

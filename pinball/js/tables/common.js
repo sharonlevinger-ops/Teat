@@ -1,5 +1,5 @@
 // Shared builder for a table: walls, the lower playfield (flippers, slings, inlanes, outlanes,
-// drain funnel, centre post) and sensible defaults. Coordinates are pixels of the 768x1376 art.
+// drain funnel) and sensible defaults. Coordinates are pixels of the 768x1376 art.
 
 export const IMG = { w: 768, h: 1376 };
 export const BALL_R = 14;
@@ -25,9 +25,8 @@ export function makeTable(spec) {
   poly(lo.funnelL); poly(lo.funnelR);
   poly(lo.slingL); poly(lo.slingR);
   poly(lo.guideL); poly(lo.guideR);
-  const CENTER_POST = { x: CX, y: lo.postY, r: 9 };
+  // no centre post: the flipper tips are close enough (about two balls apart) that a ball down the middle can be saved
   const posts = [
-    CENTER_POST,
     { x: lo.guideL[0][0], y: lo.guideL[0][1], r: 6 }, { x: lo.guideR[0][0], y: lo.guideR[0][1], r: 6 },
     { x: lo.slingL[0][0], y: lo.slingL[0][1], r: 7 }, { x: lo.slingR[0][0], y: lo.slingR[0][1], r: 7 },
     ...(spec.posts || []),
@@ -35,8 +34,8 @@ export function makeTable(spec) {
   const slings = [{ a: lo.slingL[0], b: lo.slingL[2], side: 'L' }, { a: lo.slingR[2], b: lo.slingR[0], side: 'R' }];
   const fl = lo.flipper;
   const flippers = [
-    { id: 'LL', side: 'L', x: fl.lx, y: fl.y, len: fl.len, r0: 14, r1: 9, rest: fl.rest * deg, up: -28 * deg },
-    { id: 'LR', side: 'R', x: fl.rx, y: fl.y, len: fl.len, r0: 14, r1: 9, rest: Math.PI - fl.rest * deg, up: Math.PI + 28 * deg },
+    { id: 'LL', side: 'L', x: fl.lx, y: fl.y, len: fl.len, baseLen: fl.len, r0: 14, r1: 9, rest: fl.rest * deg, up: -28 * deg },
+    { id: 'LR', side: 'R', x: fl.rx, y: fl.y, len: fl.len, baseLen: fl.len, r0: 14, r1: 9, rest: Math.PI - fl.rest * deg, up: Math.PI + 28 * deg },
     ...(spec.extraFlippers || []),
   ];
   const gL = lo.guideL[0][0], gR = lo.guideR[0][0], oy = lo.outlaneY;
@@ -49,12 +48,16 @@ export function makeTable(spec) {
   const shieldTargets = spec.shields.map(([x, y, r, sensor], i) => ({ i, x, y, r, cx: x, cy: y, sensor: !!sensor, lamp: [x, y] }));
 
   return {
-    IMG, BALL_R, CX, FIELD, walls, CENTER_POST, posts, slings, flippers, dropTargets, shieldTargets,
-    SLING_L: lo.slingL, SLING_R: lo.slingR, inOutlane, gates: [], MUSH_SPRITES: [], TARGET_SPRITE: null,
+    IMG, BALL_R, CX, FIELD, walls, CENTER_POST: null, posts, slings, flippers, dropTargets, shieldTargets,
+    SLING_L: lo.slingL, SLING_R: lo.slingR, inOutlane, gates: spec.gates || [], MUSH_SPRITES: [], TARGET_SPRITE: null,
     bumpers: spec.bumpers.map(([x, y, r, color, weak]) => ({ x, y, r, color, weak: !!weak, cap: [x, y - 4] })),
     standups: (spec.standups || []).map(([x, y, r], i) => ({ i, x, y, r })), trapZone: spec.trapZone || null, current: spec.current || null,
     castleGate: spec.castleGate, holes: spec.holes, spinner: spec.spinner || null,
-    rollovers: spec.rollovers, kickbacks: spec.kickbacks, pool: spec.pool, ramps: spec.ramps,
+    rollovers: spec.rollovers, kickbacks: spec.kickbacks.map((k) => {
+      // trig: line a falling ball crosses to fire it · top: top of the inlane guide · inlane: where the saved ball lands
+      const gd = (k.side === 'L' ? lo.guideL : lo.guideR)[0], sl = (k.side === 'L' ? lo.slingL : lo.slingR)[0];
+      return { ...k, trig: k.y - 30, top: gd[1], inlane: [(gd[0] + sl[0]) / 2, Math.max(gd[1], sl[1]) + 28] };
+    }), pool: spec.pool, ramps: spec.ramps,
     PLUNGER: { x: (FIELD.laneIn + FIELD.laneOut) / 2, y: 1212 }, DRAIN_Y: lo.drainY,
     LAMPS: spec.lamps, ID: spec.id, ART: spec.art, TEXT: spec.text, PRACTICE: spec.practice, FX: spec.fx,
   };

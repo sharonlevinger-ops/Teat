@@ -16,7 +16,7 @@ import * as L from './layout.js';
 const $ = (s) => document.querySelector(s);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const CAM_KEY = 'fcp_cam2';
-export const APP_VERSION = '5.1.0';
+export const APP_VERSION = '5.2.0';
 const STEP = 1 / 240;      // fixed physics step: same ball behaviour at 60 Hz, 120 Hz or while the frame rate dips
 const MAX_STEPS = 60;      // catch up at most 0.25 s in one frame
 

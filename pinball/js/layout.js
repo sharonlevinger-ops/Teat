@@ -25,6 +25,12 @@ export function useTable(id) {
     ID, ART, TEXT, PRACTICE, FX, standups, trapZone, current } = t);
   standups ??= []; trapZone ??= null; current ??= null;
   TOWER_POLY ??= []; CASTLE_POLY ??= []; MINE_POLY ??= []; MUSH_SPRITES ??= []; gates ??= [];
+  // outlane save path: up the outlane, a hop over the inlane guide, then down the inlane to the flipper
+  for (const k of kickbacks) {
+    const [ix, iy] = k.inlane, d = ix - k.x;
+    ramps['kick' + k.side] = { hidden: true, noScore: true, minSpeed: Infinity, entry: { x: -1e4, y: -1e4, w: 0, diry: -1 }, exit: { vx: 0, vy: 240 },
+      pts: [[k.x, k.trig, 0], [k.x, k.top + 25, 14], [k.x + d * 0.3, k.top - 40, 40], [k.x + d * 0.7, k.top - 26, 32], [ix, iy - 10, 8], [ix, iy, 1]] };
+  }
   return ID;
 }
 

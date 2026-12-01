@@ -146,14 +146,18 @@ test('next goal follows the game state', () => {
   g.gateOpen = true; assert.match(g.nextGoal(), /נפתח/);
 });
 
-test('settings: difficulty changes the centre post, speed scales gravity, balls per game', () => {
+test('settings: difficulty sets the flipper length (no centre post), speed scales gravity, balls per game', () => {
   reset();
   const { p, g } = mk({ difficulty: 'hard', speed: 1.15, balls: 5 });
-  const post = p.circles.find((c) => c.x === L.CENTER_POST.x && c.y === L.CENTER_POST.y);
-  assert.equal(post.enabled, false);
+  assert.equal(L.CENTER_POST, null, 'no centre post');
+  const lower = p.flippers.filter((f) => f.cfg.baseLen);
+  assert.equal(lower.length, 2);
+  for (const f of lower) assert.ok(f.cfg.len < f.cfg.baseLen, 'hard: shorter flippers');
   assert.equal(p.gravityScale, 1.15);
   g.applySettings({ ...g.settings, difficulty: 'normal' });
-  assert.equal(post.enabled, true); assert.ok(post.r < L.CENTER_POST.r);
+  for (const f of lower) assert.equal(f.cfg.len, f.cfg.baseLen);
+  g.applySettings({ ...g.settings, difficulty: 'easy' });
+  for (const f of lower) assert.ok(f.cfg.len > f.cfg.baseLen, 'easy: longer flippers');
   g.startGame({ players: [{ id: 'sharon', name: 'שרון' }] });
   for (let i = 0; i < 4; i++) drainNow(p, g);
   assert.equal(g.state, 'playing', '5 balls');

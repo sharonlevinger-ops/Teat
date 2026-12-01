@@ -27,7 +27,6 @@ function runGame(seedBot, forceModes) {
       p.setFlipper(f.side, near && t < 300); // the bot stops playing after 5 minutes so every game reaches game over
     }
     if (g.ballInLane()) g.plungerLaunch(0.5 + Math.random() * 0.5);
-    if (t > 300) for (const c of p.circles) if (c.x === L.CENTER_POST.x && c.y === L.CENTER_POST.y) c.enabled = false; // let resting balls drain
     if (forceModes && !forced && t > 5) {
       forced = true;
       g.openGate();

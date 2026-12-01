@@ -134,7 +134,6 @@ export class World {
     this.ringFx = [];
     this.buildFlippers();
     if (L.spinner) this.buildSpinner();
-    this.buildCenterPost();
     this.particles = new Particles(this.table);
     this.buildBalls();
     this.setMood('normal', true);
@@ -338,8 +337,10 @@ export class World {
     this.flipperMeshes = [];
     for (const f of L.flippers) {
       const g = new THREE.Group(); g.position.copy(V(f.x, f.y));
-      const rim = new THREE.Mesh(this.flipperGeo(f.len, f.r0 + 2, f.r1 + 2, 7, 1.2), this.mats.flipRim); rim.castShadow = true; g.add(rim);
-      const body = new THREE.Mesh(this.flipperGeo(f.len - 2, f.r0 - 1.5, f.r1 - 1.5, 9, 2.2), this.mats.flipBody); body.position.y = 3 * S; body.castShadow = true; g.add(body);
+      const len = f.baseLen || f.len; // meshes are built at the base length; difficulty scales them (flipperLen)
+      const rim = new THREE.Mesh(this.flipperGeo(len, f.r0 + 2, f.r1 + 2, 7, 1.2), this.mats.flipRim); rim.castShadow = true; g.add(rim);
+      const body = new THREE.Mesh(this.flipperGeo(len - 2, f.r0 - 1.5, f.r1 - 1.5, 9, 2.2), this.mats.flipBody); body.position.y = 3 * S; body.castShadow = true; g.add(body);
+      g.userData.stretch = [rim, body];
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(f.r0 * 0.55 * S, f.r0 * 0.6 * S, 3 * S, 20), this.mats.chrome); cap.position.y = 15.5 * S; g.add(cap);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(f.r0 * 0.6 * S, 1.1 * S, 8, 24).rotateX(Math.PI / 2), this.mats.chrome); ring.position.y = 15 * S; g.add(ring);
       this.add(g);
@@ -348,17 +349,6 @@ export class World {
   }
 
   // ---------------- spinner plate over the drawn gold gate ----------------
-  // chrome post with a white rubber ring between the lower flippers
-  buildCenterPost() {
-    const p = L.CENTER_POST;
-    const g = new THREE.Group(); g.position.copy(V(p.x, p.y)); this.centerPost = g;
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(p.r * 0.55 * S, p.r * 0.65 * S, 22 * S, 16), this.mats.chrome); post.position.y = 11 * S; post.castShadow = true; g.add(post);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(p.r * 0.85 * S, 2.6 * S, 10, 24).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf1ede2, roughness: 0.55 }));
-    ring.position.y = 9 * S; ring.castShadow = true; g.add(ring);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(p.r * 0.6 * S, 14, 10), this.mats.chrome); cap.position.y = 22 * S; g.add(cap);
-    this.add(g);
-  }
-
   buildSpinner() {
     const sp = L.spinner;
     const g = new THREE.Group(); g.position.copy(V(sp.x + 12, sp.y - 3, 10));
@@ -392,7 +382,7 @@ export class World {
     const postMat = new THREE.MeshStandardMaterial({ color: 0x9aa2ac, metalness: 1, roughness: 0.4 });
     const rings = [], posts = [];
     for (const [name, r] of Object.entries(L.ramps)) {
-      if (r.as || name === 'crystal') continue;        // reverse entries share the path; the crystal ramp is drawn in the art
+      if (r.as || r.hidden || name === 'crystal') continue;        // reverse entries share the path; the crystal ramp is drawn in the art
       const P = r.pts.map(([x, y, h]) => V(x, y, h + R));
       const curve = new THREE.CatmullRomCurve3(P, false, 'catmullrom', 0.5);
       const n = Math.max(24, Math.round(curve.getLength() / 0.06));
@@ -500,7 +490,7 @@ export class World {
       case 'standup': { const sm = this.standupMeshes[data.i]; if (sm) { sm.hit = 1; const t = L.standups[data.i]; this.particles.emit(V(t.x, t.y, 20), 0xdff4ff, 18, 1.1, 0.6, 0.06); } break; }
       case 'streak': this.streakOn = !!data.on; break;
       case 'octopus': this.octoFlash = 1; this.particles.emit(V(L.FX.octopus[0], L.FX.octopus[1], 40), 0xc890ff, 22, 1.2, 0.9, 0.08, 1, 0.3); break;
-      case 'postVisible': if (this.centerPost) { this.centerPost.visible = data.on; this.centerPost.scale.setScalar(data.small ? 0.6 : 1); } break;
+      case 'flipperLen': L.flippers.forEach((f, i) => { if (!f.baseLen || !this.flipperMeshes[i]) return; for (const c of this.flipperMeshes[i].userData.stretch) c.scale.x = data.k; }); break; // difficulty: longer / shorter lower flippers
       case 'ring': this.ringFx.push({ m: this.glow(data.x, data.y, 30, 0xffe2a0, 5), t: 0 }); break;
       case 'burst': if (p) this.particles.emit(p, data.color ?? 0xffffff, data.n ?? 40, data.speed ?? 2, 1.1, 0.1, 1.5); break;
     }

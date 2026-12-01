@@ -205,7 +205,7 @@ export const WEEKLY_RULES = [
   { id: 'jackpot', name: 'ג׳קפוט כפול', text: 'כל ג׳קפוט שווה כפול', jackpotX: 2 },
   { id: 'nosave', name: 'בלי רשת ביטחון', text: 'בלי הצלת כדור בהתחלה', ballSave: 0 },
   { id: 'mushroom', name: 'נבגי קסם', text: 'מכפיל הפטריות מתחיל ב-x2', mult: 2 },
-  { id: 'hard', name: 'אתגר הגיבורים', text: 'בלי עמוד בין הפליפרים', difficulty: 'hard' },
+  { id: 'hard', name: 'אתגר הגיבורים', text: 'פליפרים קצרים כל השבוע', difficulty: 'hard' },
 ];
 export function weekKey(d = new Date()) {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));

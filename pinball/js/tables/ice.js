@@ -7,9 +7,9 @@ export default function ice() {
     id: 'ice',
     field: { left: 52, laneIn: 664, laneOut: 708 },
     plunger: { laneTop: 405 },
+    gates: [{ a: [52, 832], b: [70, 848], nx: 0, ny: -1 }],          // lane deflector (one-way): a falling ball leans toward the inlane, a kicked-back ball passes up
     walls: [
-      [[52, 1050], [52, 340]],
-      [[52, 832], [70, 848]],                                          // lane deflector: falling balls lean toward the inlane                                         // left wall (cliff covers above)
+      [[52, 1050], [52, 340]],                                         // left wall (cliff covers above)
       [[228, 182], [300, 176], [380, 174], [455, 178], [466, 204]],    // top of the snowflake glade
       [[650, 425], [650, 1050]],                                       // right wall
     ],
@@ -22,7 +22,7 @@ export default function ice() {
     posts: [{ x: 300, y: 770, r: 6 }, { x: 545, y: 790, r: 6 }],
     lower: {
       cx: 377, postY: 1196, drainY: 1232, outlaneY: 1045,
-      flipper: { lx: 255, rx: 499, y: 1140, len: 90, rest: 32.5 },
+      flipper: { lx: 255, rx: 499, y: 1140, len: 103, rest: 32.5 },
       funnelL: [[52, 1050], [306, 1238]], funnelR: [[650, 1050], [448, 1238]],
       slingL: [[192, 905], [180, 1010], [247, 1043]], slingR: [[562, 905], [574, 1010], [507, 1043]],
       guideL: [[118, 880], [118, 1040], [250, 1117]], guideR: [[608, 880], [608, 1040], [504, 1117]],

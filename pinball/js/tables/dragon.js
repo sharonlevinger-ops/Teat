@@ -7,9 +7,9 @@ export default function dragon() {
     id: 'dragon',
     field: { left: 55, laneIn: 664, laneOut: 705 },
     plunger: { laneTop: 300 },
+    gates: [{ a: [55, 834], b: [72, 850], nx: 0, ny: -1 }],          // lane deflector (one-way): a falling ball leans toward the inlane, a kicked-back ball passes up
     walls: [
       [[55, 1050], [55, 420]],                                         // left wall
-      [[55, 834], [72, 850]],                                          // lane deflector: falling balls lean toward the inlane
       [[288, 175], [330, 112], [430, 110], [482, 152]],                // top of the fire-crystal glade
       [[652, 480], [652, 1050]],                                       // right wall
     ],
@@ -22,7 +22,7 @@ export default function dragon() {
     posts: [{ x: 325, y: 712, r: 6 }, { x: 455, y: 778, r: 6 }],
     lower: {
       cx: 372, postY: 1194, drainY: 1232, outlaneY: 1045,
-      flipper: { lx: 243, rx: 501, y: 1137, len: 90, rest: 32 },
+      flipper: { lx: 251, rx: 493, y: 1137, len: 104, rest: 32 },
       funnelL: [[55, 1050], [305, 1238]], funnelR: [[652, 1050], [439, 1238]],
       slingL: [[178, 905], [172, 1015], [244, 1045]], slingR: [[566, 905], [572, 1015], [500, 1045]],
       guideL: [[100, 880], [100, 1040], [240, 1115]], guideR: [[612, 880], [612, 1040], [504, 1115]],

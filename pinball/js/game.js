@@ -11,6 +11,7 @@ export { BALL_SAVE_SECONDS, ACHIEVEMENTS, SHOT_NAMES, PRACTICE };
 export const TILT_NUDGES = 3;     // nudges inside the window that tilt the machine
 export const TILT_WINDOW = 5;     // seconds
 const NUDGE_COOLDOWN = 0.35;      // one swipe = one nudge
+export const FLIPPER_LEN = { easy: 1.06, normal: 1, hard: 0.92 }; // × each table's flipper length
 
 // fields that belong to one player (swapped on every turn change in multiplayer)
 const PLAYER_FIELDS = ['score', 'ballNum', 'bonusX', 'mageDone', 'mage', 'towerLocks', 'castleHits', 'gateOpen', 'dwarfs', 'treasures',
@@ -62,12 +63,10 @@ export class Game {
   applySettings(settings = this.settings) {
     this.settings = settings;
     this.phys.gravityScale = settings.speed || 1;
-    const post = this.phys.circles.find((c) => c.x === L.CENTER_POST.x && c.y === L.CENTER_POST.y);
-    if (post) {
-      post.enabled = settings.difficulty !== 'hard';
-      post.r = settings.difficulty === 'normal' ? 4 : L.CENTER_POST.r; // normal: a centred ball can slip past
-    }
-    this.world.fx?.('postVisible', { on: settings.difficulty !== 'hard', small: settings.difficulty === 'normal' });
+    // difficulty = length of the lower flippers (the gap between the tips): easy long, hard short
+    const k = FLIPPER_LEN[settings.difficulty] || 1;
+    for (const f of this.phys.flippers) if (f.cfg.baseLen) f.cfg.len = f.cfg.baseLen * k;
+    this.world.fx?.('flipperLen', { k });
   }
 
   // ------------------------------------------------------------------ flow
@@ -308,7 +307,7 @@ export class Game {
     for (const t of L.shieldTargets) if (t.sensor) sens('sh' + t.i, t.x, t.y, t.r + 4, () => this.onHit('shield', b, t, 200));
     for (const k of L.kickbacks) {
       const inLane = L.inOutlane({ x: b.x, y: 99999 }) && (k.side === 'L' ? b.x < L.CX : b.x > L.CX);
-      if (inLane && py < k.y && b.y >= k.y && b.vy > 0) this.kickback(k, b);
+      if (inLane && py < k.trig && b.y >= k.trig && b.vy > 0) this.kickback(k, b);
     }
     // spinner + orbit
     const sp = L.spinner;
@@ -387,8 +386,9 @@ export class Game {
     if (this.kick[k.side]) {
       this.kick.L = this.kick.R = false; // the save is used up until the next ball (or M-A-G-E)
       b.outlane = false;                 // flippers must see this ball again
-      b.y = k.y - 2;
-      b.vy = (k.side === 'L' ? -1900 : -1700) - rng() * 100; b.vx = (k.side === 'L' ? 1 : -1) * 30;
+      // the ball is lifted up the outlane and hops over the guide into the inlane, which rolls it to the flipper
+      b.x = k.x; b.y = k.trig;
+      this.phys.enterRail(b, 'kick' + k.side, 1300);
       this.sound.play('kickback');
       this.world.fx('burst', { x: k.x, y: k.y, color: 0x6dff8a, n: 30 });
       this.ui.message('הכדור ניצל!', 'בפעם הבאה בצד – הכדור אבד', '#6dff8a', 1.6);

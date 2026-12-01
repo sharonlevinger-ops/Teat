@@ -23,7 +23,7 @@ export default function ocean() {
     posts: [{ x: 190, y: 600, r: 6 }, { x: 600, y: 790, r: 6 }],
     lower: {
       cx: 375, postY: 1122, drainY: 1150, outlaneY: 965,
-      flipper: { lx: 263, rx: 487, y: 1067, len: 86, rest: 31 },
+      flipper: { lx: 263, rx: 487, y: 1067, len: 90, rest: 31 },
       funnelL: [[75, 1000], [318, 1152]], funnelR: [[642, 1000], [428, 1152]],
       slingL: [[212, 878], [205, 960], [268, 988]], slingR: [[534, 878], [541, 960], [478, 988]],
       guideL: [[112, 870], [112, 960], [253, 1050]], guideR: [[600, 870], [600, 960], [497, 1050]],
