@@ -209,7 +209,9 @@ export class World {
   // ---------------- the concept-art playfield ----------------
   buildPlayfield() {
     const loader = new THREE.TextureLoader();
-    const map = loader.load(L.ART.playfield);
+    // main waits for this before it lifts the loading screen (no outline-only table on a slow connection)
+    let done; this.ready = new Promise((r) => { done = r; });
+    const map = loader.load(L.ART.playfield, () => done(true), undefined, () => done(false));
     map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = this.maxAniso;
     this.pfMat = new THREE.MeshBasicMaterial({ map, toneMapped: false });
     const pf = new THREE.Mesh(flat(L.IMG.w, L.IMG.h), this.pfMat);

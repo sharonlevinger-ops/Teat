@@ -16,7 +16,7 @@ import * as L from './layout.js';
 const $ = (s) => document.querySelector(s);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const CAM_KEY = 'fcp_cam2';
-export const APP_VERSION = '5.4.0';
+export const APP_VERSION = '5.4.1';
 const STEP = 1 / 240;      // fixed physics step: same ball behaviour at 60 Hz, 120 Hz or while the frame rate dips
 const MAX_STEPS = 24;      // catch up at most 0.1 s in one frame (a slow device slows the game instead of choking)
 const SLOW_MO = 0.35;      // speed of the 'ball is lost' beat
@@ -391,6 +391,9 @@ async function boot() {
   // ---------------------------------------------------------------- loop
   world.setSeason(Store.currentSeason());
   refreshTitle();
+  // the table art must be on screen before the game is shown (up to 30 s on a very slow connection, then go anyway)
+  $('#loadTxt').textContent = `טוענים את ${L.TEXT.name}…`;
+  await Promise.race([world.ready, new Promise((r) => setTimeout(r, 30000))]);
   { const c = Store.loadChamp(); if (c && c.idx > 0 && c.order[c.idx] === L.ID && sessionStorage.getItem('fcp_champ_auto') !== String(c.idx)) { try { sessionStorage.setItem('fcp_champ_auto', String(c.idx)); } catch { /* ignore */ } setTimeout(() => champPlay(c), 400); } }
   $('#loading').classList.add('hide');
   let last = performance.now();

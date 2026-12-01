@@ -114,7 +114,7 @@ export class Game {
     this.skillWindow = 0;
     this.clearTilt();
     this.mult = (this.rule && this.rule.mult) || 1; this.mushroomHits = 0;
-    this.kick.L = this.kick.R = true; // one outlane save per ball (left or right)
+    this.kick.L = this.kick.R = true; // one outlane save per side, per ball
     this.blessUsed = false; this.standupsDone = false;
     this.stats.ballStart = this.time;
     return b;
@@ -373,9 +373,9 @@ export class Game {
         // risk / reward: finishing M-A-G-E while the outlane save is still lit trades the save for a double step
         const traded = L.kickbacks.some((kb) => this.kick[kb.side]);
         this.bonusX = Math.min(5, this.bonusX + (traded ? 2 : 1));
-        if (traded) this.kick.L = this.kick.R = false;
+        if (traded) for (const kb of L.kickbacks) this.kick[kb.side] = false;
         this.addScore(25000);
-        this.ui.message('M · A · G · E', traded ? `בונוס x${this.bonusX} · ההצלה בצד הוחלפה בבונוס כפול` : `בונוס x${this.bonusX}`, '#ffd27a', 2);
+        this.ui.message('M · A · G · E', traded ? `בונוס x${this.bonusX} · ההצלות בצדדים הוחלפו בבונוס כפול` : `בונוס x${this.bonusX}`, '#ffd27a', 2);
         this.sound.play('magic');
         this.achieve('mage');
       }
@@ -402,14 +402,15 @@ export class Game {
   kickback(k, b) {
     if (!this.live || b.vy <= 0) return;
     if (this.kick[k.side]) {
-      this.kick.L = this.kick.R = false; // the save is used up until the next ball (or M-A-G-E)
+      this.kick[k.side] = false;         // each side has its own save, once per ball
       b.outlane = false;                 // flippers must see this ball again
       // the ball is lifted up the outlane and hops over the guide into the inlane, which rolls it to the flipper
       b.x = k.x; b.y = k.trig;
       this.phys.enterRail(b, 'kick' + k.side, 1300);
       this.sound.play('kickback');
       this.world.fx('burst', { x: k.x, y: k.y, color: 0x6dff8a, n: 30 });
-      this.ui.message('הכדור ניצל!', 'בפעם הבאה בצד – הכדור אבד', '#6dff8a', 1.6);
+      const other = L.kickbacks.find((q) => q.side !== k.side && this.kick[q.side]);
+      this.ui.message('הכדור ניצל!', other ? `בצד ${other.side === 'L' ? 'השמאלי' : 'הימני'} עוד יש הצלה` : 'בפעם הבאה בצד – הכדור אבד', '#6dff8a', 1.6);
     }
   }
 

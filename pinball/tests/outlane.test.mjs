@@ -1,5 +1,5 @@
 // Outlane save (kickback), every table: the first ball into an outlane is lifted up the lane, hops into the
-// inlane and rolls to that side's flipper, where it can be caught. Once per ball; the second one drains.
+// inlane and rolls to that side's flipper, where it can be caught. Once per side per ball; the second one drains.
 import test from 'node:test';
 import assert from 'node:assert';
 const mem = {};
@@ -40,7 +40,9 @@ for (const id of ['forest', 'ice', 'dragon', 'ocean']) {
       assert.ok(first.landed, 'landed in the inlane');
       assert.equal(first.backDown, false, 'never falls back into the outlane');
       assert.equal(first.drained, false, 'held on the flipper');
-      assert.equal(g.kick.L || g.kick.R, false, 'save used up');
+      assert.equal(g.kick[side], false, 'this side\'s save is used up');
+      const other = L.kickbacks.find((q) => q.side !== side);
+      if (other) assert.equal(g.kick[other.side], true, 'the other side still has its own save');
       p.setFlipper(side, false);
       const ballBefore = g.ballNum;
       const second = dropInto(p, g, k, false);
@@ -49,6 +51,18 @@ for (const id of ['forest', 'ice', 'dragon', 'ocean']) {
     });
   }
 }
+
+test('each side has its own save: left then right both save the ball in the same ball', () => {
+  for (const id of ['forest', 'ice', 'ocean']) {
+    const { p, g } = mk(id);
+    const [kl, kr] = ['L', 'R'].map((sd) => L.kickbacks.find((q) => q.side === sd));
+    assert.equal(dropInto(p, g, kl, true).drained, false, `${id}: left saved`);
+    p.setFlipper('L', false);
+    assert.equal(dropInto(p, g, kr, true).drained, false, `${id}: right saved too`);
+    p.setFlipper('R', false);
+    assert.equal(dropInto(p, g, kl, false).drained, true, `${id}: second left drains`);
+  }
+});
 
 test('the outlane save is once per ball: drop targets no longer re-arm it', () => {
   const { p, g } = mk('forest');
