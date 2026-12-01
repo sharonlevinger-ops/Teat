@@ -1,11 +1,12 @@
 // 2D rigid-ball pinball physics with sub-stepping, capsule colliders, rotating flippers,
 // one-way gates, active bumpers/slings and 3D rail (ramp) following.
 import * as L from './layout.js';
+import { rng } from './rng.js';
 
 const R = L.BALL_R;
 export const GRAVITY = 1500; // px/s² along the table (y+)
 const MAX_SPEED = 3100;
-const SUBSTEPS = 12;
+const SUBSTEP_HZ = 720; // physics substep rate (1/720 s), independent of the display refresh rate
 
 function seg(ax, ay, bx, by, o = {}) {
   const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
@@ -51,6 +52,7 @@ export class Physics {
   constructor() {
     this.balls = [];
     this.gravityScale = 1; // game speed setting
+    this.tilted = false;   // tilt: flippers dead, bumpers and slings don't kick
     this.segs = [];
     this.circles = [];
     this.flippers = [];
@@ -115,12 +117,22 @@ export class Physics {
   }
   removeBall(b) { this.balls = this.balls.filter((o) => o !== b); }
 
-  setFlipper(side, pressed) { for (const f of this.flippers) if (f.side === side) f.pressed = pressed; }
+  setFlipper(side, pressed) { for (const f of this.flippers) if (f.side === side) f.pressed = pressed && !this.tilted; }
+  releaseFlippers() { for (const f of this.flippers) f.pressed = false; }
+
+  // nudge the cabinet: every ball on the playfield gets a small shove (dir -1 = toward the left, +1 = toward the right)
+  nudge(dir) {
+    for (const b of this.balls) {
+      if (b.mode !== 'field' || b.x > L.FIELD.laneIn) continue;
+      b.vx += dir * 170; b.vy -= 210;
+    }
+  }
 
   step(dt) {
     dt = Math.min(dt, 1 / 30);
-    const h = dt / SUBSTEPS;
-    for (let s = 0; s < SUBSTEPS; s++) this.substep(h);
+    const n = Math.max(1, Math.round(dt * SUBSTEP_HZ));
+    const h = dt / n;
+    for (let s = 0; s < n; s++) this.substep(h);
     for (const b of this.balls) if (b.mode === 'rail') this.stepRail(b, dt);
   }
 
@@ -129,6 +141,7 @@ export class Physics {
     for (const f of this.flippers) {
       const c = f.cfg;
       const dir = c.side === 'L' ? -1 : 1; // direction of "up" rotation
+      if (this.tilted) f.pressed = false;
       const target = f.pressed ? c.up : c.rest;
       const speed = f.pressed ? 26 : 15;
       const prev = f.angle;
@@ -224,7 +237,7 @@ export class Physics {
       if (d > 1e-6) { nx = dx / d; ny = dy / d; }
     } else if (d > 1e-6) { nx = dx / d; ny = dy / d; } else { nx = -g.uy; ny = g.ux; }
     const imp = this.resolve(b, nx, ny, rr - d, g.e, g.f);
-    if (g.kind === 'sling' && imp > 40) {
+    if (g.kind === 'sling' && imp > 40 && !this.tilted) {
       b.vx += g.knx * 880; b.vy += g.kny * 880;
       this.handlers.onHit?.('sling', b, g.tag, imp);
     } else if (imp > 25 && g.kind !== 'wall' && g.kind !== 'plunger' && g.kind !== 'oneway') {
@@ -243,11 +256,11 @@ export class Physics {
       // active pop bumper: guaranteed strong outward kick
       // kicks that would go straight up are steered sideways so the ball leaves the glade
       let kx = nx, ky = ny;
-      if (ky < -0.55) { kx += (Math.abs(nx) > 0.05 ? Math.sign(nx) : Math.random() < 0.5 ? -1 : 1) * 0.9; const l = Math.hypot(kx, ky); kx /= l; ky /= l; }
-      { const a = (Math.random() - 0.5) * 0.35, c = Math.cos(a), s2 = Math.sin(a); const rx = kx * c - ky * s2; ky = kx * s2 + ky * c; kx = rx; }
+      if (ky < -0.55) { kx += (Math.abs(nx) > 0.05 ? Math.sign(nx) : rng() < 0.5 ? -1 : 1) * 0.9; const l = Math.hypot(kx, ky); kx /= l; ky /= l; }
+      { const a = (rng() - 0.5) * 0.14, c = Math.cos(a), s2 = Math.sin(a); const rx = kx * c - ky * s2; ky = kx * s2 + ky * c; kx = rx; }
       const vn = b.vx * kx + b.vy * ky;
       const want = c.tag && c.tag.weak ? 640 : 860;
-      if (vn < want) { b.vx += kx * (want - vn); b.vy += ky * (want - vn); }
+      if (vn < want && !this.tilted) { b.vx += kx * (want - vn); b.vy += ky * (want - vn); }
       this.handlers.onHit?.('bumper', b, c.tag, Math.max(imp, 200));
     } else if (imp > (c.kind === 'shield' ? 25 : 80)) this.handlers.onHit?.(c.kind, b, c.tag || c, imp);
   }

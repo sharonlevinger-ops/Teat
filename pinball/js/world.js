@@ -15,6 +15,8 @@ export const wz = (y) => (y - OZ) * S;
 export const V = (x, y, h = 0) => new THREE.Vector3(wx(x), h * S, wz(y));
 const rnd = T.rand;
 const LIFT = 0.15; // overlays float this many px above the art
+const TRAIL_N = 6;      // ghost balls in the speed trail
+const HIT_STOP = 0.055; // seconds the ball freezes on a jackpot / multiball / mode start
 
 const NOISE_GLSL = `
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
@@ -442,6 +444,17 @@ export class World {
       const m = new THREE.Mesh(geo, mat); m.visible = false; this.add(m); this.ballMeshes.push(m);
       const sh = new THREE.Mesh(flat(R * 3, R * 3), this.shadowMat); sh.visible = false; sh.renderOrder = 3; this.add(sh); this.ballShadows.push(sh);
     }
+    // speed trail: a few fading ghost balls behind a fast ball (readability on a small screen)
+    this.trails = [];
+    const tgeo = new THREE.SphereGeometry(R * S * 0.85, 12, 8);
+    for (let i = 0; i < 4; i++) {
+      const ghosts = [];
+      for (let k = 0; k < TRAIL_N; k++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0xfff1d0, transparent: true, opacity: 0.3 * (1 - k / TRAIL_N), depthWrite: false, blending: THREE.AdditiveBlending });
+        const g = new THREE.Mesh(tgeo, mat); g.visible = false; g.scale.setScalar(1 - k * 0.1); g.renderOrder = 5; this.add(g); ghosts.push(g);
+      }
+      this.trails.push({ ghosts, hist: Array.from({ length: TRAIL_N + 1 }, () => new THREE.Vector3()), n: 0 });
+    }
   }
 
   ballWorld(b) { return V(b.x, b.y, R + (b.h || 0)); }
@@ -482,7 +495,7 @@ export class World {
       case 'princess': this.princessGlow = data.on ? 1 : 0; break;
       case 'treasure': { const h = L.holes.find((o) => o.id === 'mine'); this.particles.emit(V(h.x, h.y, 30), 0xffd24a, 90, 2.2, 1.4, 0.1, 1.6); this.shake = Math.max(this.shake || 0, 1); break; }
       case 'crystal': this.crystalFlash = 1; break;
-      case 'lightshow': this.showT = 1.6; break;
+      case 'lightshow': this.showT = 1.6; this.hitStop = Math.max(this.hitStop || 0, HIT_STOP); break; // big moment: freeze the ball for a beat
       case 'skillTarget': this.skillI = data.i; break;
       case 'standup': { const sm = this.standupMeshes[data.i]; if (sm) { sm.hit = 1; const t = L.standups[data.i]; this.particles.emit(V(t.x, t.y, 20), 0xdff4ff, 18, 1.1, 0.6, 0.06); } break; }
       case 'streak': this.streakOn = !!data.on; break;
@@ -609,7 +622,9 @@ export class World {
     });
     if (phys) {
       this.ballMeshes.forEach((m, i) => {
-        const b = phys.balls[i], sh = this.ballShadows[i];
+        const b = phys.balls[i], sh = this.ballShadows[i], tr = this.trails[i];
+        for (const g of tr.ghosts) g.visible = false;
+        if (!b || b.hidden || b.mode === 'held' || b.riseStart !== undefined) tr.n = 0;
         if (!b || b.hidden) { m.visible = false; sh.visible = false; return; }
         const gt = game ? game.time : this.t;
         let sinkH = 0;
@@ -639,6 +654,11 @@ export class World {
         const d = Math.hypot(dx, dz);
         if (d > 1e-6) { const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(dz / d, 0, -dx / d), d / (R * S)); m.quaternion.premultiply(q); }
         const sp = Math.hypot(b.vx || 0, b.vy || 0);
+        if (dt > 0) {
+          for (let k = TRAIL_N; k > 0; k--) tr.hist[k].copy(tr.hist[k - 1]);
+          tr.hist[0].copy(m.position); tr.n = Math.min(TRAIL_N + 1, tr.n + 1);
+        }
+        if (b.mode === 'rail' || sp > 1300) for (let k = 0; k < TRAIL_N && k + 1 < tr.n; k++) { tr.ghosts[k].visible = true; tr.ghosts[k].position.copy(tr.hist[k + 1]); }
         if ((b.mode === 'rail' && rnd() < 0.5) || (sp > 2300 && rnd() < 0.3)) this.particles.emit(m.position, b.railName === 'crystal' ? 0x7fe6ff : 0xfff0c0, 1, 0.1, 0.4, 0.05, 0, 0);
       });
     }

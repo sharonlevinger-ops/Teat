@@ -84,7 +84,9 @@ export class UI {
     const mt = game.practice ? 'אימון' : `${who}x${game.mult}${game.bonusX > 1 ? ` · בונוס x${game.bonusX}` : ''}`;
     if (this.multEl.textContent !== mt) this.multEl.textContent = mt;
     const saveLeft = game.state === 'playing' && game.ballSave > 0 ? Math.ceil(game.ballSave) : 0;
-    const ct = game.combo >= 2 && game.time - game.lastShotT < 5 ? `קומבו x${game.combo}` : saveLeft ? `🛡 הצלת כדור ${saveLeft}` : '';
+    // combo and ball save side by side: the save countdown must stay visible while a combo runs
+    const combo = game.combo >= 2 && game.time - game.lastShotT < 5 ? `קומבו x${game.combo}` : '';
+    const ct = game.state === 'playing' && game.tilt ? '⛔ TILT' : [combo, saveLeft ? `🛡 ${combo ? '' : 'הצלת כדור '}${saveLeft}` : ''].filter(Boolean).join(' · ');
     if (this.comboEl.textContent !== ct) this.comboEl.textContent = ct;
     const goal = game.state === 'playing' ? game.nextGoal() : '';
     if (this.goalEl.textContent !== goal) this.goalEl.textContent = goal;

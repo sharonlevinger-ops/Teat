@@ -58,6 +58,8 @@ button { font-family: inherit; touch-action: manipulation; }
 #hint.show { opacity: 1; }
 #hint div { background: var(--glass); border: 1px dashed rgba(255, 255, 255, 0.35); border-radius: 14px; padding: 8px 10px; font-size: 12px; text-align: center; width: 42%; direction: rtl; }
 #hint b { display: block; font-size: 20px; color: var(--gold); }
+#hint { flex-wrap: wrap; row-gap: 8px; }
+#hint div.nudge { width: 100%; }
 
 /* ---------- screens ---------- */
 .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: calc(var(--st) + 16px) 16px calc(var(--sb) + 16px); opacity: 0; pointer-events: none; transition: opacity 0.4s; z-index: 5; }

@@ -105,6 +105,10 @@ export class Sound {
     switch (name) {
       case 'flipper': this.burst(0.05, { freq: 1800, q: 0.7, vol: 0.5 }); this.tone(95, 0.09, { type: 'square', vol: 0.18, slide: 0.5 }); break;
       case 'flipperDown': this.burst(0.04, { freq: 900, q: 1, vol: 0.22 }); break;
+      case 'flipHit': this.tone(130, 0.07, { type: 'triangle', vol: 0.3 * vv, slide: 0.6 }); this.burst(0.025, { freq: 2400, q: 1.2, vol: 0.25 * vv }); break;
+      case 'nudge': this.tone(55, 0.16, { type: 'sine', vol: 0.5, slide: 0.7 }); this.burst(0.07, { freq: 300, q: 0.8, vol: 0.45, type: 'lowpass' }); break;
+      case 'tiltWarn': this.tone(880, 0.12, { type: 'square', vol: 0.14 }); this.tone(660, 0.18, { type: 'square', vol: 0.14, at: 0.14 }); break;
+      case 'tilt': this.tone(110, 0.9, { type: 'sawtooth', vol: 0.25, slide: 0.4 }); this.burst(0.4, { freq: 500, q: 0.6, vol: 0.3, type: 'lowpass', slide: 0.3 }); break;
       case 'bumper': { const [bf, bt] = this.theme.bumper; this.tone(160, 0.18, { type: 'square', vol: 0.22, slide: 0.45 }); this.burst(0.08, { freq: 3000, vol: 0.35 }); this.tone(bf * (1 + Math.random() * 0.3), 0.25, { type: bt, vol: 0.12, verb: 0.6 });
         if (this.theme.ambience === 'fire') this.burst(0.25, { freq: 900, q: 0.5, vol: 0.2, type: 'lowpass', slide: 0.4 });
         if (this.theme.bubbles) this.bubble(3); break; }

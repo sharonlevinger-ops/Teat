@@ -16,7 +16,9 @@ import * as L from './layout.js';
 const $ = (s) => document.querySelector(s);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const CAM_KEY = 'fcp_cam2';
-export const APP_VERSION = '5.0.0';
+export const APP_VERSION = '5.1.0';
+const STEP = 1 / 240;      // fixed physics step: same ball behaviour at 60 Hz, 120 Hz or while the frame rate dips
+const MAX_STEPS = 60;      // catch up at most 0.25 s in one frame
 
 async function boot() {
   const canvas = $('#gl');
@@ -60,6 +62,7 @@ async function boot() {
   let settings = Store.loadSettings();
   const game = new Game(physics, world, sound, ui, settings);
   const baseRatio = pixelRatio;
+  const maxRatio = () => (settings.battery ? Math.min(baseRatio, 1.25) : baseRatio);
   let ruleOverride = null; // weekly challenge rule (speed / difficulty) while that game runs
   function applySettings() {
     const eff = ruleOverride ? { ...settings, ...(ruleOverride.speed ? { speed: ruleOverride.speed } : {}), ...(ruleOverride.difficulty ? { difficulty: ruleOverride.difficulty } : {}) } : settings;
@@ -67,7 +70,7 @@ async function boot() {
     bloom.enabled = settings.glow !== false;
     renderer.shadowMap.enabled = !settings.battery;
     world.key.castShadow = !settings.battery;
-    pixelRatio = settings.battery ? Math.min(baseRatio, 1.25) : baseRatio;
+    pixelRatio = maxRatio();
     document.body.classList.toggle('btnmode', settings.controls === 'buttons');
     resize();
   }
@@ -81,6 +84,7 @@ async function boot() {
     return { x: (tmp.x * 0.5 + 0.5) * innerWidth, y: (-tmp.y * 0.5 + 0.5) * innerHeight };
   };
 
+  let needRender = true; // set when a paused (frozen) frame has to be drawn again
   // ---------------------------------------------------------------- resize
   function resize() {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
@@ -90,6 +94,7 @@ async function boot() {
     composer.setSize(w, h);
     bloom.resolution.set(w / 2, h / 2);
     rig.setAspect(w / h);
+    needRender = true;
   }
   addEventListener('resize', resize);
   applySettings();
@@ -97,6 +102,7 @@ async function boot() {
 
   // ---------------------------------------------------------------- input
   const touchSide = new Map();
+  const keys = new Set();
   let paused = false;
   const sideCount = { L: 0, R: 0 };
   function flip(side, down) {
@@ -105,7 +111,7 @@ async function boot() {
     const now = sideCount[side] > 0;
     if (was === now) return;
     physics.setFlipper(side, now);
-    if (game.state === 'playing' && !paused) {
+    if (game.state === 'playing' && !paused && !game.tilt) {
       sound.play(now ? 'flipper' : 'flipperDown');
       if (now) game.laneChange(side === 'L' ? -1 : 1);
     }
@@ -122,11 +128,28 @@ async function boot() {
   }
   let releaseT = 0;
 
+  // drop every held flipper: a touchend lost while the app was in the background must not leave a flipper stuck up
+  function releaseAll() {
+    touchSide.clear(); swipes.clear(); keys.clear();
+    sideCount.L = sideCount.R = 0;
+    physics.releaseFlippers();
+    for (const id of ['#fbL', '#fbR']) $(id).classList.remove('down');
+  }
+  // nudge: a quick upward swipe (≥ 40 px within 0.35 s) on either half of the screen
+  const swipes = new Map();
+  const SWIPE_PX = 40, SWIPE_MS = 350;
+  function checkSwipe(t) {
+    const s = swipes.get(t.identifier);
+    if (!s || s.done || paused) return;
+    if (s.y - t.clientY >= SWIPE_PX && performance.now() - s.t <= SWIPE_MS) { s.done = true; game.nudge(s.side); }
+  }
+
   const isUI = (el) => el && el.closest && el.closest('button, .card');
   window.addEventListener('touchstart', (e) => {
     sound.unlock();
     if (isUI(e.target)) return;
     e.preventDefault();
+    for (const t of e.changedTouches) swipes.set(t.identifier, { y: t.clientY, t: performance.now(), side: t.clientX < innerWidth / 2 ? 'L' : 'R', done: false });
     if (settings.controls === 'buttons') return; // flippers only from the on-screen buttons
     for (const t of e.changedTouches) {
       const side = t.clientX < innerWidth / 2 ? 'L' : 'R';
@@ -135,19 +158,18 @@ async function boot() {
   }, { passive: false });
   const endTouch = (e) => {
     sound.unlock();
-    for (const t of e.changedTouches) { const side = touchSide.get(t.identifier); if (side) { touchSide.delete(t.identifier); flip(side, false); } }
+    for (const t of e.changedTouches) { swipes.delete(t.identifier); const side = touchSide.get(t.identifier); if (side) { touchSide.delete(t.identifier); flip(side, false); } }
     if (!isUI(e.target)) e.preventDefault();
   };
   window.addEventListener('touchend', endTouch, { passive: false });
   window.addEventListener('touchcancel', endTouch, { passive: false });
-  window.addEventListener('touchmove', (e) => { if (!isUI(e.target) || e.target.closest('#plunger')) e.preventDefault(); }, { passive: false });
+  window.addEventListener('touchmove', (e) => { if (!isUI(e.target) || e.target.closest('#plunger')) e.preventDefault(); for (const t of e.changedTouches) checkSwipe(t); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('dblclick', (e) => e.preventDefault());
   // mouse (desktop testing)
   window.addEventListener('mousedown', (e) => { sound.unlock(); if (isUI(e.target) || e.sourceCapabilities?.firesTouchEvents) return; const s = e.clientX < innerWidth / 2 ? 'L' : 'R'; touchSide.set('m', s); flip(s, true); });
   window.addEventListener('mouseup', () => { const s = touchSide.get('m'); if (s) { touchSide.delete('m'); flip(s, false); } });
   // keyboard
-  const keys = new Set();
   window.addEventListener('keydown', (e) => {
     sound.unlock();
     if (keys.has(e.code)) return; keys.add(e.code);
@@ -155,6 +177,7 @@ async function boot() {
     if (['Slash', 'ShiftRight', 'ArrowRight'].includes(e.code)) flip('R', true);
     if (['Space', 'Enter', 'ArrowDown'].includes(e.code)) plungerDown();
     if (e.code === 'KeyC') camNext();
+    if (e.code === 'ArrowUp' || e.code === 'KeyN') { const b = physics.balls.find((o) => o.mode === 'field'); game.nudge(b && b.x > L.CX ? 'R' : 'L'); }
     if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
   });
   window.addEventListener('keyup', (e) => {
@@ -167,9 +190,10 @@ async function boot() {
   // on-screen flipper buttons (Settings -> controls: buttons)
   for (const [id, side] of [['#fbL', 'L'], ['#fbR', 'R']]) {
     const el = $(id);
-    const down = (e) => { e.preventDefault(); e.stopPropagation(); sound.unlock(); if (!el.classList.contains('down')) { el.classList.add('down'); flip(side, true); } };
+    const down = (e) => { e.preventDefault(); e.stopPropagation(); sound.unlock(); for (const t of e.changedTouches || []) swipes.set(t.identifier, { y: t.clientY, t: performance.now(), side, done: false }); if (!el.classList.contains('down')) { el.classList.add('down'); flip(side, true); } };
     const up = (e) => { e.preventDefault(); e.stopPropagation(); if (el.classList.contains('down')) { el.classList.remove('down'); flip(side, false); } };
     el.addEventListener('touchstart', down, { passive: false }); el.addEventListener('touchend', up, { passive: false }); el.addEventListener('touchcancel', up, { passive: false });
+    el.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) checkSwipe(t); }, { passive: false });
     el.addEventListener('mousedown', down); el.addEventListener('mouseup', up); el.addEventListener('mouseleave', up);
   }
 
@@ -196,6 +220,7 @@ async function boot() {
   function togglePause() {
     if (game.state !== 'playing') return;
     paused = !paused;
+    releaseAll(); needRender = true;
     $('#pause').classList.toggle('show', paused);
     if (paused) sound.stopMusic(); else sound.startMusic();
   }
@@ -292,7 +317,7 @@ async function boot() {
   });
 
   // pass the phone between players
-  game.onHandoff = (name, ball, last) => { paused = true; ui.handoff(name, ball, last); };
+  game.onHandoff = (name, ball, last) => { paused = true; releaseAll(); ui.handoff(name, ball, last); };
   tap('#btnReady', () => { ui.showScreen('handoffScr', false); paused = false; });
 
   // backup / restore
@@ -353,8 +378,9 @@ async function boot() {
   // ---------------- auto-save: an interrupted game can be continued later
   function autosave() { const sv = game.serialize(); if (sv) Store.writeSave(sv); }
   setInterval(() => { if (game.state === 'playing' && !game.practice && !paused) autosave(); }, 3000);
-  addEventListener('pagehide', autosave);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { autosave(); if (game.state === 'playing' && !paused) togglePause(); } });
+  addEventListener('pagehide', () => { releaseAll(); autosave(); });
+  addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); autosave(); if (game.state === 'playing' && !paused) togglePause(); } });
 
   // ---------------------------------------------------------------- loop
   world.setSeason(Store.currentSeason());
@@ -362,24 +388,38 @@ async function boot() {
   { const c = Store.loadChamp(); if (c && c.idx > 0 && c.order[c.idx] === L.ID && sessionStorage.getItem('fcp_champ_auto') !== String(c.idx)) { try { sessionStorage.setItem('fcp_champ_auto', String(c.idx)); } catch { /* ignore */ } setTimeout(() => champPlay(c), 400); } }
   $('#loading').classList.add('hide');
   let last = performance.now();
-  let fpsAcc = 0, fpsN = 0, lowT = 0;
+  let fpsAcc = 0, fpsN = 0, lowT = 0, highT = 0, acc = 0;
   const ballW = new THREE.Vector3();
   let lastW = 0, lastH = 0;
   function frame(now) {
     requestAnimationFrame(frame);
     { const cw = canvas.clientWidth || innerWidth, ch = canvas.clientHeight || innerHeight; if (cw !== lastW || ch !== lastH) { lastW = cw; lastH = ch; resize(); } }
     let dt = (now - last) / 1000; last = now;
-    if (dt > 0.1) dt = 0.016;
-    if (!paused) {
-      if (pulling) physics.plunger.pull = dragPull !== null ? dragPull : Math.min(1, (performance.now() - pullStartT) / 1000);
-      else if (releaseT > 0) { releaseT -= dt; physics.plunger.pull = Math.max(0, physics.plunger.pull - dt * 14); }
-      else physics.plunger.pull = Math.max(0, physics.plunger.pull - dt * 6);
-      physics.step(dt);
-      game.update(dt);
-      if (game.state === 'attract') attractLamps(world, now);
-    }
+    if (dt > 0.25 || dt < 0) dt = 1 / 60; // the tab was asleep: don't fast-forward
     ui.setPlunger(game.state === 'playing' && game.ballInLane(), physics.plunger.pull);
-    world.update(paused ? 0 : dt, physics, game);
+    if (paused) {
+      // frozen frame: the pause / hand-off card covers it, so only redraw when something changed (saves battery)
+      ui.update(game);
+      if (!needRender) return;
+      needRender = false;
+      world.update(0, physics, game); rig.cam.updateProjectionMatrix(); composer.render();
+      return;
+    }
+    if (pulling) physics.plunger.pull = dragPull !== null ? dragPull : Math.min(1, (performance.now() - pullStartT) / 1000);
+    else if (releaseT > 0) { releaseT -= dt; physics.plunger.pull = Math.max(0, physics.plunger.pull - dt * 14); }
+    else physics.plunger.pull = Math.max(0, physics.plunger.pull - dt * 6);
+    // fixed-step physics; a big moment (jackpot, multiball) freezes the ball for a few frames (hit-stop)
+    let sim = 0;
+    if (world.hitStop > 0) world.hitStop = Math.max(0, world.hitStop - dt);
+    else {
+      acc += dt;
+      let n = 0;
+      while (acc >= STEP && n < MAX_STEPS) { physics.step(STEP); acc -= STEP; sim += STEP; n++; }
+      if (n === MAX_STEPS) acc = 0;
+    }
+    game.update(sim);
+    if (game.state === 'attract') attractLamps(world, now);
+    world.update(dt, physics, game);
     // camera follows the lowest (most dangerous) ball
     let fb = null;
     for (const b of physics.balls) if (b.mode !== 'held' && (!fb || b.y > fb.y)) fb = b;
@@ -392,7 +432,9 @@ async function boot() {
     fpsAcc += dt; fpsN++;
     if (fpsAcc > 2) {
       const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0;
-      if (fps < 50 && pixelRatio > 1.1) { lowT++; if (lowT >= 2) { pixelRatio = Math.max(1, pixelRatio - 0.25); resize(); lowT = 0; } } else lowT = 0;
+      if (fps < 50 && pixelRatio > 1.1) { highT = 0; lowT++; if (lowT >= 2) { pixelRatio = Math.max(1, pixelRatio - 0.25); resize(); lowT = 0; } }
+      else if (fps > 57 && pixelRatio < maxRatio()) { lowT = 0; highT++; if (highT >= 4) { pixelRatio = Math.min(maxRatio(), pixelRatio + 0.25); resize(); highT = 0; } } // smooth again for 8 s: win the sharpness back
+      else { lowT = 0; highT = 0; }
     }
   }
   requestAnimationFrame(frame);

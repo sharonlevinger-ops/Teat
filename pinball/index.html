@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="פינבול">
   <meta name="theme-color" content="#0b130e">
-  <meta name="app-version" content="5.0.0">
+  <meta name="app-version" content="5.1.0">
   <title>פינבול היער והטירה</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
@@ -46,7 +46,7 @@
     <div id="pops"></div>
     <button id="plunger" aria-label="קפיץ שיגור"><span class="meter"><span id="plungerFill"></span></span><span class="lbl">החזיקו או<br>גררו למטה</span></button>
     <div id="flipBtns"><button id="fbL" class="fb" aria-label="פליפרים שמאליים">◀</button><button id="fbR" class="fb" aria-label="פליפר ימני">▶</button></div>
-    <div id="hint"><div><b>◀</b><span>הקשה בצד שמאל<br>שני הפליפרים השמאליים</span></div><div><b>▶</b><span>הקשה בצד ימין<br>הפליפר הימני</span></div></div>
+    <div id="hint"><div><b>◀</b><span>הקשה בצד שמאל<br>שני הפליפרים השמאליים</span></div><div><b>▶</b><span>הקשה בצד ימין<br>הפליפר הימני</span></div><div class="nudge"><b>⇡</b><span>החלקה מהירה למעלה = ניעור השולחן · 3 ניעורים תוך 5 שניות = TILT</span></div></div>
   </div>
 
   <section id="title" class="screen">
@@ -183,6 +183,7 @@
         <li><b>🍄 הפטריות</b> כל 12 פגיעות ← מכפיל x+1 (עד x5) עד סוף הכדור.</li>
         <li><b>💫 קומבו</b> מכות חשובות ברצף, תוך 5 שניות זו מזו, שוות בונוס הולך וגדל.</li>
         <li><b>🛟 הצלות</b> 15 שניות ראשונות של כל כדור · הצלה אחת בתעלות הצד לכל כדור.</li>
+        <li><b>⇡ ניעור</b> החלקה מהירה למעלה בצד שמאל דוחפת את הכדור ימינה, ובצד ימין שמאלה. 2 ניעורים תוך 5 שניות = אזהרה, 3 = TILT: הפליפרים מתים, אין ניקוד, הצלה ובונוס עד שהכדור נופל. במקלדת: חץ למעלה או N.</li>
       </ul>
       <button class="big" data-close="rulesScr">סגירה</button>
     </div>
