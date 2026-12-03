@@ -4,9 +4,30 @@
 import { drawDynamicArt } from './dragon-castle-fx.js';
 import { rules, status, challenges } from './dragon-castle-rules.js';
 
-// outer loop: up the DRAWBRIDGE ramp, over the dragon, past the castle, down the TREASURY ramp
-const LOOP = [[114, 880], [112, 780], [110, 690], [118, 612], [150, 560], [205, 520], [262, 496], [330, 484],
-  [400, 484], [465, 492], [530, 522], [578, 568], [598, 620], [586, 700], [570, 780], [562, 880]];
+// ---- Ramp routes, traced on the painted rails (image px) ----
+// left outer channel (DRAWBRIDGE), up and round behind the dragon's head to the castle
+const LEFT_UP = [[113, 880], [110, 800], [111, 730], [118, 680], [130, 640], [147, 600], [170, 562], [196, 540], [222, 524],
+  [265, 505], [310, 492], [355, 484], [400, 480], [440, 478], [480, 482]];
+// right outer channel (TREASURY), from its mouth up to the right castle tower
+const RIGHT_UP = [[566, 880], [572, 820], [577, 760], [584, 700], [590, 640], [590, 600], [584, 565], [570, 540], [556, 528]];
+// behind the castle wall, between the gate and the right tower
+const CASTLE_TOP = [[545, 512], [520, 495]];
+// out of the gate and down the drawbridge plank
+const PLANK = [[490, 494], [478, 510], [468, 528], [458, 545]];
+// wireforms from the foot of the plank to the inlanes
+const WIRE_L = [[446, 560], [437, 563], [427, 568], [433, 579], [443, 589], [447, 603], [448, 620], [444, 639], [437, 660],
+  [422, 680], [403, 699], [386, 718], [368, 735], [348, 747], [330, 760], [317, 778], [304, 790], [292, 808], [288, 830],
+  [284, 851], [280, 872], [272, 893], [266, 915], [262, 940], [244, 970], [224, 992], [204, 1014], [185, 1037], [170, 1059],
+  [160, 1080], [150, 1101], [138, 1122]];
+const WIRE_R = [[466, 552], [479, 558], [491, 566], [502, 577], [509, 588], [513, 600], [508, 611], [497, 619], [484, 631],
+  [472, 647], [465, 667], [460, 690], [455, 714], [454, 740], [458, 769], [465, 799], [470, 834], [477, 867], [487, 893],
+  [500, 915], [514, 935], [528, 955], [537, 977], [541, 1000], [539, 1020], [533, 1040], [532, 1066], [529, 1090],
+  [529, 1108], [533, 1126]];
+const LOOP = [...LEFT_UP, [515, 492], [545, 512], ...RIGHT_UP.slice().reverse()];
+// where the painted art covers a ball riding behind it
+const HIDE_DRAGON = [213, 455, 306, 545];   // behind the dragon's head
+const HIDE_CASTLE = [398, 420, 560, 490];   // behind the castle, above the gate
+const HIDE_TOWER = [505, 420, 562, 535];    // right tower and the wall beside the gate
 
 const deg = (d) => (d * Math.PI) / 180;
 
@@ -124,58 +145,64 @@ const table = {
 
   ramps: [
     // Dragon Loop: a hard shot into either outer ramp rides the whole way round,
-    // over the dragon's head and past the castle, and comes out of the other ramp's mouth.
+    // behind the dragon's head and the castle, and comes out of the other ramp's mouth.
     {
       id: 'loop-l', name: 'DRAGON LOOP', minSpeed: 2450, score: 12000, fallthrough: true,
       entry: { x1: 88, x2: 145, y1: 846, y2: 930 },
-      path: LOOP,
+      path: LOOP, hide: [HIDE_DRAGON, HIDE_CASTLE, HIDE_TOWER], rise: 0.25, fall: 0.25,
       exitAt: [560, 936], exitVelocity: [-30, 240],
     },
     {
       id: 'loop-r', name: 'DRAGON LOOP', minSpeed: 2450, score: 12000, fallthrough: true,
       entry: { x1: 532, x2: 604, y1: 846, y2: 930 },
-      path: [...LOOP].reverse(),
+      path: [...LOOP].reverse(), hide: [HIDE_DRAGON, HIDE_CASTLE, HIDE_TOWER], rise: 0.25, fall: 0.25,
       exitAt: [116, 936], exitVelocity: [30, 240],
     },
     {
+      // up the left channel, behind the dragon and the castle, out of the gate, down the plank
+      // and the right wireform to the right inlane
       id: 'drawbridge', name: 'DRAWBRIDGE', minSpeed: 500, score: 5000,
       entry: { x1: 88, x2: 145, y1: 846, y2: 930 },
-      // up the left ramp, across under the dragon, down the right wireform to the right inlane
-      path: [[114, 880], [112, 780], [108, 690], [114, 615], [140, 572], [190, 552], [260, 548], [330, 556],
-        [415, 578], [445, 640], [458, 720], [470, 800], [505, 900], [530, 990], [540, 1060], [534, 1130]],
+      path: [...LEFT_UP, [488, 486], ...PLANK, ...WIRE_R], hide: [HIDE_DRAGON, HIDE_CASTLE], rise: 0.2, fall: 0.12,
       exitVelocity: [0, 160],
     },
     {
       id: 'bumpers-ramp', name: 'BUMPERS', minSpeed: 480, score: 1500,
       entry: { x1: 145, x2: 200, y1: 846, y2: 930 },
-      path: [[172, 880], [174, 790], [184, 700], [200, 640], [228, 604], [272, 594], [318, 600]],
+      path: [[172, 880], [184, 800], [192, 720], [203, 660], [220, 612], [237, 594], [260, 585], [295, 582], [326, 586], [332, 607]],
+      rise: 0.45, fall: 0.15,
       exitVelocity: [-20, 90],
     },
     {
+      // up the right channel, behind the castle, out of the gate, down the plank
+      // and the left wireform to the left inlane
       id: 'treasury', name: 'TREASURY', minSpeed: 500, score: 5000,
       entry: { x1: 532, x2: 604, y1: 846, y2: 930 },
-      // up the right ramp into the castle gate, back down the left wireform to the left inlane
-      path: [[560, 880], [570, 780], [586, 700], [598, 620], [592, 568], [560, 548], [515, 530], [493, 512],
-        [462, 540], [420, 566], [360, 598], [318, 650], [290, 740], [262, 840], [240, 920], [205, 995], [160, 1060], [134, 1130]],
+      path: [...RIGHT_UP, ...CASTLE_TOP, [500, 486], [490, 486], ...PLANK, ...WIRE_L], hide: [HIDE_CASTLE, HIDE_TOWER],
+      rise: 0.2, fall: 0.12,
       exitVelocity: [0, 160],
     },
     {
-      // up the stone path, across the drawbridge plank and into the castle gate; then back out
+      // round the stone walkway, up the drawbridge plank and into the castle gate; then back out
       id: 'castle', name: 'CASTLE', minSpeed: 220, score: 2500, hold: 1.1, topSpeed: 0.3,
       entry: { x1: 458, x2: 526, y1: 600, y2: 664 },
-      path: [[495, 640], [494, 604], [488, 572], [478, 548], [484, 524], [493, 506]],
+      path: [[492, 640], [512, 628], [526, 604], [522, 578], [502, 564], [476, 556], [460, 546], [470, 526], [480, 509], [490, 494]],
       exitVelocity: [0, 380],
     },
     {
-      // the plunger lane hands the ball over the castle into the top lanes
+      // up the plunger lane, behind the right tower and the castle, out by the left tower and
+      // along the wire over the bumper pit, dropping into a top lane
       id: 'launch', name: '', minSpeed: 300, score: 0, silent: true,
       entry: { x1: 600, x2: 668, y1: 560, y2: 660 },
-      path: [[628, 640], [622, 590], [596, 560], [545, 548], [470, 556], [410, 576], [356, 600]],
+      path: [[634, 640], [634, 560], [634, 495], [628, 455], [608, 432], [575, 426], [530, 432], [470, 440], [428, 470],
+        [418, 515], [424, 550], [404, 565], [380, 580], [360, 596]],
+      hide: [[545, 400, 612, 540], [398, 400, 560, 552]], rise: 0.2, fall: 0.2,
       // the plunger strength aims the skill shot: softer drops into R, medium I, harder F
       exitAt: (g) => {
         const k = Math.max(0, Math.min(1, (g.lastLaunchPower - 0.6) / 0.4));
         return [376 - 126 * k + (Math.random() - 0.5) * 8, 606];
       },
+      blend: 90, // glide the last 90 px from the wire to the chosen lane (no jump)
       exitVelocity: [0, 120],
     },
   ],

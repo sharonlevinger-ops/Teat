@@ -222,10 +222,10 @@ export class Renderer {
     for (const f of Object.values(g.flippers)) this._drawFlipper(ctx, f);
     for (const x of g.balls) if (x.mode === 'free' || x.mode === 'plunger') this._drawBall(ctx, x.x, x.y, 1, 0);
     // balls up on a ramp (or stopped in the castle): their shadow falls on the playfield below the ramp art
-    for (const x of g.balls) if (x.mode === 'ramp' || x.mode === 'held') this._drawShadow(ctx, x.x, x.y, x.z || 0);
+    for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden) this._drawShadow(ctx, x.x, x.y, x.z || 0);
     if (this.layers.over) ctx.drawImage(this.layers.over, 0, 0, T.width, T.height);
     this._drawRampFlash(ctx);
-    for (const x of g.balls) if (x.mode === 'ramp' || x.mode === 'held') this._drawBall(ctx, x.x, x.y, 1 + 0.26 * (x.z || 0), x.z || 0, true);
+    for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden) this._drawBall(ctx, x.x, x.y, 1 + 0.26 * (x.z || 0), x.z || 0, true);
   }
 
   _glow(ctx, x, y, r, color, alpha = 1) {

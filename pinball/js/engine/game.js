@@ -435,6 +435,8 @@ export class Game {
           b.mode = 'ramp';
           const v0 = Math.max(700, Math.min(1250, sp * 0.8));
           b.ramp = { r, s: 0, v0, speed: v0 };
+          // a ramp that glides into a chosen exit point decides it now, so the ride can blend into it
+          if (r.def.blend && typeof r.def.exitAt === 'function') b.ramp.target = r.def.exitAt(this);
           this.emit('rampEnter', { id: r.def.id, name: r.def.name, silent: !!r.def.silent });
           return;
         }
@@ -486,6 +488,14 @@ export class Game {
     st.s += (st.back ? -1 : 1) * st.speed * dt;
     const p = samplePath(st.r.path, st.s);
     b.x = p.x; b.y = p.y;
+    if (st.target && !st.back) {
+      // ease from the rail into the chosen exit point over the last `blend` px
+      const left = L - st.s, k = Math.max(0, Math.min(1, 1 - left / def.blend));
+      const e = k * k * (3 - 2 * k);
+      b.x += (st.target[0] - b.x) * e; b.y += (st.target[1] - b.y) * e;
+    }
+    // hidden while it passes behind painted art (castle, dragon's head)
+    b.hidden = !!def.hide && def.hide.some(([x1, y1, x2, y2]) => b.x > x1 && b.x < x2 && b.y > y1 && b.y < y2);
     if (!st.back && def.hold && st.s >= st.r.path.length) {
       st.s = st.r.path.length;
       b.mode = 'held';
@@ -499,16 +509,16 @@ export class Game {
     if (st.back && st.s <= 0) {
       const ex = def.exitVelocity;
       b.mode = 'free'; b.vx = ex[0] + (Math.random() - 0.5) * 50; b.vy = ex[1];
-      b.ins.delete(st.r); b.ramp = null; b.z = 0; b.rampSpeed = 0;
+      b.ins.delete(st.r); b.ramp = null; b.z = 0; b.rampSpeed = 0; b.hidden = false;
       return;
     }
     if (!st.back && st.s >= st.r.path.length) {
       const ex = typeof def.exitVelocity === 'function' ? def.exitVelocity(this) : def.exitVelocity;
-      const at = typeof def.exitAt === 'function' ? def.exitAt(this) : def.exitAt;
+      const at = st.target || (typeof def.exitAt === 'function' ? def.exitAt(this) : def.exitAt);
       if (at) { b.x = at[0]; b.y = at[1]; }
       b.mode = 'free';
       b.vx = ex[0]; b.vy = ex[1];
-      b.z = 0; b.rampSpeed = 0;
+      b.z = 0; b.rampSpeed = 0; b.hidden = false;
       st.r.flash = 0.6;
       b.ins.delete(st.r);
       b.ramp = null;
