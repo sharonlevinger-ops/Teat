@@ -32,7 +32,7 @@ function placeButtons() {
   const A = table.theme.skin?.anchors;
   const els = { pause: $('btn-pause'), camera: $('btn-camera'), launch: $('btn-launch') };
   for (const el of Object.values(els)) { el.style.cssText = ''; el.classList.remove('anchored'); }
-  if (!A || renderer.mode !== 'flat') return;
+  if (!A || renderer.mode === 'follow') return;
   renderer.render(0); // computes the view transform
   for (const key of ['pause', 'camera']) {
     if (!A[key]) continue;
@@ -46,7 +46,8 @@ function placeButtons() {
     const [x1, y1, x2, y2] = A.launch;
     const [ax, ay] = renderer.toScreen(x1, y1), [bx, by] = renderer.toScreen(x2, y2);
     const w = Math.max(44, bx - ax), h = Math.max(44, by - ay);
-    Object.assign(els.launch.style, { left: ax + 'px', top: ay + 'px', right: 'auto', bottom: 'auto', width: w + 'px', height: h + 'px' });
+    const top = Math.min(ay, renderer.cssH - h - 2), left = Math.min(ax, renderer.cssW - w - 2);
+    Object.assign(els.launch.style, { left: left + 'px', top: top + 'px', right: 'auto', bottom: 'auto', width: w + 'px', height: h + 'px' });
     els.launch.classList.add('anchored');
   }
 }
@@ -84,8 +85,8 @@ function tapButton(el, fn) {
   el.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
 }
 // Avoid double firing (touchstart + synthetic click) on touch devices.
-let lastTap = 0;
-const once = (fn) => () => { const n = performance.now(); if (n - lastTap < 400) return; lastTap = n; fn(); };
+// Guard against the touchstart + synthetic click pair firing twice (per button).
+const once = (fn) => { let last = 0; return () => { const n = performance.now(); if (n - last < 400) return; last = n; fn(); }; };
 
 const CAMERA_MODES = ['flat', 'tilt', 'follow'];
 const CAMERA_NAMES = { flat: 'CLASSIC', tilt: '3D CABINET', follow: 'FOLLOW' };
@@ -232,6 +233,10 @@ function showGameOver(d) {
       <button class="btn" data-act="menu">MAIN MENU</button>
     </div>`);
 }
+
+const landscape = matchMedia('(orientation: landscape) and (max-height: 500px)');
+const onOrient = () => { if (landscape.matches && game.state === 'playing' && !game.paused) pause(); };
+landscape.addEventListener ? landscape.addEventListener('change', onOrient) : landscape.addListener(onOrient);
 
 document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'playing' && !game.paused) pause(); });
 

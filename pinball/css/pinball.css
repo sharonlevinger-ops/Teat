@@ -71,7 +71,7 @@ html, body {
 /* ---------- stage ---------- */
 #stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
 #tablewrap { position: absolute; inset: 0; transform-origin: 50% 100%; transition: transform 0.35s ease; }
-#tablewrap.tilt { transform: perspective(900px) rotateX(16deg) scale(1.02); }
+#tablewrap.tilt { transform: perspective(900px) rotateX(14deg) scale(1.1); }
 #table { position: absolute; left: 0; top: 0; display: block; }
 
 .round {
@@ -177,3 +177,9 @@ html, body {
 #btn-launch.anchored { border-radius: 8px; background: rgba(20,12,6,0.25); border-color: rgba(232,199,138,0.5); color: transparent; opacity: 1; }
 #btn-launch.anchored span { display: none; }
 #btn-launch.anchored.ready { background: rgba(255,150,40,0.18); }
+
+#rotate { display: none; }
+@media (orientation: landscape) and (max-height: 500px) {
+  #rotate { display: grid; place-content: center; text-align: center; position: fixed; inset: 0; z-index: 20; background: #07070c; color: #ffcf7a; font: 700 18px -apple-system, system-ui, sans-serif; }
+  #rotate div { font-size: 54px; line-height: 1; margin-bottom: 10px; }
+}

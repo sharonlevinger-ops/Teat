@@ -69,8 +69,8 @@ const table = {
     // Right inlane post + guide
     { points: [[556, 1128], [556, 1212], guideTo([556, 1212], pivotR, FL.r0)], r: 4 },
     // Top-lane posts inside the bumper pit
-    { points: [[293, 628], [293, 662]], r: 4, e: 0.5 },
-    { points: [[333, 630], [333, 664]], r: 4, e: 0.5 },
+    { points: [[293, 640], [293, 664]], r: 4, e: 0.5 },
+    { points: [[333, 642], [333, 666]], r: 4, e: 0.5 },
   ],
 
   gates: [],
@@ -120,7 +120,7 @@ const table = {
 
   ramps: [
     {
-      id: 'drawbridge', name: 'DRAWBRIDGE', minSpeed: 640, score: 5000,
+      id: 'drawbridge', name: 'DRAWBRIDGE', minSpeed: 560, score: 5000,
       entry: { x1: 90, x2: 139, y1: 846, y2: 900 },
       // up the left ramp, across under the dragon, down the right wireform to the right inlane
       path: [[114, 880], [112, 780], [108, 690], [114, 615], [140, 572], [190, 552], [260, 548], [330, 556],
@@ -134,7 +134,7 @@ const table = {
       exitVelocity: [-20, 90],
     },
     {
-      id: 'treasury', name: 'TREASURY', minSpeed: 640, score: 5000,
+      id: 'treasury', name: 'TREASURY', minSpeed: 560, score: 5000,
       entry: { x1: 534, x2: 586, y1: 846, y2: 900 },
       // up the right ramp into the castle gate, back down the left wireform to the left inlane
       path: [[560, 880], [570, 780], [586, 700], [598, 620], [592, 568], [560, 548], [515, 530], [493, 512],

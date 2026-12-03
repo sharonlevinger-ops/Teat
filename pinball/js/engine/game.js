@@ -153,7 +153,7 @@ export class Game {
   setFlipper(side, pressed) {
     const f = this.flippers[side];
     if (!f) return;
-    if (this.state !== 'playing' || this.paused) { f.pressed = false; return; }
+    if (this.state !== 'playing' || this.paused) { f.pressed = false; if (side === 'right') this.plungerHeld = false; return; }
     if (side === 'right' && this.ball.mode === 'plunger') this.setPlunger(pressed);
     if (f.pressed === pressed) return;
     f.pressed = pressed;
@@ -161,7 +161,7 @@ export class Game {
   }
 
   setPlunger(pressed) {
-    if (this.state !== 'playing' || this.paused) return;
+    if (this.state !== 'playing' || this.paused) { this.plungerHeld = false; return; }
     if (pressed) {
       if (this.ball.mode === 'plunger') this.plungerHeld = true;
     } else if (this.plungerHeld) {

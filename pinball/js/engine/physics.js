@@ -89,8 +89,6 @@ export class PhysicsWorld {
     ball.vy += this.gravity * dt;
     const damp = 1 - this.rolling * dt;
     ball.vx *= damp; ball.vy *= damp;
-    const sp = Math.hypot(ball.vx, ball.vy);
-    if (sp > this.maxSpeed) { ball.vx *= this.maxSpeed / sp; ball.vy *= this.maxSpeed / sp; }
     ball.x += ball.vx * dt;
     ball.y += ball.vy * dt;
 
@@ -104,11 +102,16 @@ export class PhysicsWorld {
       this._collideCircle(ball, c, R, onHit);
     }
     for (const f of this.flippers) this._collideFlipper(ball, f, R, onHit);
+    // speed cap after all kicks, so no sub-step can move the ball further than intended
+    const sp = Math.hypot(ball.vx, ball.vy);
+    if (sp > this.maxSpeed) { ball.vx *= this.maxSpeed / sp; ball.vy *= this.maxSpeed / sp; }
   }
 
   _collideSegment(ball, s, R, onHit) {
-    const [cx, cy] = closestOnSegment(ball.x, ball.y, s.ax, s.ay, s.bx, s.by);
+    const [cx, cy, t] = closestOnSegment(ball.x, ball.y, s.ax, s.ay, s.bx, s.by);
     let dx = ball.x - cx, dy = ball.y - cy;
+    // A ball can't balance forever on the very tip of a post: tiny real-world imperfection.
+    if ((t === 0 || t === 1) && Math.abs(dx) < 0.5) dx += (Math.random() - 0.5) * 0.6;
     const minD = R + s.r;
     const d2 = dx * dx + dy * dy;
     if (d2 >= minD * minD || d2 < 1e-9) return;
