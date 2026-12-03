@@ -72,7 +72,7 @@ export class Game {
 
     this.standups = (T.standups || []).map(t => {
       const st = { def: t, flash: 0 };
-      w.addSegment({ ax: t.a[0], ay: t.a[1], bx: t.b[0], by: t.b[1], r: 5, e: 0.3, kind: 'standup', owner: st });
+      w.addSegment({ ax: t.a[0], ay: t.a[1], bx: t.b[0], by: t.b[1], r: 5, e: 0.3, kind: 'standup', owner: st, oneWay: t.oneWay ?? null });
       return st;
     });
 
@@ -351,7 +351,7 @@ export class Game {
           r.inside = true;
           b.mode = 'ramp';
           b.ramp = { r, s: 0, speed: Math.max(650, Math.min(1150, sp * 0.75)) };
-          this.emit('rampEnter', { id: r.def.id, name: r.def.name });
+          this.emit('rampEnter', { id: r.def.id, name: r.def.name, silent: !!r.def.silent });
           return;
         }
         // Not enough speed: rolls back down off the ramp lip.
@@ -394,7 +394,7 @@ export class Game {
       st.r.inside = false;
       b.ramp = null;
       this.award(st.r.def.score ?? 5000, st.r.def.name);
-      this.emit('ramp', { id: st.r.def.id, name: st.r.def.name });
+      this.emit('ramp', { id: st.r.def.id, name: st.r.def.name, silent: !!st.r.def.silent });
     }
   }
 

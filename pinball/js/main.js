@@ -5,8 +5,9 @@ import { Input } from './engine/input.js';
 import { Sfx } from './engine/audio.js';
 import { storage } from './engine/storage.js';
 import dragonCastle from './tables/dragon-castle.js';
+import dragonCastleClassic from './tables/dragon-castle-classic.js';
 
-const TABLES = { [dragonCastle.id]: dragonCastle };
+const TABLES = { [dragonCastle.id]: dragonCastle, [dragonCastleClassic.id]: dragonCastleClassic };
 const table = TABLES[new URLSearchParams(location.search).get('table')] || dragonCastle;
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +24,31 @@ sfx.enabled = storage.get('pinball.sound') !== 'off';
 function resize() {
   const r = stage.getBoundingClientRect();
   renderer.resize(r.width, r.height, window.devicePixelRatio || 1);
+  placeButtons();
+}
+
+// On artwork tables, put the real buttons exactly on the painted ones (flat camera only).
+function placeButtons() {
+  const A = table.theme.skin?.anchors;
+  const els = { pause: $('btn-pause'), camera: $('btn-camera'), launch: $('btn-launch') };
+  for (const el of Object.values(els)) { el.style.cssText = ''; el.classList.remove('anchored'); }
+  if (!A || renderer.mode !== 'flat') return;
+  renderer.render(0); // computes the view transform
+  for (const key of ['pause', 'camera']) {
+    if (!A[key]) continue;
+    const [x, y, r] = A[key];
+    const [sx, sy, s] = renderer.toScreen(x, y);
+    const d = Math.max(36, r * 2 * s);
+    Object.assign(els[key].style, { left: sx - d / 2 + 'px', top: sy - d / 2 + 'px', right: 'auto', width: d + 'px', height: d + 'px' });
+    els[key].classList.add('anchored');
+  }
+  if (A.launch) {
+    const [x1, y1, x2, y2] = A.launch;
+    const [ax, ay] = renderer.toScreen(x1, y1), [bx, by] = renderer.toScreen(x2, y2);
+    const w = Math.max(44, bx - ax), h = Math.max(44, by - ay);
+    Object.assign(els.launch.style, { left: ax + 'px', top: ay + 'px', right: 'auto', bottom: 'auto', width: w + 'px', height: h + 'px' });
+    els.launch.classList.add('anchored');
+  }
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 250));
@@ -69,6 +95,7 @@ function applyCamera() {
   renderer.mode = mode;
   wrap.classList.toggle('tilt', mode === 'tilt');
   storage.set('pinball.camera', mode);
+  if (renderer.cssW) placeButtons();
 }
 applyCamera();
 tapButton($('btn-camera'), once(() => { camIndex = (camIndex + 1) % CAMERA_MODES.length; applyCamera(); showMessage('CAMERA: ' + CAMERA_NAMES[CAMERA_MODES[camIndex]]); }));
@@ -111,7 +138,7 @@ game.on((type, d) => {
     case 'standup': sfx.play('standup'); break;
     case 'lane': sfx.play('lane'); break;
     case 'launch': sfx.play('launch'); break;
-    case 'ramp': sfx.play('ramp'); break;
+    case 'ramp': if (!d.silent) sfx.play('ramp'); break;
     case 'saucer': sfx.play('saucer'); break;
     case 'wallHit': sfx.play('wall'); break;
     case 'message': showMessage(d.text, d.big); if (d.big) sfx.play('big'); break;
@@ -217,6 +244,15 @@ function frame(now) {
 }
 
 async function boot() {
+  const skin = table.theme.skin;
+  if (skin?.image) {
+    renderer.skinImage = await new Promise((res) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = () => res(null);
+      img.src = skin.image;
+    });
+  }
   resize();
   // Wait (briefly) for the display font so table labels use it.
   try {

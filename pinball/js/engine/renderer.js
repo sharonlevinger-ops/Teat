@@ -23,7 +23,8 @@ export class Renderer {
     this.canvas.height = Math.round(cssH * this.dpr);
     this.canvas.style.width = cssW + 'px';
     this.canvas.style.height = cssH + 'px';
-    this.fit = Math.min(cssW / this.T.width, cssH / this.T.height);
+    const V = this.V = this.T.viewport || { x: 0, y: 0, w: this.T.width, h: this.T.height };
+    this.fit = Math.min(cssW / V.w, cssH / V.h);
     const k = Math.min(this.fit * this.dpr * 1.5, 2400 / this.T.width);
     if (!this.layers || Math.abs(this.layers.k - k) > 0.01) this._buildLayers(k);
   }
@@ -43,6 +44,15 @@ export class Renderer {
     const T = this.T, th = T.theme;
     const under = this._layer(k), over = this._layer(k);
     let ctx = under.ctx;
+    this.hide = new Set(th.skin?.hide || []);
+
+    if (th.skin) {
+      // Artwork edition: the painted table is the playfield; only effects are drawn on top.
+      if (this.skinImage) ctx.drawImage(this.skinImage, 0, 0, T.width, T.height);
+      th.drawOverlay?.(over.ctx, T, this.game);
+      this.layers = { k, under: under.c, over: null };
+      return;
+    }
 
     // Cabinet frame
     ctx.fillStyle = '#1d1a17';
@@ -171,20 +181,21 @@ export class Renderer {
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
     let s = this.fit, ox, oy;
+    const V = this.V;
     if (this.mode === 'follow') {
       s = this.fit * 1.5;
-      const tx = b.mode === 'gone' ? T.width / 2 : b.x, ty = b.mode === 'gone' ? T.height * 0.8 : b.y - 60;
+      const tx = b.mode === 'gone' ? V.x + V.w / 2 : b.x, ty = b.mode === 'gone' ? V.y + V.h * 0.8 : b.y - 60;
       const k = Math.min(1, dt * 6);
       this.cam.x += (tx - this.cam.x) * k;
       this.cam.y += (ty - this.cam.y) * k;
       const halfW = this.cssW / s / 2, halfH = this.cssH / s / 2;
-      const cx = Math.max(halfW, Math.min(T.width - halfW, this.cam.x));
-      const cy = Math.max(halfH, Math.min(T.height - halfH, this.cam.y));
+      const cx = Math.max(V.x + halfW, Math.min(V.x + V.w - halfW, this.cam.x));
+      const cy = Math.max(V.y + halfH, Math.min(V.y + V.h - halfH, this.cam.y));
       ox = this.cssW / 2 - cx * s; oy = this.cssH / 2 - cy * s;
-      if (T.width * s < this.cssW) ox = (this.cssW - T.width * s) / 2;
+      if (V.w * s < this.cssW) ox = (this.cssW - V.w * s) / 2 - V.x * s;
     } else {
-      ox = (this.cssW - T.width * s) / 2;
-      oy = (this.cssH - T.height * s) / 2;
+      ox = (this.cssW - V.w * s) / 2 - V.x * s;
+      oy = (this.cssH - V.h * s) / 2 - V.y * s;
     }
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 3);
@@ -208,9 +219,26 @@ export class Renderer {
     this._drawPlunger(ctx);
     for (const f of Object.values(g.flippers)) this._drawFlipper(ctx, f);
     if (b.mode === 'free' || b.mode === 'plunger' || b.mode === 'held') this._drawBall(ctx, b.x, b.y, 1);
-    ctx.drawImage(this.layers.over, 0, 0, T.width, T.height);
+    if (this.layers.over) ctx.drawImage(this.layers.over, 0, 0, T.width, T.height);
     this._drawRampFlash(ctx);
     if (b.mode === 'ramp') this._drawBall(ctx, b.x, b.y, 1.18);
+  }
+
+  _glow(ctx, x, y, r, color, alpha = 1) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /** Table coordinates -> CSS pixels inside the canvas (flat camera). */
+  toScreen(x, y) {
+    const v = this.view;
+    return v ? [v.ox + x * v.s, v.oy + y * v.s, v.s] : [0, 0, 1];
   }
 
   _blink(rate = 3) { return Math.sin(this.t * Math.PI * 2 * rate) > 0; }
@@ -220,6 +248,10 @@ export class Renderer {
     for (const L of this.T.lamps || []) {
       const lit = L.lit ? L.lit(g, g.rules || {}) : false;
       const on = lit && (!L.blink || this._blink(2));
+      if (L.style === 'glow') {
+        if (on) this._glow(ctx, L.x, L.y, 26, L.color, 0.75);
+        continue;
+      }
       ctx.save();
       ctx.translate(L.x, L.y); ctx.rotate(L.angle);
       if (on) {
@@ -238,6 +270,7 @@ export class Renderer {
     const th = this.T.theme;
     for (const l of this.game.lanes) {
       const { x, y, label } = l.def;
+      if (this.hide.has('lanes')) { if (l.lit) this._glow(ctx, x, y, 22, th.lane.on, 0.8); continue; }
       ctx.save();
       if (l.lit) { ctx.shadowColor = th.lane.on; ctx.shadowBlur = 18; }
       ctx.fillStyle = l.lit ? th.lane.on : th.lane.off;
@@ -296,6 +329,7 @@ export class Renderer {
     const th = this.T.theme.standup;
     for (const st of this.game.standups) {
       const [ax, ay] = st.def.a, [bx, by] = st.def.b;
+      if (this.hide.has('standups')) { if (st.flash > 0) this._glow(ctx, (ax + bx) / 2, ay - 8, 34, th.edge, st.flash / 0.35); continue; }
       ctx.save();
       if (st.flash > 0) { ctx.shadowColor = th.edge; ctx.shadowBlur = 20; }
       ctx.lineCap = 'round';
@@ -310,6 +344,10 @@ export class Renderer {
     for (const s of this.game.slings) {
       const p = s.def.points, i = s.def.kickEdge;
       const a = p[i], b = p[(i + 1) % p.length];
+      if (this.hide.has('slings')) {
+        if (s.flash > 0) { ctx.save(); ctx.globalAlpha = s.flash / 0.12; ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 18; ctx.lineCap = 'round'; this._stroke(ctx, [a, b], 5, '#fff3d0'); ctx.restore(); }
+        continue;
+      }
       ctx.save();
       ctx.lineCap = 'round';
       if (s.flash > 0) { ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 22; }
@@ -331,6 +369,10 @@ export class Renderer {
     for (const st of this.game.bumpers) {
       const { x, y, r } = st.def;
       const f = st.flash > 0 ? st.flash / 0.14 : 0;
+      if (this.hide.has('bumpers')) {
+        if (f > 0) { this._glow(ctx, x, y - 6, r * 2.6, '#ffb040', 0.9 * f); this._glow(ctx, x, y - 10, r, '#fff4c0', 0.8 * f); }
+        continue;
+      }
       ctx.save();
       // glow
       const gg = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 2.4);
@@ -367,20 +409,24 @@ export class Renderer {
   _drawPlunger(ctx) {
     const g = this.game, P = this.T.plunger;
     const pull = g.ball.mode === 'plunger' ? g.plungerCharge * (P.pull ?? 30) : 0;
-    const x = P.rest[0], top = 1052 + pull;
-    ctx.fillStyle = '#9aa2ac';
-    ctx.fillRect(x - 3, top, 6, 40);
-    ctx.fillStyle = '#c0262a';
-    ctx.fillRect(x - 12, top, 24, 7);
+    const x = P.rest[0], y = P.rest[1], R = this.game.ballRadius;
+    if (!this.hide.has('plunger')) {
+      const top = y + R + pull;
+      ctx.fillStyle = '#9aa2ac';
+      ctx.fillRect(x - 3, top, 6, 40);
+      ctx.fillStyle = '#c0262a';
+      ctx.fillRect(x - 12, top, 24, 7);
+    }
     if (g.ball.mode === 'plunger' && g.plungerCharge > 0) {
-      // power meter
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(588, 880, 8, 160);
-      const h = 160 * g.plungerCharge;
-      const gr = ctx.createLinearGradient(0, 1040, 0, 880);
+      // power meter beside the plunger lane
+      const mx = x + R + 14, H = 160, bottom = y + R;
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillRect(mx, bottom - H, 8, H);
+      const h = H * g.plungerCharge;
+      const gr = ctx.createLinearGradient(0, bottom, 0, bottom - H);
       gr.addColorStop(0, '#ffd34a'); gr.addColorStop(1, '#ff3a1a');
       ctx.fillStyle = gr;
-      ctx.fillRect(588, 1040 - h, 8, h);
+      ctx.fillRect(mx, bottom - h, 8, h);
     }
   }
 
@@ -429,7 +475,7 @@ export class Renderer {
 
   _drawRampFlash(ctx) {
     for (const r of this.game.ramps) {
-      if (r.flash <= 0) continue;
+      if (r.flash <= 0 || r.def.silent) continue;
       ctx.save();
       ctx.globalAlpha = Math.min(1, r.flash * 2);
       ctx.shadowColor = '#ffb340'; ctx.shadowBlur = 20;
