@@ -1,7 +1,7 @@
 // Table definition: Dragon & Castle.
 // Pure data + rules + art hooks. The engine (js/engine) runs any table shaped like this.
 import { arc, mirrorX } from '../engine/geometry.js';
-import { drawPlayfieldArt, drawOverlayArt } from './dragon-castle-art.js';
+import { drawPlayfieldArt, drawOverlayArt, drawDynamicArt } from './dragon-castle-art.js';
 
 const W = 600, H = 1100;
 const CX = 282.5;             // symmetry axis of the playfield (left wall 20, right inner wall 545)
@@ -103,6 +103,7 @@ const table = {
   orbits: [
     { id: 'orbitL', name: 'LEFT ORBIT', x: 45, y: 470, r: 22, score: 1000 },
     { id: 'orbitR', name: 'RIGHT ORBIT', x: 520, y: 470, r: 22, score: 1000 },
+    { id: 'bumpers', name: 'BUMPERS', x: 214, y: 545, r: 24, score: 750 },
   ],
 
   ramps: [
@@ -126,12 +127,17 @@ const table = {
   lamps: [
     { x: 97, y: 628, angle: deg(-120), color: '#7fd4ff', lit: () => true },
     { x: 468, y: 628, angle: deg(-60), color: '#7fd4ff', lit: () => true },
+    { x: 214, y: 590, angle: deg(-100), color: '#ff8a1e', lit: () => true, blink: true },
     { x: 425, y: 262, angle: deg(-90), color: '#ff5a2a', lit: (g, s) => s.treasureLit, blink: true },
   ],
 
   rules: {
-    init: () => ({ treasureLit: false, combo: null, comboUntil: 0, bumperHits: 0, skillLane: 1, skillUntil: 0 }),
+    init: () => ({ fx: { dragon: -9, castle: -9, battle: -9 }, treasureLit: false, combo: null, comboUntil: 0, bumperHits: 0, skillLane: 1, skillUntil: 0 }),
     onEvent(g, type, d, s) {
+      // visual reactions of the dragon / castle / battle zones
+      if (type === 'bumper' || (type === 'orbit' && d.id === 'bumpers')) s.fx.dragon = g.time;
+      if (type === 'saucer') s.fx.castle = g.time;
+      if (type === 'ramp' || type === 'lanesComplete' || type === 'multiplier') s.fx.battle = g.time;
       switch (type) {
         case 'newBall':
           s.skillLane = Math.floor(Math.random() * 3);
@@ -200,6 +206,7 @@ const table = {
     rampRails: { rail: '#c9d1da', shadow: 'rgba(0,0,0,0.38)', base: 'rgba(40,46,56,0.32)', tie: '#7d858f' },
     drawPlayfield: drawPlayfieldArt,
     drawOverlay: drawOverlayArt,
+    drawDynamic: drawDynamicArt,
   },
 };
 

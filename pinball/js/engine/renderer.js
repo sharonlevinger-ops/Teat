@@ -197,6 +197,7 @@ export class Renderer {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(this.layers.under, 0, 0, T.width, T.height);
 
+    th.drawDynamic?.(ctx, T, g, this.t);
     this._drawLamps(ctx);
     this._drawLanes(ctx);
     this._drawSaucers(ctx);

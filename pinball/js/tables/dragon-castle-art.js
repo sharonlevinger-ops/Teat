@@ -79,6 +79,7 @@ export function drawPlayfieldArt(ctx, T) {
 
   // Lane & area labels
   label(ctx, 'CASTLE', 425, 270, 13, '#ffd9a0', 0);
+  label(ctx, 'BUMPERS', 214, 622, 11, '#ffb070', 0);
   label(ctx, 'ORBIT', 46, 560, 12, '#bfe8ff', -Math.PI / 2);
   label(ctx, 'ORBIT', 519, 560, 12, '#bfe8ff', Math.PI / 2);
 
@@ -93,6 +94,45 @@ export function drawOverlayArt(ctx, T, game) {
   // Ramp labels (drawn on the wireforms)
   label(ctx, 'DRAWBRIDGE', 128, 440, 13, '#ffe2a8', -Math.PI / 2 + 0.2, true);
   label(ctx, 'TREASURY', 436, 440, 13, '#ffe2a8', Math.PI / 2 - 0.08 + Math.PI, true);
+}
+
+/** Per-frame reactions: dragon breathes fire, castle gate blazes, battle crest bursts. */
+export function drawDynamicArt(ctx, T, g, t) {
+  const fx = g.rules?.fx || { dragon: -9, castle: -9, battle: -9 };
+  const age = (k) => g.time - fx[k];
+  // dragon eye: slow idle pulse, flares on bumper hits
+  const d = Math.max(0, 1 - age('dragon') / 0.6);
+  const pulse = 0.35 + 0.15 * Math.sin(t * 2.2);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  glow(ctx, 172, 193, 18 + 26 * d, `rgba(255,150,30,${pulse + 0.5 * d})`);
+  if (d > 0) {
+    // fire breath from the jaws toward the bumpers
+    const fg = ctx.createRadialGradient(230, 240, 4, 250, 260, 90 * d + 20);
+    fg.addColorStop(0, `rgba(255,230,140,${0.8 * d})`);
+    fg.addColorStop(0.5, `rgba(255,110,20,${0.5 * d})`);
+    fg.addColorStop(1, 'rgba(255,60,0,0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath(); ctx.moveTo(182, 233); ctx.lineTo(300 + 40 * d, 230); ctx.lineTo(300 + 40 * d, 300); ctx.closePath(); ctx.fill();
+  }
+  // castle gate
+  const c = Math.max(0, 1 - age('castle') / 1.4);
+  if (c > 0 || g.rules?.treasureLit) {
+    const k = Math.max(c, g.rules?.treasureLit ? 0.35 + 0.25 * Math.sin(t * 5) : 0);
+    glow(ctx, 425, 212, 40 + 40 * k, `rgba(255,170,60,${0.6 * k})`);
+  }
+  // battle arena crest
+  const b = Math.max(0, 1 - age('battle') / 1.2);
+  if (b > 0) {
+    glow(ctx, 282.5, 790, 60 + 60 * (1 - b), `rgba(255,120,40,${0.6 * b})`);
+    ctx.strokeStyle = `rgba(255,220,150,${b})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(282.5, 790, 40 + 90 * (1 - b), 0, Math.PI * 2); ctx.stroke();
+  }
+  // torch flicker
+  for (const [x, y] of [[26, 420], [26, 760], [539, 420], [539, 760], [120, 70], [480, 90]]) {
+    glow(ctx, x, y - 4, 22 + 4 * Math.sin(t * 9 + x), `rgba(255,170,60,${0.18 + 0.08 * Math.sin(t * 13 + y)})`);
+  }
+  ctx.restore();
 }
 
 // ---------- helpers ----------

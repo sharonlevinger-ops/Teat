@@ -11,7 +11,7 @@ const table = TABLES[new URLSearchParams(location.search).get('table')] || drago
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('table'), wrap = $('tablewrap');
-const hud = { score: $('hud-score'), mult: $('hud-mult'), ball: $('hud-ball') };
+const hud = { score: $('hud-score'), mult: $('hud-mult'), ball: $('hud-ball'), scoreLbl: $('hud-score-lbl') };
 const overlay = $('overlay'), msgEl = $('message'), tiltEl = $('tilt');
 
 const game = new Game(table);
@@ -83,7 +83,12 @@ function updateHud() {
     shownMult = game.multiplier; hud.mult.textContent = game.multiplier + 'X';
     hud.mult.parentElement.classList.remove('pop'); void hud.mult.offsetWidth; hud.mult.parentElement.classList.add('pop');
   }
-  if (game.ballNumber !== shownBall) { shownBall = game.ballNumber; hud.ball.textContent = game.ballNumber; }
+  const ballKey = `${game.current}:${game.ballNumber}`;
+  if (ballKey !== shownBall) {
+    shownBall = ballKey;
+    hud.ball.textContent = `${Math.min(game.ballNumber, game.totalBalls)}/${game.totalBalls}`;
+    hud.scoreLbl.textContent = game.playerCount > 1 ? `PLAYER ${game.current + 1}` : 'SCORE';
+  }
   const lvl = Math.min(1, game.tilt / (table.nudge?.tiltLimit ?? 3.2));
   tiltEl.style.setProperty('--lvl', lvl.toFixed(3));
   tiltEl.classList.toggle('show', lvl > 0.05 || game.tilted);
@@ -115,7 +120,7 @@ game.on((type, d) => {
     case 'tilt': showMessage('TILT', true, 3); sfx.play('tilt'); renderer.shake = 1.5; break;
     case 'ballSaved': showMessage('BALL SAVED', true); break;
     case 'drain': sfx.play('drain'); if (!game.tilted) showMessage('BALL LOST'); break;
-    case 'newBall': if (game.state === 'playing') showMessage('BALL ' + d.ball, false, 1.2); break;
+    case 'newBall': if (game.state === 'playing') showMessage((d.players > 1 ? `PLAYER ${d.player} · ` : '') + 'BALL ' + d.ball, d.players > 1, 1.6); break;
     case 'gameOver': setTimeout(() => showGameOver(d), 600); break;
   }
 });
@@ -135,18 +140,30 @@ const help = `
     <div><b>פליפר שמאל/ימין</b> — נגיעה בחצי השמאלי/הימני של המסך (אפשר את שניהם יחד)</div>
     <div><b>שיגור</b> — החזקה על LAUNCH (או על הצד הימני) ושחרור. ככל שמחזיקים יותר, השיגור חזק יותר</div>
     <div><b>Nudge</b> — החלקה מהירה של אצבע כלפי מעלה. יותר מדי = TILT</div>
+    <div><b>Pass &amp; Play</b> — עד 4 שחקנים על אותו אייפון, מתחלפים בכל כדור</div>
     <div><b>מצלמה</b> — כפתור המצלמה מחליף בין קלאסי, 3D ומעקב</div>
   </div>`;
 
 const actions = {
-  start: () => { closeOverlay(); game.start(); },
+  start: () => { closeOverlay(); game.start(playerCount); },
+  p1: () => setPlayers(1), p2: () => setPlayers(2), p3: () => setPlayers(3), p4: () => setPlayers(4),
   resume: () => { closeOverlay(); game.paused = false; },
-  restart: () => { closeOverlay(); game.start(); },
+  restart: () => { closeOverlay(); game.start(playerCount); },
+  menu: () => showStart(),
   sound: () => {
     sfx.enabled = !sfx.enabled; storage.set('pinball.sound', sfx.enabled ? 'on' : 'off');
     const b = overlay.querySelector('[data-act=sound]'); if (b) b.textContent = 'SOUND: ' + (sfx.enabled ? 'ON' : 'OFF');
   },
 };
+
+let playerCount = Math.min(4, Math.max(1, Number(storage.get('pinball.players')) || 1));
+function setPlayers(n) {
+  playerCount = n; storage.set('pinball.players', String(n));
+  overlay.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c.dataset.act === 'p' + n));
+}
+const playerChips = () => `
+  <div class="players-lbl">PASS &amp; PLAY</div>
+  <div class="chips">${[1, 2, 3, 4].map((n) => `<button class="chip${n === playerCount ? ' on' : ''}" data-act="p${n}">${n}P</button>`).join('')}</div>`;
 
 function showStart() {
   openOverlay(`
@@ -154,6 +171,7 @@ function showStart() {
       <h1>DRAGON<span>&amp;</span>CASTLE</h1>
       <div class="sub">PINBALL</div>
       <div class="hs">HIGH SCORE<b>${fmt(game.highScore)}</b></div>
+      ${playerChips()}
       <button class="big-btn" data-act="start">PLAY</button>
       ${help}
     </div>`);
@@ -166,6 +184,7 @@ function pause() {
       <div class="hs">HIGH SCORE<b>${fmt(game.highScore)}</b></div>
       <button class="big-btn" data-act="resume">RESUME</button>
       <button class="btn" data-act="restart">RESTART</button>
+      <button class="btn" data-act="menu">MAIN MENU</button>
       <button class="btn" data-act="sound">SOUND: ${sfx.enabled ? 'ON' : 'OFF'}</button>
       ${help}
     </div>`);
@@ -174,9 +193,12 @@ function showGameOver(d) {
   openOverlay(`
     <div class="card">
       <h2>GAME OVER</h2>
-      <div class="final">${fmt(d.score)}</div>
+      ${d.scores.length > 1
+        ? `<div class="scores">${d.scores.map((sc, i) => `<div class="${sc === d.score ? 'win' : ''}"><span>PLAYER ${i + 1}</span><b>${fmt(sc)}</b></div>`).join('')}</div>`
+        : `<div class="final">${fmt(d.score)}</div>`}
       ${d.isNew ? '<div class="newhs">NEW HIGH SCORE!</div>' : `<div class="hs">HIGH SCORE<b>${fmt(d.highScore)}</b></div>`}
       <button class="big-btn" data-act="restart">PLAY AGAIN</button>
+      <button class="btn" data-act="menu">MAIN MENU</button>
     </div>`);
 }
 

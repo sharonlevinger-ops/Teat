@@ -21,6 +21,14 @@ export class Game {
     this.resetBall();
   }
 
+  // Per-player values (Pass & Play): score, ball number and rules state.
+  get player() { return this.players?.[this.current]; }
+  get score() { return this.player ? this.player.score : 0; }
+  set score(v) { if (this.player) this.player.score = v; }
+  get ballNumber() { return this.player ? this.player.ball : 1; }
+  get rules() { return this.player ? this.player.rules : null; }
+  get playerCount() { return this.players ? this.players.length : 1; }
+
   // ---------- setup ----------
   _build() {
     const T = this.table, P = T.physics;
@@ -88,13 +96,14 @@ export class Game {
   after(sec, fn) { this._timers.push({ at: this.time + sec, fn }); }
 
   // ---------- game flow ----------
-  start() {
+  start(playerCount = 1) {
     this.state = 'playing';
-    this.score = 0;
-    this.ballNumber = 1;
     this.totalBalls = this.table.balls ?? 3;
     this._timers = [];
-    this.rules = this.table.rules?.init ? this.table.rules.init(this) : {};
+    this.players = Array.from({ length: Math.max(1, Math.min(4, playerCount)) }, (_, i) => ({
+      id: i + 1, score: 0, ball: 1, rules: this.table.rules?.init ? this.table.rules.init(this) : {},
+    }));
+    this.current = 0;
     for (const b of this.dropBanks) this._resetBank(b);
     for (const l of this.lanes) l.lit = false;
     this.paused = false;
@@ -108,7 +117,7 @@ export class Game {
     this.plungerCharge = 0;
     this.plungerHeld = false;
     this.stuckTime = 0;
-    if (this.score === undefined) { this.score = 0; this.multiplier = 1; this.ballNumber = 1; this.totalBalls = this.table.balls ?? 3; this.tilt = 0; this.tilted = false; this.ballSave = 0; }
+    if (this.multiplier === undefined) { this.multiplier = 1; this.totalBalls = this.table.balls ?? 3; this.tilt = 0; this.tilted = false; this.ballSave = 0; }
   }
 
   newBall() {
@@ -119,7 +128,7 @@ export class Game {
     this.ballSaveArmed = true;
     this.ballSave = 0;
     for (const f of Object.values(this.flippers)) f.enabled = true;
-    this.emit('newBall', { ball: this.ballNumber });
+    this.emit('newBall', { ball: this.ballNumber, player: this.current + 1, players: this.playerCount });
   }
 
   addMultiplier(n = 1) {
@@ -422,15 +431,21 @@ export class Game {
     this.emit('drain', { ball: this.ballNumber });
     for (const f of Object.values(this.flippers)) f.pressed = false;
     this.after(1.6, () => {
-      if (this.ballNumber < this.totalBalls) { this.ballNumber++; this.newBall(); }
-      else this._gameOver();
+      this.player.ball++;
+      const n = this.players.length;
+      for (let k = 1; k <= n; k++) {
+        const i = (this.current + k) % n;
+        if (this.players[i].ball <= this.totalBalls) { this.current = i; this.newBall(); return; }
+      }
+      this._gameOver();
     });
   }
 
   _gameOver() {
     this.state = 'gameover';
-    const isNew = this.score > this.highScore;
-    if (isNew) { this.highScore = this.score; storage.set(`pinball.hs.${this.table.id}`, String(this.score)); }
-    this.emit('gameOver', { score: this.score, highScore: this.highScore, isNew });
+    const best = Math.max(...this.players.map(p => p.score));
+    const isNew = best > this.highScore;
+    if (isNew) { this.highScore = best; storage.set(`pinball.hs.${this.table.id}`, String(best)); }
+    this.emit('gameOver', { score: best, scores: this.players.map(p => p.score), highScore: this.highScore, isNew });
   }
 }

@@ -162,3 +162,12 @@ html, body {
 .help { margin-top: 16px; text-align: right; font-family: -apple-system, system-ui, sans-serif; font-size: 13px; line-height: 1.45; color: #d9c7a0; }
 .help div { margin: 5px 0; }
 .help b { color: #ffcf7a; }
+
+.players-lbl { margin-top: 4px; font-size: 11px; letter-spacing: 3px; color: #c9ae78; }
+.chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0 6px; }
+.chip { font: 900 16px var(--font); padding: 10px 0; border-radius: 8px; border: 2px solid #6a5030; background: #2a1d12; color: #c9ae78; touch-action: manipulation; }
+.chip.on { background: linear-gradient(180deg, #ffd27a, #d9862a); color: #2a1400; border-color: #ffd27a; }
+.scores { margin: 6px 0 12px; }
+.scores div { display: flex; justify-content: space-between; padding: 6px 4px; border-bottom: 1px solid #4a3620; font-size: 15px; }
+.scores div.win b { color: #ffcf7a; }
+.scores b { font-variant-numeric: tabular-nums; }
