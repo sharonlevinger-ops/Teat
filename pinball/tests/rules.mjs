@@ -38,4 +38,4 @@ const run = (g, s) => { for (let i = 0; i < s * 60; i++) g.update(1 / 60); };
     const f = g.flippers[side]; const px = side === 'left' ? 255 + x * 1.5 : 433 - x * 1.5;
     Object.assign(g.ball, { mode: 'free', x: px, y: 1260, vx: 0, vy: 50 });
     run(g, delay / 60); g.setFlipper(side, true); run(g, 1.2); }
-  for (const id of ['drawbridge', 'bumpers-ramp', 'castle', 'treasury', 'bumpers']) ok(found[id] > 0, `shot "${id}" makeable from a flipper (${found[id] || 0} hits in sweep)`); }
+  for (const id of ['drawbridge', 'bumpers-ramp', 'castle', 'treasury', 'bumpers', 'loop-l', 'loop-r']) ok(found[id] > 0, `shot "${id}" makeable from a flipper (${found[id] || 0} hits in sweep)`); }

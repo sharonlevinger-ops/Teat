@@ -3,6 +3,10 @@
 // wall, flipper, bumper and ramp sits exactly on the painted artwork.
 import { drawDynamicArt } from './dragon-castle-fx.js';
 
+// outer loop: up the DRAWBRIDGE ramp, over the dragon, past the castle, down the TREASURY ramp
+const LOOP = [[114, 880], [112, 780], [110, 690], [118, 612], [150, 560], [205, 520], [262, 496], [330, 484],
+  [400, 484], [465, 492], [530, 522], [578, 568], [598, 620], [586, 700], [570, 780], [562, 880]];
+
 const deg = (d) => (d * Math.PI) / 180;
 
 // Guide rail ending flush on top of a flipper pivot (no bump between rail and flipper).
@@ -118,6 +122,20 @@ const table = {
   ],
 
   ramps: [
+    // Dragon Loop: a hard shot into either outer ramp rides the whole way round,
+    // over the dragon's head and past the castle, and comes out of the other ramp's mouth.
+    {
+      id: 'loop-l', name: 'DRAGON LOOP', minSpeed: 2450, score: 12000, fallthrough: true,
+      entry: { x1: 88, x2: 145, y1: 846, y2: 930 },
+      path: LOOP,
+      exitAt: [560, 936], exitVelocity: [-30, 240],
+    },
+    {
+      id: 'loop-r', name: 'DRAGON LOOP', minSpeed: 2450, score: 12000, fallthrough: true,
+      entry: { x1: 532, x2: 604, y1: 846, y2: 930 },
+      path: [...LOOP].reverse(),
+      exitAt: [116, 936], exitVelocity: [30, 240],
+    },
     {
       id: 'drawbridge', name: 'DRAWBRIDGE', minSpeed: 500, score: 5000,
       entry: { x1: 88, x2: 145, y1: 846, y2: 930 },
@@ -189,6 +207,12 @@ const table = {
           if (d.id === 'launch') { s.skillUntil = g.time + 1.6; break; }
           if (d.id === 'bumpers-ramp') { g.message('BUMPERS'); break; }
           if (d.id === 'castle') { this.onEvent(g, 'castle-ramp', d, s); break; }
+          if (d.id === 'loop-l' || d.id === 'loop-r') {
+            s.fx.dragon = g.time; s.fx.castle = g.time; s.loops = (s.loops || 0) + 1;
+            if (s.loops % 3 === 0) { g.addMultiplier(1); g.message(`DRAGON LOOP! ${g.multiplier}X`, { big: true }); }
+            else g.message('DRAGON LOOP!', { big: true });
+            break;
+          }
           {
             const other = d.id === 'drawbridge' ? 'treasury' : 'drawbridge';
             if (s.combo === d.id && g.time < s.comboUntil) {

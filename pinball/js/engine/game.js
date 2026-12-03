@@ -369,6 +369,8 @@ export class Game {
           this.emit('rampEnter', { id: r.def.id, name: r.def.name, silent: !!r.def.silent });
           return;
         }
+        // A faster route sharing this mouth (listed first) defers to the next ramp.
+        if (r.def.fallthrough) { r.inside = ins; continue; }
         // Not enough speed: rolls back down off the ramp lip.
         b.vy = Math.abs(b.vy) * 0.35; b.vx *= 0.5;
         this.emit('rampFail', { id: r.def.id });
