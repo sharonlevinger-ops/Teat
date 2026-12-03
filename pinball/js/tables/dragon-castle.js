@@ -13,8 +13,8 @@ const outer = [[20, H], ...arc(300, 300, 280, Math.PI, 2 * Math.PI, 56), [580, 1
 
 const leftOrbitWall = [[70, 600], [70, 345], [86, 308]];
 const leftDeflector = [[20, 640], [60, 700], [20, 722]];
-const leftGuide = [[55, 800], [55, 910], [170, 975]];
-const leftSling = [[100, 812], [156, 922], [100, 890]];
+const leftGuide = [[55, 800], [55, 910], [184.5, 971]];
+const leftSling = [[100, 812], [150, 900], [100, 876]];
 
 const table = {
   id: 'dragon-castle',
@@ -85,14 +85,7 @@ const table = {
     { id: 'R', side: 'right', x: 2 * CX - 180, y: 980, length: 88, r0: 14, r1: 7, rest: deg(150), up: deg(208), upSpeed: 32, downSpeed: 18, restitution: 0.4 },
   ],
 
-  dropBanks: [{
-    id: 'gate', name: 'CASTLE GATE', score: 750, bankScore: 5000,
-    targets: [
-      { a: [233, 662], b: [261, 662], label: 'I' },
-      { a: [268.5, 662], b: [296.5, 662], label: 'II' },
-      { a: [304, 662], b: [332, 662], label: 'III' },
-    ],
-  }],
+  dropBanks: [],
 
   standups: [
     { id: 'eyeL', a: [79, 455], b: [79, 500], score: 500 },
@@ -131,12 +124,9 @@ const table = {
 
   // Arrow inserts; `lit` decides when they glow (blink handled by renderer).
   lamps: [
-    { x: 151, y: 668, angle: deg(-95), color: '#ffb340', lit: (g, s) => s.combo === 'treasury' || !s.combo, blink: true },
-    { x: 414, y: 668, angle: deg(-85), color: '#ffb340', lit: (g, s) => s.combo === 'drawbridge' || !s.combo, blink: true },
     { x: 97, y: 628, angle: deg(-120), color: '#7fd4ff', lit: () => true },
     { x: 468, y: 628, angle: deg(-60), color: '#7fd4ff', lit: () => true },
     { x: 425, y: 262, angle: deg(-90), color: '#ff5a2a', lit: (g, s) => s.treasureLit, blink: true },
-    { x: 282.5, y: 700, angle: deg(-90), color: '#ffd76a', lit: (g) => g.dropBanks[0].targets.some(t => !t.down) },
   ],
 
   rules: {
@@ -176,7 +166,7 @@ const table = {
         case 'ramp': {
           const other = d.id === 'drawbridge' ? 'treasury' : 'drawbridge';
           if (s.combo === d.id && g.time < s.comboUntil) {
-            g.award(10000); g.message('DRAGON COMBO! +10,000', { big: true });
+            g.award(10000); s.treasureLit = true; g.message('DRAGON COMBO · TREASURE LIT', { big: true });
             s.combo = null;
           } else {
             g.message(d.name);

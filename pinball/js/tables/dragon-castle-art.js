@@ -81,7 +81,6 @@ export function drawPlayfieldArt(ctx, T) {
   label(ctx, 'CASTLE', 425, 270, 13, '#ffd9a0', 0);
   label(ctx, 'ORBIT', 46, 560, 12, '#bfe8ff', -Math.PI / 2);
   label(ctx, 'ORBIT', 519, 560, 12, '#bfe8ff', Math.PI / 2);
-  label(ctx, 'CASTLE GATE', 282.5, 690, 12, '#ffd76a', 0);
 
   // Inlane / outlane markings
   for (const [x, txt] of [[37, 'OUT'], [528, 'OUT'], [78, 'IN'], [487, 'IN']]) label(ctx, txt, x, 860, 10, 'rgba(255,230,190,0.6)', -Math.PI / 2);
