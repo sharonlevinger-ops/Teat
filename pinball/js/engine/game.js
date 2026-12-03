@@ -195,6 +195,7 @@ export class Game {
     const P = this.table.plunger;
     const c = Math.max(0.08, this.plungerCharge);
     const speed = P.minSpeed + (P.maxSpeed - P.minSpeed) * c;
+    this.lastLaunchPower = c;
     this.ball.mode = 'free';
     this.ball.y = P.rest[1]; // the pulled-back position is visual only
     this.ball.vx = 0;
@@ -416,7 +417,9 @@ export class Game {
       return;
     }
     if (!st.back && st.s >= st.r.path.length) {
-      const ex = st.r.def.exitVelocity;
+      const ex = typeof def.exitVelocity === 'function' ? def.exitVelocity(this) : def.exitVelocity;
+      const at = typeof def.exitAt === 'function' ? def.exitAt(this) : def.exitAt;
+      if (at) { b.x = at[0]; b.y = at[1]; }
       b.mode = 'free';
       b.vx = ex[0]; b.vy = ex[1];
       st.r.flash = 0.6;

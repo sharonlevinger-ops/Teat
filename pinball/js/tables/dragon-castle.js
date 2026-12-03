@@ -48,8 +48,8 @@ const table = {
     { points: [[93, 1128], [92, 1195], guideTo([92, 1195], pivotL, FL.r0)], r: 4 },
     // Ramp mouths: DRAWBRIDGE | BUMPERS | arrow lane into the bumper pit
     { points: [[86, 840], [202, 840]], r: 4 },
-    { points: [[143, 840], [143, 905]], r: 4 },
-    { points: [[202, 840], [202, 905]], r: 4 },
+    { points: [[143, 840], [143, 868]], r: 4 },
+    { points: [[202, 840], [202, 872]], r: 4 },
     // Arrow lane right wall + bumper pit left wall and back arch
     { points: [[250, 905], [250, 760]], r: 4 },
     { points: [[202, 840], [202, 640], [214, 610], [250, 594], [320, 588], [392, 594], [440, 614], [452, 640]], r: 4 },
@@ -58,7 +58,6 @@ const table = {
     { points: [[452, 640], [462, 604], [495, 588], [528, 604], [530, 640], [530, 872]], r: 4 },
     // TREASURY mouth
     { points: [[530, 840], [608, 840]], r: 4 },
-    { points: [[590, 840], [590, 905]], r: 4 },
     // Right side = plunger lane inner wall
     { points: [[620, 1424], [606, 905], [603, 640]], r: 4 },
     // Plunger lane outer wall + cap
@@ -120,8 +119,8 @@ const table = {
 
   ramps: [
     {
-      id: 'drawbridge', name: 'DRAWBRIDGE', minSpeed: 560, score: 5000,
-      entry: { x1: 90, x2: 139, y1: 846, y2: 900 },
+      id: 'drawbridge', name: 'DRAWBRIDGE', minSpeed: 500, score: 5000,
+      entry: { x1: 88, x2: 145, y1: 846, y2: 930 },
       // up the left ramp, across under the dragon, down the right wireform to the right inlane
       path: [[114, 880], [112, 780], [108, 690], [114, 615], [140, 572], [190, 552], [260, 548], [330, 556],
         [415, 578], [445, 640], [458, 720], [470, 800], [505, 900], [530, 990], [540, 1060], [534, 1130]],
@@ -129,13 +128,13 @@ const table = {
     },
     {
       id: 'bumpers-ramp', name: 'BUMPERS', minSpeed: 480, score: 1500,
-      entry: { x1: 147, x2: 198, y1: 846, y2: 900 },
+      entry: { x1: 145, x2: 200, y1: 846, y2: 930 },
       path: [[172, 880], [174, 790], [184, 700], [200, 640], [228, 604], [272, 594], [318, 600]],
       exitVelocity: [-20, 90],
     },
     {
-      id: 'treasury', name: 'TREASURY', minSpeed: 560, score: 5000,
-      entry: { x1: 534, x2: 586, y1: 846, y2: 900 },
+      id: 'treasury', name: 'TREASURY', minSpeed: 500, score: 5000,
+      entry: { x1: 532, x2: 604, y1: 846, y2: 930 },
       // up the right ramp into the castle gate, back down the left wireform to the left inlane
       path: [[560, 880], [570, 780], [586, 700], [598, 620], [592, 568], [560, 548], [515, 530], [493, 512],
         [462, 540], [420, 566], [360, 598], [318, 650], [290, 740], [262, 840], [240, 920], [205, 995], [160, 1060], [134, 1130]],
@@ -153,12 +152,20 @@ const table = {
       id: 'launch', name: '', minSpeed: 300, score: 0, silent: true,
       entry: { x1: 600, x2: 668, y1: 560, y2: 660 },
       path: [[628, 640], [622, 590], [596, 560], [545, 548], [470, 556], [410, 576], [356, 600]],
-      exitVelocity: [-70, 110],
+      // the plunger strength aims the skill shot: softer drops into R, medium I, harder F
+      exitAt: (g) => {
+        const k = Math.max(0, Math.min(1, (g.lastLaunchPower - 0.6) / 0.4));
+        return [376 - 126 * k + (Math.random() - 0.5) * 8, 606];
+      },
+      exitVelocity: [0, 120],
     },
   ],
 
   // Glow spots over the painted arrow inserts.
   lamps: [
+    // skill-shot target: the blinking lane to aim the plunge at
+    ...[273, 313, 350].map((x, i) => ({ x, y: 648 + i, style: 'glow', color: '#7fd4ff', blink: true,
+      lit: (g, s) => s.skillArmed && s.skillLane === i && (g.ball.mode === 'plunger' || g.time < s.skillUntil || g.ball.mode === 'ramp') })),
     { x: 114, y: 905, style: 'glow', color: '#ffb340', lit: (g, s) => s.combo === 'drawbridge' || !s.combo, blink: true },
     { x: 172, y: 912, style: 'glow', color: '#ff8a1e', lit: () => true, blink: true },
     { x: 228, y: 818, style: 'glow', color: '#ffd76a', lit: () => true },
@@ -175,10 +182,11 @@ const table = {
       switch (type) {
         case 'newBall':
           s.skillLane = Math.floor(Math.random() * 3);
+          s.skillArmed = true;
           g.lanes.forEach((l) => (l.lit = false));
           break;
         case 'ramp':
-          if (d.id === 'launch') { s.skillUntil = g.time + 2.5; break; }
+          if (d.id === 'launch') { s.skillUntil = g.time + 1.6; break; }
           if (d.id === 'bumpers-ramp') { g.message('BUMPERS'); break; }
           if (d.id === 'castle') { this.onEvent(g, 'castle-ramp', d, s); break; }
           {
@@ -197,8 +205,8 @@ const table = {
           g.rotateLanes('top', d.side === 'right' ? 1 : -1);
           break;
         case 'lane':
-          if (g.time < s.skillUntil) {
-            s.skillUntil = 0;
+          if (g.time < s.skillUntil && s.skillArmed) {
+            s.skillUntil = 0; s.skillArmed = false; // only the first lane after the plunge counts
             const idx = g.lanes.findIndex((l) => l.def.id === d.id);
             if (idx === s.skillLane) { g.award(20000, 'SKILL SHOT'); g.message('SKILL SHOT!', { big: true }); }
           }
