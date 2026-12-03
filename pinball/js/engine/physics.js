@@ -111,7 +111,7 @@ export class PhysicsWorld {
     const [cx, cy, t] = closestOnSegment(ball.x, ball.y, s.ax, s.ay, s.bx, s.by);
     let dx = ball.x - cx, dy = ball.y - cy;
     // A ball can't balance forever on the very tip of a post: tiny real-world imperfection.
-    if ((t === 0 || t === 1) && Math.abs(dx) < 0.5) dx += (Math.random() - 0.5) * 0.6;
+    if ((t === 0 || t === 1) && Math.abs(dx) < 0.5) dx = (Math.random() < 0.5 ? -0.5 : 0.5);
     const minD = R + s.r;
     const d2 = dx * dx + dy * dy;
     if (d2 >= minD * minD || d2 < 1e-9) return;
@@ -131,7 +131,11 @@ export class PhysicsWorld {
       let e = impact < this.restingThreshold ? 0 : s.e;
       ball.vx -= (1 + e) * vn * nx;
       ball.vy -= (1 + e) * vn * ny;
-      this._friction(ball, nx, ny, (1 + e) * impact);
+      // On the rounded tip of a post/wall end the ball rolls rather than slides: no Coulomb friction,
+      // so a ball resting on top always rolls off (it could otherwise balance there forever).
+      const onCap = t === 0 || t === 1;
+      if (!onCap) this._friction(ball, nx, ny, (1 + e) * impact);
+      else if (ny < -0.7 && Math.abs(ball.vx) < 40) ball.vx += (nx >= 0 ? 1 : -1) * 18; // roll off the top
       if (s.kick && impact > 60) {
         // Active kicker (slingshot): force a strong outgoing normal speed.
         const out = ball.vx * nx + ball.vy * ny;

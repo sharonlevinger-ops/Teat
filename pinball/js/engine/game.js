@@ -36,7 +36,7 @@ export class Game {
   get plungerBall() { return this.balls.find(b => b.mode === 'plunger'); }
   get ballsInPlay() { return this.balls.filter(b => b.mode !== 'gone').length; }
   _makeBall(x, y, mode = 'free') {
-    return { id: ++this._ballSeq, x, y, vx: 0, vy: 0, mode, ramp: null, hold: null, ins: new Set(), stuckT: 0, anchor: null, auto: 0 };
+    return { id: ++this._ballSeq, x, y, z: 0, rampSpeed: 0, vx: 0, vy: 0, mode, ramp: null, hold: null, ins: new Set(), stuckT: 0, anchor: null, auto: 0 };
   }
 
   // ---------- setup ----------
@@ -433,7 +433,8 @@ export class Game {
         if (sp >= (r.def.minSpeed ?? 800)) {
           b.ins.add(r);
           b.mode = 'ramp';
-          b.ramp = { r, s: 0, speed: Math.max(650, Math.min(1150, sp * 0.75)) };
+          const v0 = Math.max(700, Math.min(1250, sp * 0.8));
+          b.ramp = { r, s: 0, v0, speed: v0 };
           this.emit('rampEnter', { id: r.def.id, name: r.def.name, silent: !!r.def.silent });
           return;
         }
@@ -466,14 +467,29 @@ export class Game {
     g.forEach((x, i) => (x.lit = lit[(i - dir + g.length) % g.length]));
   }
 
+  /** Height of a ramp (0 = playfield, 1 = top) at fraction u of its length. */
+  _rampHeight(def, u) {
+    const ss = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    if (def.hold || def.profile === 'climb') return ss(u / 0.85);       // climbs all the way to a stop
+    const up = def.rise ?? 0.3, down = def.fall ?? 0.3;                  // arch: up, across, down
+    return Math.min(ss(u / up), ss((1 - u) / down));
+  }
+
   _rampTravel(b, dt) {
-    const st = b.ramp, def = st.r.def;
+    const st = b.ramp, def = st.r.def, L = st.r.path.length;
+    // energy: slower near the top of the climb, faster on the way down
+    const h = this._rampHeight(def, st.s / L);
+    const vt = Math.max(380, st.v0 * (def.topSpeed ?? 0.5));
+    st.speed = Math.sqrt(vt * vt + (st.v0 * st.v0 - vt * vt) * (1 - h));
+    b.z = h * (def.height ?? 1);
+    b.rampSpeed = st.speed;
     st.s += (st.back ? -1 : 1) * st.speed * dt;
     const p = samplePath(st.r.path, st.s);
     b.x = p.x; b.y = p.y;
     if (!st.back && def.hold && st.s >= st.r.path.length) {
       st.s = st.r.path.length;
       b.mode = 'held';
+      b.rampSpeed = 0;
       b.hold = { t: def.hold, ramp: st };
       st.r.flash = 0.6;
       this.award(def.score ?? 5000, def.name);
@@ -483,7 +499,7 @@ export class Game {
     if (st.back && st.s <= 0) {
       const ex = def.exitVelocity;
       b.mode = 'free'; b.vx = ex[0] + (Math.random() - 0.5) * 50; b.vy = ex[1];
-      b.ins.delete(st.r); b.ramp = null;
+      b.ins.delete(st.r); b.ramp = null; b.z = 0; b.rampSpeed = 0;
       return;
     }
     if (!st.back && st.s >= st.r.path.length) {
@@ -492,6 +508,7 @@ export class Game {
       if (at) { b.x = at[0]; b.y = at[1]; }
       b.mode = 'free';
       b.vx = ex[0]; b.vy = ex[1];
+      b.z = 0; b.rampSpeed = 0;
       st.r.flash = 0.6;
       b.ins.delete(st.r);
       b.ramp = null;
@@ -519,7 +536,7 @@ export class Game {
     if (b.stuckT > (nearFlipper ? 3 : 1.5)) {
       // A held flipper cradling the ball is not "stuck".
       const cradled = Object.values(this.flippers).some(f => f.pressed && Math.hypot(b.x - f.x, b.y - f.y) < f.length + 30);
-      if (!cradled) { b.vx = (Math.random() - 0.5) * 300; b.vy = -500; this.emit('ballSearch'); }
+      if (!cradled) { this.emit('ballSearch', { x: b.x, y: b.y, vx: b.vx, vy: b.vy }); b.vx = (Math.random() - 0.5) * 300; b.vy = -500; }
       b.stuckT = 0;
     }
   }

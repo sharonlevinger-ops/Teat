@@ -13,6 +13,7 @@ export class Sfx {
       const b = this.ctx.createBuffer(1, 1, 22050); // iOS unlock
       const s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.master); s.start(0);
     } catch (e) { this.ctx = null; }
+    this._decodeClips();
   }
   _tone(type, f0, f1, dur, vol = 0.3, delay = 0) {
     if (!this.ctx || !this.enabled) return;
@@ -54,6 +55,8 @@ export class Sfx {
       case 'nudge': this._noise(0.08, 0.3, 200); break;
       case 'tilt': this._tone('square', 110, 100, 0.8, 0.25); break;
       case 'wall': this._noise(0.03, 0.08, 1200); break;
+      case 'clack': this._noise(0.04, 0.25, 3200); this._tone('square', 900, 500, 0.03, 0.06); break; // ball onto a ramp
+      case 'land': this._tone('sine', 120, 60, 0.12, 0.3, 0.02); this._noise(0.05, 0.18, 700); break;  // ball drops back onto the playfield
     }
   }
 
@@ -121,5 +124,63 @@ export class Sfx {
       this._next += step;
       this._step++;
     }
+  }
+
+  // ---------- recorded clips (voice callouts) ----------
+  /** Fetch clips now; they are decoded once the audio context exists. */
+  preloadClips(map) {
+    this._clipData = this._clipData || {};
+    this.clips = this.clips || {};
+    for (const [key, url] of Object.entries(map)) {
+      fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).then((buf) => { if (buf) { this._clipData[key] = buf; this._decodeClips(); } }).catch(() => {});
+    }
+  }
+  _decodeClips() {
+    if (!this.ctx || !this._clipData) return;
+    for (const [key, buf] of Object.entries(this._clipData)) {
+      delete this._clipData[key];
+      const done = (audio) => { this.clips[key] = audio; };
+      try {
+        const p = this.ctx.decodeAudioData(buf, done, () => {});
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) { /* ignore */ }
+    }
+  }
+  hasClip(key) { return !!this.clips?.[key]; }
+  playClip(key, vol = 1) {
+    const buf = this.clips?.[key];
+    if (!this.ctx || !this.enabled || !buf) return false;
+    if (this._voiceSrc) { try { this._voiceSrc.stop(); } catch (e) { /* ignore */ } }
+    const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    src.buffer = buf; g.gain.value = vol;
+    src.connect(g); g.connect(this.master);
+    src.start();
+    this._voiceSrc = src;
+    // duck the music under the announcer
+    if (this.musicBus && this.musicOn) {
+      const t = this.ctx.currentTime;
+      this.musicBus.gain.cancelScheduledValues(t);
+      this.musicBus.gain.setTargetAtTime(0.18, t, 0.05);
+      this.musicBus.gain.setTargetAtTime(0.55, t + buf.duration, 0.3);
+    }
+    return true;
+  }
+
+  // ---------- rolling rumble while a ball rides a ramp ----------
+  roll(speed) {
+    if (!this.ctx) return;
+    if (!this._roll) {
+      const n = this.ctx.sampleRate * 1.5, buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < n; i++) { last = last * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = last * 6; }
+      const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 400;
+      const g = this.ctx.createGain(); g.gain.value = 0;
+      src.connect(f); f.connect(g); g.connect(this.master); src.start();
+      this._roll = { f, g };
+    }
+    const t = this.ctx.currentTime, on = speed > 0 && this.enabled;
+    this._roll.g.gain.setTargetAtTime(on ? Math.min(0.5, 0.15 + speed / 3000) : 0, t, on ? 0.03 : 0.08);
+    if (on) this._roll.f.frequency.setTargetAtTime(220 + speed * 0.55, t, 0.05);
   }
 }

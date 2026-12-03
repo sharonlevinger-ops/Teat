@@ -161,7 +161,7 @@ const table = {
     },
     {
       // up the stone path, across the drawbridge plank and into the castle gate; then back out
-      id: 'castle', name: 'CASTLE', minSpeed: 220, score: 2500, hold: 1.1,
+      id: 'castle', name: 'CASTLE', minSpeed: 220, score: 2500, hold: 1.1, topSpeed: 0.3,
       entry: { x1: 458, x2: 526, y1: 600, y2: 664 },
       path: [[495, 640], [494, 604], [488, 572], [478, 548], [484, 524], [493, 506]],
       exitVelocity: [0, 380],
@@ -223,6 +223,14 @@ const table = {
     saucer: { ring: '#ffb34a' },
     rampRails: { rail: '#c9d1da', shadow: 'rgba(0,0,0,0.38)', base: 'rgba(40,46,56,0.32)', tie: '#7d858f' },
     drawDynamic: drawDynamicArt,
+    // recorded announcer lines (assets/voice/<slug>.mp3)
+    voice: {
+      dir: 'assets/voice',
+      lines: ['Ball saved', 'Game over', 'Shoot again!', "Wizard mode! The dragon's hoard!", 'Dragon loop!', 'Extra ball is lit',
+        'Extra ball!', 'Jackpot!', 'Multiball!', 'Skill shot!', 'Super jackpot is lit', 'Super jackpot!', 'The dragon awakes!',
+        'The dragon is slain!', 'The gates are broken. Lock is lit!', 'Ball 1 locked', 'Ball 2 locked', 'Super combo!',
+        'Tilt!', 'Danger!', 'Second chance!', 'Treasure!', 'Dragon combo!', 'Welcome to Dragon and Castle!', 'Voice on'],
+    },
   },
 };
 

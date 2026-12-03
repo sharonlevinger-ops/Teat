@@ -37,7 +37,7 @@ const run = (g, s) => { for (let i = 0; i < s * 60; i++) g.update(1 / 60); };
     const g = new Game(table); g.start(1); g.on((t, d) => { if (t === 'ramp' || t === 'orbit') found[d.id] = (found[d.id] || 0) + 1; });
     const f = g.flippers[side]; const px = side === 'left' ? 255 + x * 1.5 : 433 - x * 1.5;
     Object.assign(g.ball, { mode: 'free', x: px, y: 1260, vx: 0, vy: 50 });
-    run(g, delay / 60); g.setFlipper(side, true); run(g, 1.2); }
+    run(g, delay / 60); g.setFlipper(side, true); run(g, 2.6); }
   for (const id of ['drawbridge', 'bumpers-ramp', 'castle', 'treasury', 'bumpers', 'loop-l', 'loop-r']) ok(found[id] > 0, `shot "${id}" makeable from a flipper (${found[id] || 0} hits in sweep)`); }
 // 9. Quest: gates -> lock x2 -> multiball -> jackpot -> dragon -> slain
 { const g = new Game(table); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 2);
@@ -67,4 +67,4 @@ const run = (g, s) => { for (let i = 0; i < s * 60; i++) g.update(1 / 60); };
 // 11. Multiball ball save serves a replacement ball
 { const g = new Game(table); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 1);
   g.addBall(495, 650, 0, 360); g.ballSave = 5; Object.assign(g.balls[1], { x: 342, y: 1500, vx: 0, vy: 0 }); run(g, 0.2);
-  ok(g.ballsInPlay === 2 && !!g.plungerBall, 'multiball ball save serves a replacement'); run(g, 3); ok(!g.plungerBall, 'replacement auto-launches'); }
+  ok(g.ballsInPlay === 2 && !!g.plungerBall, 'multiball ball save serves a replacement'); g.ballSave = 0; let launched = false; g.on(t => { if (t === 'launch') launched = true; }); run(g, 1.5); ok(launched, 'replacement auto-launches'); }

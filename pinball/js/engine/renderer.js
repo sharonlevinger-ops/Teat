@@ -220,10 +220,12 @@ export class Renderer {
     this._drawBumpers(ctx);
     this._drawPlunger(ctx);
     for (const f of Object.values(g.flippers)) this._drawFlipper(ctx, f);
-    for (const x of g.balls) if (x.mode === 'free' || x.mode === 'plunger' || x.mode === 'held') this._drawBall(ctx, x.x, x.y, 1);
+    for (const x of g.balls) if (x.mode === 'free' || x.mode === 'plunger') this._drawBall(ctx, x.x, x.y, 1, 0);
+    // balls up on a ramp (or stopped in the castle): their shadow falls on the playfield below the ramp art
+    for (const x of g.balls) if (x.mode === 'ramp' || x.mode === 'held') this._drawShadow(ctx, x.x, x.y, x.z || 0);
     if (this.layers.over) ctx.drawImage(this.layers.over, 0, 0, T.width, T.height);
     this._drawRampFlash(ctx);
-    for (const x of g.balls) if (x.mode === 'ramp') this._drawBall(ctx, x.x, x.y, 1.18);
+    for (const x of g.balls) if (x.mode === 'ramp' || x.mode === 'held') this._drawBall(ctx, x.x, x.y, 1 + 0.26 * (x.z || 0), x.z || 0, true);
   }
 
   _glow(ctx, x, y, r, color, alpha = 1) {
@@ -472,10 +474,28 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawBall(ctx, x, y, scale) {
+  // Shadow of a raised ball: drifts away, grows softer and fainter the higher the ball is.
+  _drawShadow(ctx, x, y, z) {
+    const r = this.game.ballRadius * (1 + 0.35 * z);
+    const sx = x + 3 + 16 * z, sy = y + 5 + 26 * z;
+    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * 1.25);
+    g.addColorStop(0, `rgba(0,0,0,${0.78 - 0.18 * z})`);
+    g.addColorStop(0.65, `rgba(0,0,0,${0.5 - 0.12 * z})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(sx, sy, r * 1.25, 0, Math.PI * 2); ctx.fill();
+  }
+
+  _drawBall(ctx, x, y, scale, z = 0, raised = false) {
     const th = this.T.theme.ball, r = this.game.ballRadius * scale;
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.beginPath(); ctx.arc(x + 3 * scale * scale, y + 5 * scale * scale, r, 0, Math.PI * 2); ctx.fill();
+    if (!raised) {
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath(); ctx.arc(x + 3, y + 5, r, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // contact shadow on the ramp itself
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.arc(x + 2, y + 3, r * 0.95, 0, Math.PI * 2); ctx.fill();
+    }
     const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
     g.addColorStop(0, th.light); g.addColorStop(0.45, th.mid); g.addColorStop(1, th.dark);
     ctx.fillStyle = g;

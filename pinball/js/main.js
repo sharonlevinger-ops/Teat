@@ -32,8 +32,13 @@ function pickVoice() {
 }
 if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 let lastSay = 0;
+// recorded announcer clips (assets/voice/<slug>.mp3); speech synthesis is only the fallback
+const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+if (table.theme.voice) sfx.preloadClips(Object.fromEntries(table.theme.voice.lines.map((t) => [slug(t), `${table.theme.voice.dir}/${slug(t)}.mp3`])));
 function say(text) {
-  if (!text || !voiceOn || !sfx.enabled || !window.speechSynthesis) return;
+  if (!text || !voiceOn || !sfx.enabled) return;
+  if (sfx.playClip(slug(text))) return;
+  if (!window.speechSynthesis) return;
   const now = performance.now();
   if (now - lastSay < 700) speechSynthesis.cancel();
   lastSay = now;
@@ -243,7 +248,8 @@ game.on((type, d) => {
       sfx.play('launch');
       if (game.ballSave >= (table.ballSaveSeconds ?? 10) - 0.1) showMessage(`BALL SAVE ${table.ballSaveSeconds ?? 10}s`, false, 1.4);
       break;
-    case 'ramp': if (!d.silent) sfx.play('ramp'); break;
+    case 'ramp': if (!d.silent) sfx.play('ramp'); sfx.play('land'); break;
+    case 'rampEnter': sfx.play('clack'); break;
     case 'kickback': sfx.play('launch'); renderer.shake = 0.6; break;
     case 'saucer': sfx.play('saucer'); break;
     case 'wallHit': sfx.play('wall'); break;
@@ -254,8 +260,8 @@ game.on((type, d) => {
     case 'shootAgain': showMessage('SHOOT AGAIN!', true, 2); say('Shoot again!'); break;
     case 'start': hideBonus(); sfx.startMusic(); break;
     case 'nudge': renderer.shake = 1; sfx.play('nudge'); break;
-    case 'tiltWarning': showMessage('DANGER!', true, 1); break;
-    case 'tilt': showMessage('TILT', true, 3); sfx.play('tilt'); renderer.shake = 1.5; break;
+    case 'tiltWarning': showMessage('DANGER!', true, 1); say('Danger!'); break;
+    case 'tilt': showMessage('TILT', true, 3); sfx.play('tilt'); renderer.shake = 1.5; say('Tilt!'); break;
     case 'ballSaved': showMessage('BALL SAVED', true); say('Ball saved'); break;
     case 'drain': sfx.play('drain'); if (!game.tilted) showMessage('BALL LOST'); break;
     case 'newBall': if (game.state === 'playing') showMessage((d.players > 1 ? `PLAYER ${d.player} · ` : '') + 'BALL ' + d.ball, d.players > 1, 1.6); break;
@@ -285,7 +291,7 @@ const help = `
   </div>`;
 
 const actions = {
-  start: () => { closeOverlay(); sfx.unlock(); game.start(playerCount); },
+  start: () => { closeOverlay(); sfx.unlock(); game.start(playerCount); setTimeout(() => say('Welcome to Dragon and Castle!'), 300); },
   p1: () => setPlayers(1), p2: () => setPlayers(2), p3: () => setPlayers(3), p4: () => setPlayers(4),
   resume: () => { closeOverlay(); game.paused = false; },
   restart: () => { closeOverlay(); game.start(playerCount); },
@@ -370,6 +376,9 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (game.state === 'playing') { game.update(dt); if (!game.paused) checkDaily(dt); }
+  // rolling rumble follows the fastest ball riding a ramp
+  const rolling = game.state === 'playing' && !game.paused ? Math.max(0, ...game.balls.map((b) => (b.mode === 'ramp' ? b.rampSpeed : 0))) : 0;
+  sfx.roll(rolling);
   renderer.render(dt);
   updateHud();
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) msgEl.className = ''; }
@@ -396,4 +405,4 @@ async function boot() {
   requestAnimationFrame(frame);
 }
 boot();
-window.__pinball = { game, renderer, input }; // handy for debugging
+window.__pinball = { game, renderer, input, sfx }; // handy for debugging

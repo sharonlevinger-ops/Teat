@@ -11,7 +11,7 @@ for (let n = 0; n < GAMES; n++) {
   const g = new Game(table);
   g.on((t, d) => {
     agg.events[t] = (agg.events[t] || 0) + 1;
-    if (t === 'ballSearch') agg.stuck.push([Math.round(g.ball.x), Math.round(g.ball.y)]);
+    if (t === 'ballSearch') agg.stuck.push([Math.round(d.x), Math.round(d.y), Math.round(d.vx), Math.round(d.vy)]);
     if (t === 'ramp' || t === 'orbit') agg.events[t + ':' + d.id] = (agg.events[t + ':' + d.id] || 0) + 1;
   });
   g.start(1 + (n % 2));

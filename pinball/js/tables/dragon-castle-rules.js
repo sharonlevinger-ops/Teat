@@ -60,7 +60,7 @@ export const rules = {
         if (s.stage === 'dragon') damage(g, s, 10);
         break;
       case 'kickback':
-        g.message('SECOND CHANCE!', { big: true });
+        g.message('SECOND CHANCE!', { big: true, say: 'Second chance!' });
         break;
       case 'bumper':
         s.bumperHits++; s.stats.bumpers++; s.ball.bumpers++;
@@ -136,7 +136,7 @@ function majorShot(g, s, d) {
     const other = id === 'drawbridge' ? 'treasury' : 'drawbridge';
     if (s.side === id && g.time < s.sideUntil) {
       g.award(10000); s.treasureLit = true; s.side = null;
-      g.message('DRAGON COMBO · TREASURE LIT', { big: true });
+      g.message('DRAGON COMBO · TREASURE LIT', { big: true, say: 'Dragon combo!' });
     } else {
       g.message(d.name);
       s.side = other; s.sideUntil = g.time + 7;
@@ -160,7 +160,7 @@ function castleShot(g, s, d) {
     g.awardExtraBall();
     g.message('EXTRA BALL!', { big: true, say: 'Extra ball!' });
   }
-  if (s.treasureLit) { s.treasureLit = false; g.award(15000); g.addMultiplier(1); g.message(`TREASURE! ${g.multiplier}X`, { big: true }); }
+  if (s.treasureLit) { s.treasureLit = false; g.award(15000); g.addMultiplier(1); g.message(`TREASURE! ${g.multiplier}X`, { big: true, say: 'Treasure!' }); }
 
   if (s.stage !== 'siege') { if (!s.extraLit) g.message('CASTLE'); return; }
   if (s.locks < 2) {
