@@ -52,7 +52,9 @@ export function drawDynamicArt(ctx, T, g, t) {
   // Torches flicker
   for (const [x, y] of TORCHES) glow(ctx, x, y, 22 + 4 * Math.sin(t * 9 + x), `rgba(255,160,50,${0.16 + 0.08 * Math.sin(t * 13 + y)})`);
   // Rune circle at the drain pulses blue
-  glow(ctx, 342, 1365, 60, `rgba(80,150,255,${0.10 + 0.06 * Math.sin(t * 1.7)})`);
+  // ...and blazes while the 15 s ball save is active
+  const save = g.ballSave > 0 ? 0.35 + 0.25 * Math.sin(t * 6) : 0;
+  glow(ctx, 342, 1365, 60 + 30 * save, `rgba(80,150,255,${0.10 + 0.06 * Math.sin(t * 1.7) + save})`);
 
   ctx.restore();
 }

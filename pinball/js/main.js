@@ -137,7 +137,10 @@ game.on((type, d) => {
     case 'dropTarget': sfx.play('drop'); break;
     case 'standup': sfx.play('standup'); break;
     case 'lane': sfx.play('lane'); break;
-    case 'launch': sfx.play('launch'); break;
+    case 'launch':
+      sfx.play('launch');
+      if (game.ballSave >= (table.ballSaveSeconds ?? 10) - 0.1) showMessage(`BALL SAVE ${table.ballSaveSeconds ?? 10}s`, false, 1.4);
+      break;
     case 'ramp': if (!d.silent) sfx.play('ramp'); break;
     case 'kickback': sfx.play('launch'); renderer.shake = 0.6; break;
     case 'saucer': sfx.play('saucer'); break;

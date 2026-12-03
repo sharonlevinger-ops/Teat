@@ -24,7 +24,7 @@ const table = {
   viewport: { x: 0, y: 252, w: 704, h: 1268 },  // the painted HUD at the top is replaced by the real one
   balls: 3,
   maxMultiplier: 6,
-  ballSaveSeconds: 10,
+  ballSaveSeconds: 15,
   drainY: 1450,
 
   physics: { gravity: 1300, ballRadius: 11, maxSpeed: 2800, rollingFriction: 0.05, wallFriction: 0.08 },
@@ -100,7 +100,7 @@ const table = {
   // The three castle gates are only artwork (no collision).
   standups: [],
 
-  // Outlane kickbacks: one rescue per side per ball (re-lit by F-I-R too).
+  // Outlane kickbacks: one rescue per side, re-armed at the start of every ball.
   kickbacks: [
     { id: 'kickL', x1: 56, x2: 92, y1: 1150, y2: 1240, kick: [40, -1350], lamp: [74, 1128] },
     { id: 'kickR', x1: 558, x2: 614, y1: 1150, y2: 1240, kick: [-40, -1350], lamp: [572, 1128] },
@@ -205,7 +205,6 @@ const table = {
           break;
         case 'lanesComplete':
           g.addMultiplier(1); g.award(2000);
-          g.kickbacks.forEach((k) => (k.lit = true));
           g.message(`FIRE! ${g.multiplier}X`, { big: true });
           break;
         case 'standup':
