@@ -152,6 +152,14 @@ export class Renderer {
     ctx.fillStyle = g;
     ctx.fillRect(-10, -18, 26, 36);
     ctx.restore();
+    // exit end: rounded wire cap with a dark drop hole
+    const e = pts[pts.length - 1], f = pts[pts.length - 4];
+    ctx.save(); ctx.translate(e[0], e[1]); ctx.rotate(Math.atan2(e[1] - f[1], e[0] - f[0]));
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = c.rail; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, 15, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+    ctx.restore();
   }
 
   // ---------- frame ----------

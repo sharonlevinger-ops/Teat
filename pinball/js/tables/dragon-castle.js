@@ -12,7 +12,7 @@ const deg = (d) => (d * Math.PI) / 180;
 const outer = [[20, H], ...arc(300, 300, 280, Math.PI, 2 * Math.PI, 56), [580, 1060]];
 
 const leftOrbitWall = [[70, 600], [70, 345], [86, 308]];
-const leftDeflector = [[20, 640], [60, 700], [20, 722]];
+const leftDeflector = [[20, 610], [60, 725], [22, 745]];
 const leftGuide = [[55, 800], [55, 910], [184.5, 971]];
 const leftSling = [[100, 812], [150, 900], [100, 876]];
 
@@ -110,15 +110,15 @@ const table = {
       id: 'drawbridge', name: 'DRAWBRIDGE', minSpeed: 760, score: 5000,
       entry: { x1: 128, x2: 174, y1: 586, y2: 626 },
       path: [[151, 610], [140, 500], [116, 390], [108, 285], [140, 195], [215, 130], [320, 105], [420, 128],
-        [478, 190], [512, 280], [524, 400], [524, 540], [514, 670], [494, 760], [487, 790]],
-      exitVelocity: [0, 260],
+        [478, 190], [508, 270], [520, 360], [520, 455]],
+      exitVelocity: [0, 320], // drops into the right orbit lane, which feeds the right inlane
     },
     {
       id: 'treasury', name: 'TREASURY', minSpeed: 760, score: 5000,
       entry: { x1: 391, x2: 437, y1: 586, y2: 626 },
       path: [[414, 610], [428, 500], [446, 395], [440, 300], [396, 255], [320, 240], [245, 252], [180, 290],
-        [118, 350], [84, 450], [70, 570], [72, 690], [78, 790]],
-      exitVelocity: [0, 260],
+        [125, 318], [78, 360], [50, 410], [45, 455]],
+      exitVelocity: [0, 320], // drops into the left orbit lane, which feeds the left inlane
     },
   ],
 
