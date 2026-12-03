@@ -210,6 +210,7 @@ export class Renderer {
 
     th.drawDynamic?.(ctx, T, g, this.t);
     this._drawLamps(ctx);
+    this._drawKickbacks(ctx);
     this._drawLanes(ctx);
     this._drawSaucers(ctx);
     this._drawDropTargets(ctx);
@@ -239,6 +240,14 @@ export class Renderer {
   toScreen(x, y) {
     const v = this.view;
     return v ? [v.ox + x * v.s, v.oy + y * v.s, v.s] : [0, 0, 1];
+  }
+
+  _drawKickbacks(ctx) {
+    for (const k of this.game.kickbacks) {
+      const { x1, x2, y1, y2 } = k.def, cx = (x1 + x2) / 2;
+      if (k.flash > 0) this._glow(ctx, cx, (y1 + y2) / 2, 60, '#ffd27a', k.flash);
+      if (k.lit) this._glow(ctx, k.def.lamp?.[0] ?? cx, k.def.lamp?.[1] ?? y1, 20, '#7fd4ff', this._blink(1.5) ? 0.9 : 0.45);
+    }
   }
 
   _blink(rate = 3) { return Math.sin(this.t * Math.PI * 2 * rate) > 0; }

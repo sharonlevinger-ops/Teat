@@ -139,6 +139,7 @@ game.on((type, d) => {
     case 'lane': sfx.play('lane'); break;
     case 'launch': sfx.play('launch'); break;
     case 'ramp': if (!d.silent) sfx.play('ramp'); break;
+    case 'kickback': sfx.play('launch'); renderer.shake = 0.6; break;
     case 'saucer': sfx.play('saucer'); break;
     case 'wallHit': sfx.play('wall'); break;
     case 'message': showMessage(d.text, d.big); if (d.big) sfx.play('big'); break;

@@ -97,11 +97,13 @@ const table = {
 
   dropBanks: [],
 
-  // The three castle gates in the art: standup targets, solid only from the front.
-  standups: [
-    { id: 'gate1', a: [285, 870], b: [322, 870], score: 750, oneWay: [0, 1] },
-    { id: 'gate2', a: [338, 870], b: [376, 870], score: 750, oneWay: [0, 1] },
-    { id: 'gate3', a: [390, 870], b: [427, 870], score: 750, oneWay: [0, 1] },
+  // The three castle gates are only artwork (no collision).
+  standups: [],
+
+  // Outlane kickbacks: one rescue per side per ball (re-lit by F-I-R too).
+  kickbacks: [
+    { id: 'kickL', x1: 56, x2: 92, y1: 1150, y2: 1240, kick: [40, -1350], lamp: [74, 1128] },
+    { id: 'kickR', x1: 558, x2: 614, y1: 1150, y2: 1240, kick: [-40, -1350], lamp: [572, 1128] },
   ],
 
   lanes: [
@@ -110,7 +112,7 @@ const table = {
     { id: 'R', group: 'top', x: 350, y: 652, r: 12, score: 300, label: 'R' },
   ],
 
-  saucers: [{ id: 'castle', name: 'CASTLE', x: 495, y: 628, r: 14, score: 2500, hold: 1.1, eject: [0, 380], maxSpeed: 1400 }],
+  saucers: [],
 
   orbits: [
     { id: 'bumpers', name: 'BUMPERS', x: 226, y: 800, r: 20, score: 750 },
@@ -140,6 +142,13 @@ const table = {
       exitVelocity: [0, 160],
     },
     {
+      // up the stone path, across the drawbridge plank and into the castle gate; then back out
+      id: 'castle', name: 'CASTLE', minSpeed: 220, score: 2500, hold: 1.1,
+      entry: { x1: 458, x2: 526, y1: 600, y2: 664 },
+      path: [[495, 640], [494, 604], [488, 572], [478, 548], [484, 524], [493, 506]],
+      exitVelocity: [0, 380],
+    },
+    {
       // the plunger lane hands the ball over the castle into the top lanes
       id: 'launch', name: '', minSpeed: 300, score: 0, silent: true,
       entry: { x1: 600, x2: 668, y1: 560, y2: 660 },
@@ -153,7 +162,7 @@ const table = {
     { x: 114, y: 905, style: 'glow', color: '#ffb340', lit: (g, s) => s.combo === 'drawbridge' || !s.combo, blink: true },
     { x: 172, y: 912, style: 'glow', color: '#ff8a1e', lit: () => true, blink: true },
     { x: 228, y: 818, style: 'glow', color: '#ffd76a', lit: () => true },
-    { x: 491, y: 900, style: 'glow', color: '#ff5a2a', lit: (g, s) => s.treasureLit, blink: true },
+    { x: 491, y: 880, style: 'glow', color: '#ff5a2a', lit: (g, s) => s.treasureLit, blink: true },
     { x: 560, y: 905, style: 'glow', color: '#ffb340', lit: (g, s) => s.combo === 'treasury' || !s.combo, blink: true },
   ],
 
@@ -161,8 +170,8 @@ const table = {
     init: () => ({ fx: { dragon: -9, castle: -9, battle: -9 }, treasureLit: false, combo: null, comboUntil: 0, bumperHits: 0, skillLane: 1, skillUntil: 0 }),
     onEvent(g, type, d, s) {
       if (type === 'bumper' || (type === 'ramp' && d.id === 'drawbridge')) s.fx.dragon = g.time;
-      if (type === 'saucer' || (type === 'ramp' && d.id === 'treasury')) s.fx.castle = g.time;
-      if (type === 'lanesComplete' || type === 'multiplier' || type === 'standup') s.fx.battle = g.time;
+      if (type === 'ramp' && (d.id === 'castle' || d.id === 'treasury')) s.fx.castle = g.time;
+      if (type === 'lanesComplete' || type === 'multiplier' || type === 'kickback') s.fx.battle = g.time;
       switch (type) {
         case 'newBall':
           s.skillLane = Math.floor(Math.random() * 3);
@@ -171,6 +180,7 @@ const table = {
         case 'ramp':
           if (d.id === 'launch') { s.skillUntil = g.time + 2.5; break; }
           if (d.id === 'bumpers-ramp') { g.message('BUMPERS'); break; }
+          if (d.id === 'castle') { this.onEvent(g, 'castle-ramp', d, s); break; }
           {
             const other = d.id === 'drawbridge' ? 'treasury' : 'drawbridge';
             if (s.combo === d.id && g.time < s.comboUntil) {
@@ -195,6 +205,7 @@ const table = {
           break;
         case 'lanesComplete':
           g.addMultiplier(1); g.award(2000);
+          g.kickbacks.forEach((k) => (k.lit = true));
           g.message(`FIRE! ${g.multiplier}X`, { big: true });
           break;
         case 'standup':
@@ -206,7 +217,10 @@ const table = {
             g.message(`GATES BROKEN! ${g.multiplier}X`, { big: true });
           }
           break;
-        case 'saucer':
+        case 'kickback':
+          g.message('SECOND CHANCE!', { big: true });
+          break;
+        case 'castle-ramp':
           if (s.treasureLit) { s.treasureLit = false; g.award(15000); g.addMultiplier(1); g.message(`TREASURE! ${g.multiplier}X`, { big: true }); }
           else g.message('CASTLE');
           break;

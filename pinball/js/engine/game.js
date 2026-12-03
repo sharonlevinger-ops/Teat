@@ -86,6 +86,7 @@ export class Game {
       return { def: r, path: buildPath(pts), points: pts, inside: false, flash: 0 };
     });
     this.orbits = (T.orbits || []).map(o => ({ def: o, inside: false }));
+    this.kickbacks = (T.kickbacks || []).map(k => ({ def: k, inside: false, lit: true, flash: 0 }));
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -127,6 +128,7 @@ export class Game {
     this.tilted = false;
     this.ballSaveArmed = true;
     this.ballSave = 0;
+    for (const k of this.kickbacks) k.lit = true; // a second chance on each side, every ball
     for (const f of Object.values(this.flippers)) f.enabled = true;
     this.emit('newBall', { ball: this.ballNumber, player: this.current + 1, players: this.playerCount });
   }
@@ -224,7 +226,7 @@ export class Game {
     }
     const fade = (o) => { if (o.flash > 0) o.flash = Math.max(0, o.flash - dt); };
     this.bumpers.forEach(b => { fade(b); if (b.cool > 0) b.cool -= dt; });
-    this.slings.forEach(fade); this.standups.forEach(fade); this.saucers.forEach(fade); this.ramps.forEach(fade);
+    this.slings.forEach(fade); this.standups.forEach(fade); this.kickbacks.forEach(fade); this.saucers.forEach(fade); this.ramps.forEach(fade);
     for (const bank of this.dropBanks) bank.targets.forEach(fade);
     if (this.tilt > 0) this.tilt = Math.max(0, this.tilt - (this.table.nudge?.decay ?? 0.55) * dt);
     if (this.ballSave > 0 && this.ball.mode === 'free') this.ballSave = Math.max(0, this.ballSave - dt);
@@ -250,7 +252,10 @@ export class Game {
     if (b.mode === 'ramp') this._rampTravel(dt);
     else if (b.mode === 'held') {
       b.hold.t -= dt;
-      if (b.hold.t <= 0) {
+      if (b.hold.t <= 0 && b.hold.ramp) {
+        // ramp with a stop (e.g. into a castle gate): ride back down the same path
+        b.mode = 'ramp'; b.ramp = b.hold.ramp; b.ramp.back = true; b.hold = null;
+      } else if (b.hold.t <= 0) {
         const ej = b.hold.saucer.def.eject;
         b.mode = 'free';
         b.vx = ej[0] + (Math.random() - 0.5) * 60;
@@ -331,6 +336,15 @@ export class Game {
       if (ins && !o.inside && b.vy < -200) { this.award(o.def.score ?? 1000, o.def.name); this.emit('orbit', { id: o.def.id, name: o.def.name }); }
       o.inside = ins;
     }
+    for (const k of this.kickbacks) {
+      const ins = this._inside(k.def, b.x, b.y);
+      if (ins && !k.inside && b.vy > 0 && k.lit && !this.tilted) {
+        k.lit = false; k.flash = 0.8;
+        b.vx = k.def.kick[0]; b.vy = k.def.kick[1];
+        this.emit('kickback', { id: k.def.id });
+      }
+      k.inside = ins;
+    }
     for (const s of this.saucers) {
       const ins = this._inside(s.def, b.x, b.y);
       if (ins && !s.inside && Math.hypot(b.vx, b.vy) < (s.def.maxSpeed ?? 1500)) {
@@ -382,11 +396,26 @@ export class Game {
   }
 
   _rampTravel(dt) {
-    const b = this.ball, st = b.ramp;
-    st.s += st.speed * dt;
+    const b = this.ball, st = b.ramp, def = st.r.def;
+    st.s += (st.back ? -1 : 1) * st.speed * dt;
     const p = samplePath(st.r.path, st.s);
     b.x = p.x; b.y = p.y;
-    if (st.s >= st.r.path.length) {
+    if (!st.back && def.hold && st.s >= st.r.path.length) {
+      st.s = st.r.path.length;
+      b.mode = 'held';
+      b.hold = { t: def.hold, ramp: st };
+      st.r.flash = 0.6;
+      this.award(def.score ?? 5000, def.name);
+      this.emit('ramp', { id: def.id, name: def.name, silent: !!def.silent });
+      return;
+    }
+    if (st.back && st.s <= 0) {
+      const ex = def.exitVelocity;
+      b.mode = 'free'; b.vx = ex[0] + (Math.random() - 0.5) * 50; b.vy = ex[1];
+      st.r.inside = false; b.ramp = null;
+      return;
+    }
+    if (!st.back && st.s >= st.r.path.length) {
       const ex = st.r.def.exitVelocity;
       b.mode = 'free';
       b.vx = ex[0]; b.vy = ex[1];
