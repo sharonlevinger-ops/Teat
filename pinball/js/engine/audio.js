@@ -56,4 +56,70 @@ export class Sfx {
       case 'wall': this._noise(0.03, 0.08, 1200); break;
     }
   }
+
+  // ---------- background music: a small generative loop (no files) ----------
+  // intensity 0 = exploring, 1 = battle / multiball, 2 = wizard mode
+  startMusic() {
+    if (!this.ctx || this._musicTimer) return;
+    this.musicBus = this.ctx.createGain();
+    this.musicBus.gain.value = 0.0;
+    this.musicBus.connect(this.master);
+    this.intensity = this.intensity || 0;
+    this._step = 0;
+    this._next = this.ctx.currentTime + 0.1;
+    this._musicTimer = setInterval(() => this._schedule(), 30);
+    this._fadeMusic();
+  }
+  stopMusic() {
+    clearInterval(this._musicTimer); this._musicTimer = null;
+    if (this.musicBus) { try { this.musicBus.disconnect(); } catch (e) { /* ignore */ } this.musicBus = null; }
+  }
+  setIntensity(n) { this.intensity = n; }
+  _fadeMusic() {
+    if (!this.musicBus) return;
+    const v = this.musicOn && this.enabled ? 0.55 : 0;
+    this.musicBus.gain.setTargetAtTime(v, this.ctx.currentTime, 0.4);
+  }
+  set musicEnabled(v) { this.musicOn = v; this._fadeMusic(); }
+  get musicEnabled() { return !!this.musicOn; }
+  _note(type, f, t, dur, vol) {
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.musicBus);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  _hat(t, vol) {
+    const n = Math.floor(this.ctx.sampleRate * 0.04);
+    if (!this._hatBuf) {
+      this._hatBuf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
+      const d = this._hatBuf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    }
+    const src = this.ctx.createBufferSource(); src.buffer = this._hatBuf;
+    const f = this.ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000;
+    const g = this.ctx.createGain(); g.gain.value = vol;
+    src.connect(f); f.connect(g); g.connect(this.musicBus); src.start(t);
+  }
+  _schedule() {
+    if (!this.musicBus || this.ctx.state !== 'running') return;
+    const I = this.intensity || 0;
+    const bpm = [92, 124, 140][I], step = 60 / bpm / 2; // eighth notes
+    // D minor: Dm - Bb - C - A
+    const roots = [73.42, 58.27, 65.41, 55.0];
+    const chords = [[293.7, 349.2, 440], [233.1, 293.7, 349.2], [261.6, 329.6, 392], [220, 277.2, 329.6]];
+    while (this._next < this.ctx.currentTime + 0.15) {
+      const t = this._next, i = this._step % 16, bar = Math.floor(this._step / 16) % 4;
+      if (i % 2 === 0 || I > 0) this._note('triangle', roots[bar] * (i % 4 === 2 && I > 0 ? 2 : 1), t, step * 1.6, 0.16);
+      if (i % 8 === 0) this._note('sine', 55, t, 0.25, 0.32); // drum
+      if (I > 0 && i % 8 === 4) this._hat(t, 0.25);
+      if (I > 0 && i % 2 === 1) this._hat(t, 0.08);
+      if (i === 0) for (const f of chords[bar]) this._note('sine', f / 2, t, step * 15, 0.035); // pad
+      if (I === 2 || (I === 1 && i % 2 === 0)) this._note('square', chords[bar][(i >> (I === 2 ? 0 : 1)) % 3] * 2, t, step * 0.9, 0.025);
+      this._next += step;
+      this._step++;
+    }
+  }
 }

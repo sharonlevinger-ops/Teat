@@ -14,11 +14,75 @@ const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('table'), wrap = $('tablewrap');
 const hud = { score: $('hud-score'), mult: $('hud-mult'), ball: $('hud-ball'), scoreLbl: $('hud-score-lbl') };
 const overlay = $('overlay'), msgEl = $('message'), tiltEl = $('tilt');
+const questEl = $('quest'), bonusEl = $('bonus');
+const quest = { text: questEl.querySelector('.q-text'), combo: questEl.querySelector('.q-combo'), hp: questEl.querySelector('.q-hp i') };
 
 const game = new Game(table);
 const renderer = new Renderer(canvas, game);
 const sfx = new Sfx();
 sfx.enabled = storage.get('pinball.sound') !== 'off';
+sfx.musicOn = storage.get('pinball.music') !== 'off';
+let voiceOn = storage.get('pinball.voice') !== 'off';
+
+// ---------- voice callouts (speech synthesis) ----------
+let voice = null;
+function pickVoice() {
+  const vs = window.speechSynthesis?.getVoices?.() || [];
+  voice = vs.find((v) => /en-GB/i.test(v.lang) && /daniel|arthur|male/i.test(v.name)) || vs.find((v) => /en-GB/i.test(v.lang)) || vs.find((v) => /^en/i.test(v.lang)) || null;
+}
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+let lastSay = 0;
+function say(text) {
+  if (!text || !voiceOn || !sfx.enabled || !window.speechSynthesis) return;
+  const now = performance.now();
+  if (now - lastSay < 700) speechSynthesis.cancel();
+  lastSay = now;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    if (voice) u.voice = voice;
+    u.lang = voice?.lang || 'en-GB'; u.rate = 1.02; u.pitch = 0.7; u.volume = 1;
+    speechSynthesis.speak(u);
+  } catch (e) { /* ignore */ }
+}
+
+// ---------- daily challenges ----------
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+function todaysChallenges() {
+  const all = table.challenges || [];
+  if (!all.length) return [];
+  let seed = [...todayKey()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const pool = all.slice(), out = [];
+  while (out.length < Math.min(3, all.length)) {
+    seed = (seed * 1103515245 + 12345) >>> 0;
+    out.push(pool.splice(seed % pool.length, 1)[0]);
+  }
+  return out;
+}
+const dailyStoreKey = () => `pinball.daily.${table.id}.${todayKey()}`;
+const dailyDone = () => { try { return JSON.parse(storage.get(dailyStoreKey()) || '[]'); } catch (e) { return []; } };
+let dailyCheckT = 0;
+function checkDaily(dt) {
+  dailyCheckT -= dt;
+  if (dailyCheckT > 0 || !game.rules) return;
+  dailyCheckT = 0.5;
+  const done = dailyDone();
+  for (const c of todaysChallenges()) {
+    if (done.includes(c.id)) continue;
+    let ok = false;
+    try { ok = c.done(game, game.rules); } catch (e) { ok = false; }
+    if (ok) {
+      done.push(c.id); storage.set(dailyStoreKey(), JSON.stringify(done));
+      showMessage('DAILY CHALLENGE ✓', true, 2); sfx.play('big');
+    }
+  }
+}
+function dailyHtml() {
+  const list = todaysChallenges();
+  if (!list.length) return '';
+  const done = dailyDone();
+  return `<div class="daily" dir="rtl"><div class="daily-lbl">DAILY CHALLENGES · ${done.filter((id) => list.some((c) => c.id === id)).length}/${list.length}</div>
+    ${list.map((c) => `<div class="ch${done.includes(c.id) ? ' done' : ''}"><i>${done.includes(c.id) ? '✓' : '○'}</i>${c.text}</div>`).join('')}</div>`;
+}
 
 // ---------- layout ----------
 function resize() {
@@ -120,8 +184,45 @@ function updateHud() {
   const lvl = Math.min(1, game.tilt / (table.nudge?.tiltLimit ?? 3.2));
   tiltEl.style.setProperty('--lvl', lvl.toFixed(3));
   tiltEl.classList.toggle('show', lvl > 0.05 || game.tilted);
-  launchBtn.classList.toggle('ready', game.state === 'playing' && game.ball.mode === 'plunger');
+  updateQuest();
+  launchBtn.classList.toggle('ready', game.state === 'playing' && !!game.plungerBall && !game.plungerBall.auto);
 }
+
+let shownQuest = '', shownCombo = -1, shownHp = -1, intensity = -1;
+function updateQuest() {
+  const st = game.state === 'playing' && table.status ? table.status(game, game.rules) : null;
+  const key = st ? st.text + '|' + st.tone : '';
+  if (key !== shownQuest) {
+    shownQuest = key;
+    questEl.className = st ? st.tone : 'hidden';
+    if (st) quest.text.textContent = st.text;
+  }
+  const combo = st?.combo || 0;
+  if (combo !== shownCombo) {
+    shownCombo = combo;
+    quest.combo.textContent = combo ? `COMBO ×${combo}` : '';
+    quest.combo.classList.remove('on'); void quest.combo.offsetWidth;
+    quest.combo.classList.toggle('on', combo > 0);
+  }
+  const hp = st?.hp ?? -1;
+  if (hp !== shownHp) { shownHp = hp; if (hp >= 0) quest.hp.style.width = (hp * 100).toFixed(1) + '%'; }
+  // music follows the action
+  const lvl = !st ? 0 : st.tone === 'gold' ? 2 : st.tone === 'fire' || st.tone === 'dragon' ? 1 : 0;
+  if (lvl !== intensity) { intensity = lvl; sfx.setIntensity(lvl); }
+}
+
+let bonusTimers = [];
+function showBonus(d) {
+  bonusTimers.forEach(clearTimeout); bonusTimers = [];
+  bonusEl.innerHTML = `<h3>BONUS</h3>${d.lines.map(([name, n, v]) => `<div class="row"><span>${name} ${n} × ${fmt(v)}</span><b>${fmt(n * v)}</b></div>`).join('')}
+    ${d.mult > 1 ? `<div class="row"><span>MULTIPLIER</span><b>× ${d.mult}</b></div>` : ''}
+    <div class="row total"><span>TOTAL</span><b>${fmt(d.total)}</b></div>`;
+  bonusEl.classList.add('show');
+  const rows = [...bonusEl.querySelectorAll('.row')];
+  rows.forEach((r, i) => bonusTimers.push(setTimeout(() => { r.classList.add('in'); sfx.play(r.classList.contains('total') ? 'big' : 'lane'); }, 350 + i * 330)));
+  bonusTimers.push(setTimeout(() => bonusEl.classList.remove('show'), 700 + rows.length * 330 + 1300));
+}
+function hideBonus() { bonusTimers.forEach(clearTimeout); bonusTimers = []; bonusEl.classList.remove('show'); }
 
 let msgTimer = 0;
 function showMessage(text, big = false, dur = 1.6) {
@@ -146,14 +247,19 @@ game.on((type, d) => {
     case 'kickback': sfx.play('launch'); renderer.shake = 0.6; break;
     case 'saucer': sfx.play('saucer'); break;
     case 'wallHit': sfx.play('wall'); break;
-    case 'message': showMessage(d.text, d.big); if (d.big) sfx.play('big'); break;
+    case 'message': showMessage(d.text, d.big); if (d.big) sfx.play('big'); say(d.say); break;
+    case 'bonus': showBonus(d); break;
+    case 'ballAdded': sfx.play('launch'); break;
+    case 'extraBall': sfx.play('big'); break;
+    case 'shootAgain': showMessage('SHOOT AGAIN!', true, 2); say('Shoot again!'); break;
+    case 'start': hideBonus(); sfx.startMusic(); break;
     case 'nudge': renderer.shake = 1; sfx.play('nudge'); break;
     case 'tiltWarning': showMessage('DANGER!', true, 1); break;
     case 'tilt': showMessage('TILT', true, 3); sfx.play('tilt'); renderer.shake = 1.5; break;
-    case 'ballSaved': showMessage('BALL SAVED', true); break;
+    case 'ballSaved': showMessage('BALL SAVED', true); say('Ball saved'); break;
     case 'drain': sfx.play('drain'); if (!game.tilted) showMessage('BALL LOST'); break;
     case 'newBall': if (game.state === 'playing') showMessage((d.players > 1 ? `PLAYER ${d.player} · ` : '') + 'BALL ' + d.ball, d.players > 1, 1.6); break;
-    case 'gameOver': setTimeout(() => showGameOver(d), 600); break;
+    case 'gameOver': setTimeout(() => showGameOver(d), 600); say('Game over'); break;
   }
 });
 
@@ -174,17 +280,28 @@ const help = `
     <div><b>Nudge</b> — החלקה מהירה של אצבע כלפי מעלה. יותר מדי = TILT</div>
     <div><b>Pass &amp; Play</b> — עד 4 שחקנים על אותו אייפון, מתחלפים בכל כדור</div>
     <div><b>מצלמה</b> — כפתור המצלמה מחליף בין קלאסי, 3D ומעקב</div>
+    <div><b>המסע</b> — ⚔ פרצו את השערים (זריקות לרמפות) ← 🏰 נעלו 2 כדורים בטירה ← הזריקה השלישית מפעילה <b>Multiball</b> (Jackpot בטירה, Super Jackpot ב-Dragon Loop) ← 🐉 הביסו את הדרקון ← אחרי שני דרקונים: 💰 <b>Dragon's Hoard</b></div>
+    <div><b>קומבו</b> — זריקות רצופות תוך 4 שניות. <b>Extra Ball</b> נדלק בטירה אחרי ניצחון על הדרקון או 5 לולאות</div>
   </div>`;
 
 const actions = {
-  start: () => { closeOverlay(); game.start(playerCount); },
+  start: () => { closeOverlay(); sfx.unlock(); game.start(playerCount); },
   p1: () => setPlayers(1), p2: () => setPlayers(2), p3: () => setPlayers(3), p4: () => setPlayers(4),
   resume: () => { closeOverlay(); game.paused = false; },
   restart: () => { closeOverlay(); game.start(playerCount); },
   menu: () => showStart(),
   sound: () => {
-    sfx.enabled = !sfx.enabled; storage.set('pinball.sound', sfx.enabled ? 'on' : 'off');
+    sfx.enabled = !sfx.enabled; storage.set('pinball.sound', sfx.enabled ? 'on' : 'off'); sfx._fadeMusic();
     const b = overlay.querySelector('[data-act=sound]'); if (b) b.textContent = 'SOUND: ' + (sfx.enabled ? 'ON' : 'OFF');
+  },
+  music: () => {
+    sfx.musicEnabled = !sfx.musicEnabled; storage.set('pinball.music', sfx.musicEnabled ? 'on' : 'off');
+    const b = overlay.querySelector('[data-act=music]'); if (b) b.textContent = 'MUSIC: ' + (sfx.musicEnabled ? 'ON' : 'OFF');
+  },
+  voice: () => {
+    voiceOn = !voiceOn; storage.set('pinball.voice', voiceOn ? 'on' : 'off');
+    const b = overlay.querySelector('[data-act=voice]'); if (b) b.textContent = 'VOICE: ' + (voiceOn ? 'ON' : 'OFF');
+    say(voiceOn ? 'Voice on' : '');
   },
 };
 
@@ -199,31 +316,37 @@ const playerChips = () => `
 
 function showStart() {
   openOverlay(`
-    <div class="card">
+    <div class="card scroll">
       <h1>DRAGON<span>&amp;</span>CASTLE</h1>
       <div class="sub">PINBALL</div>
       <div class="hs">HIGH SCORE<b>${fmt(game.highScore)}</b></div>
       ${playerChips()}
       <button class="big-btn" data-act="start">PLAY</button>
+      ${dailyHtml()}
       ${help}
     </div>`);
 }
 function pause() {
   game.paused = true;
   openOverlay(`
-    <div class="card">
+    <div class="card scroll">
       <h2>PAUSED</h2>
       <div class="hs">HIGH SCORE<b>${fmt(game.highScore)}</b></div>
       <button class="big-btn" data-act="resume">RESUME</button>
       <button class="btn" data-act="restart">RESTART</button>
       <button class="btn" data-act="menu">MAIN MENU</button>
-      <button class="btn" data-act="sound">SOUND: ${sfx.enabled ? 'ON' : 'OFF'}</button>
+      <div class="toggles">
+        <button class="btn" data-act="sound">SOUND: ${sfx.enabled ? 'ON' : 'OFF'}</button>
+        <button class="btn" data-act="music">MUSIC: ${sfx.musicEnabled ? 'ON' : 'OFF'}</button>
+        <button class="btn" data-act="voice">VOICE: ${voiceOn ? 'ON' : 'OFF'}</button>
+      </div>
+      ${dailyHtml()}
       ${help}
     </div>`);
 }
 function showGameOver(d) {
   openOverlay(`
-    <div class="card">
+    <div class="card scroll">
       <h2>GAME OVER</h2>
       ${d.scores.length > 1
         ? `<div class="scores">${d.scores.map((sc, i) => `<div class="${sc === d.score ? 'win' : ''}"><span>PLAYER ${i + 1}</span><b>${fmt(sc)}</b></div>`).join('')}</div>`
@@ -231,6 +354,7 @@ function showGameOver(d) {
       ${d.isNew ? '<div class="newhs">NEW HIGH SCORE!</div>' : `<div class="hs">HIGH SCORE<b>${fmt(d.highScore)}</b></div>`}
       <button class="big-btn" data-act="restart">PLAY AGAIN</button>
       <button class="btn" data-act="menu">MAIN MENU</button>
+      ${dailyHtml()}
     </div>`);
 }
 
@@ -245,7 +369,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (game.state === 'playing') game.update(dt);
+  if (game.state === 'playing') { game.update(dt); if (!game.paused) checkDaily(dt); }
   renderer.render(dt);
   updateHud();
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) msgEl.className = ''; }

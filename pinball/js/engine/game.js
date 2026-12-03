@@ -16,6 +16,8 @@ export class Game {
     this.time = 0;
     this._acc = 0;
     this._timers = [];
+    this._ballSeq = 0;
+    this.balls = [];
     this.highScore = Number(storage.get(`pinball.hs.${table.id}`) || 0);
     this._build();
     this.resetBall();
@@ -28,6 +30,14 @@ export class Game {
   get ballNumber() { return this.player ? this.player.ball : 1; }
   get rules() { return this.player ? this.player.rules : null; }
   get playerCount() { return this.players ? this.players.length : 1; }
+
+  // Balls (multiball): this.ball is the first one, for code that only needs one.
+  get ball() { return this.balls[0]; }
+  get plungerBall() { return this.balls.find(b => b.mode === 'plunger'); }
+  get ballsInPlay() { return this.balls.filter(b => b.mode !== 'gone').length; }
+  _makeBall(x, y, mode = 'free') {
+    return { id: ++this._ballSeq, x, y, vx: 0, vy: 0, mode, ramp: null, hold: null, ins: new Set(), stuckT: 0, anchor: null, auto: 0 };
+  }
 
   // ---------- setup ----------
   _build() {
@@ -102,7 +112,7 @@ export class Game {
     this.totalBalls = this.table.balls ?? 3;
     this._timers = [];
     this.players = Array.from({ length: Math.max(1, Math.min(4, playerCount)) }, (_, i) => ({
-      id: i + 1, score: 0, ball: 1, rules: this.table.rules?.init ? this.table.rules.init(this) : {},
+      id: i + 1, score: 0, ball: 1, extraBalls: 0, rules: this.table.rules?.init ? this.table.rules.init(this) : {},
     }));
     this.current = 0;
     for (const b of this.dropBanks) this._resetBank(b);
@@ -114,10 +124,9 @@ export class Game {
 
   resetBall() {
     const p = this.table.plunger.rest;
-    this.ball = { x: p[0], y: p[1], vx: 0, vy: 0, mode: 'plunger', ramp: null, hold: null };
+    this.balls = [this._makeBall(p[0], p[1], 'plunger')];
     this.plungerCharge = 0;
     this.plungerHeld = false;
-    this.stuckTime = 0;
     if (this.multiplier === undefined) { this.multiplier = 1; this.totalBalls = this.table.balls ?? 3; this.tilt = 0; this.tilted = false; this.ballSave = 0; }
   }
 
@@ -140,6 +149,39 @@ export class Game {
     if (this.multiplier !== before) this.emit('multiplier', { value: this.multiplier });
   }
 
+  /** Put another ball in play at (x, y) with velocity (vx, vy) — multiball. */
+  addBall(x, y, vx = 0, vy = 0) {
+    const b = this._makeBall(x, y, 'free');
+    b.vx = vx; b.vy = vy;
+    this.balls.push(b);
+    this.emit('ballAdded', { count: this.ballsInPlay });
+    return b;
+  }
+
+  /** Serve a new ball to the plunger; auto = seconds until it launches by itself. */
+  serveBall(auto = 0) {
+    if (this.state !== 'playing') return;
+    if (this.plungerBall) { this.after(0.8, () => this.serveBall(auto)); return; }
+    const p = this.table.plunger.rest;
+    const b = this._makeBall(p[0], p[1], 'plunger');
+    b.auto = auto;
+    this.balls.push(b);
+    this.plungerCharge = 0;
+  }
+
+  /** Take a ball off the table (e.g. locked in the castle). Serves a new one if none are left. */
+  lockBall(b) {
+    b.mode = 'gone';
+    this.balls = this.balls.filter(x => x !== b);
+    if (!this.balls.length) this.serveBall(1.2);
+  }
+
+  awardExtraBall() {
+    if (!this.player) return;
+    this.player.extraBalls++;
+    this.emit('extraBall', {});
+  }
+
   award(points, label) {
     if (this.state !== 'playing' || this.tilted) return;
     const pts = Math.round(points * this.multiplier);
@@ -154,7 +196,7 @@ export class Game {
     const f = this.flippers[side];
     if (!f) return;
     if (this.state !== 'playing' || this.paused) { f.pressed = false; if (side === 'right') this.plungerHeld = false; return; }
-    if (side === 'right' && this.ball.mode === 'plunger') this.setPlunger(pressed);
+    if (side === 'right' && this.plungerBall && !this.plungerBall.auto) this.setPlunger(pressed);
     if (f.pressed === pressed) return;
     f.pressed = pressed;
     if (pressed && f.enabled) this.emit('flipper', { side });
@@ -163,19 +205,19 @@ export class Game {
   setPlunger(pressed) {
     if (this.state !== 'playing' || this.paused) { this.plungerHeld = false; return; }
     if (pressed) {
-      if (this.ball.mode === 'plunger') this.plungerHeld = true;
+      if (this.plungerBall) this.plungerHeld = true;
     } else if (this.plungerHeld) {
       this.plungerHeld = false;
-      if (this.ball.mode === 'plunger') this._launch();
+      if (this.plungerBall) this._launch();
     }
   }
 
   nudge(dirX) {
     if (this.state !== 'playing' || this.paused || this.tilted) return;
     const N = this.table.nudge || {};
-    if (this.ball.mode === 'free') {
-      this.ball.vx += dirX * (N.side ?? 160);
-      this.ball.vy -= N.up ?? 200;
+    for (const b of this.balls) if (b.mode === 'free') {
+      b.vx += dirX * (N.side ?? 160);
+      b.vy -= N.up ?? 200;
     }
     this.tilt += 1;
     this.emit('nudge', { dirX });
@@ -192,14 +234,16 @@ export class Game {
   }
 
   _launch() {
-    const P = this.table.plunger;
+    const P = this.table.plunger, b = this.plungerBall;
+    if (!b) return;
     const c = Math.max(0.08, this.plungerCharge);
     const speed = P.minSpeed + (P.maxSpeed - P.minSpeed) * c;
     this.lastLaunchPower = c;
-    this.ball.mode = 'free';
-    this.ball.y = P.rest[1]; // the pulled-back position is visual only
-    this.ball.vx = 0;
-    this.ball.vy = -speed;
+    b.mode = 'free';
+    b.y = P.rest[1]; // the pulled-back position is visual only
+    b.vx = 0;
+    b.vy = -speed;
+    b.auto = 0;
     this.plungerCharge = 0;
     if (this.ballSaveArmed) { this.ballSave = this.table.ballSaveSeconds ?? 10; this.ballSaveArmed = false; }
     this.emit('launch', { power: c });
@@ -230,44 +274,71 @@ export class Game {
     this.slings.forEach(fade); this.standups.forEach(fade); this.kickbacks.forEach(fade); this.saucers.forEach(fade); this.ramps.forEach(fade);
     for (const bank of this.dropBanks) bank.targets.forEach(fade);
     if (this.tilt > 0) this.tilt = Math.max(0, this.tilt - (this.table.nudge?.decay ?? 0.55) * dt);
-    if (this.ballSave > 0 && this.ball.mode === 'free') this.ballSave = Math.max(0, this.ballSave - dt);
+    if (this.ballSave > 0 && this.balls.some(b => b.mode === 'free')) this.ballSave = Math.max(0, this.ballSave - dt);
 
-    const b = this.ball;
-    if (b.mode === 'plunger') {
-      if (this.plungerHeld) this.plungerCharge = Math.min(1, this.plungerCharge + dt / (this.table.plunger.chargeTime ?? 0.9));
-      const p = this.table.plunger.rest;
-      b.x = p[0]; b.y = p[1] + this.plungerCharge * (this.table.plunger.pull ?? 30);
-      b.vx = b.vy = 0;
+    const pb = this.plungerBall;
+    if (pb) {
+      if (pb.auto > 0) {
+        // auto-plunge (served after a lock / during multiball)
+        pb.auto -= dt;
+        this.plungerCharge = Math.min(0.85, this.plungerCharge + dt * 2);
+        if (pb.auto <= 0) { this.plungerHeld = false; this._launch(); }
+      } else if (this.plungerHeld) this.plungerCharge = Math.min(1, this.plungerCharge + dt / (this.table.plunger.chargeTime ?? 0.9));
+      if (pb.mode === 'plunger') {
+        const p = this.table.plunger.rest;
+        pb.x = p[0]; pb.y = p[1] + this.plungerCharge * (this.table.plunger.pull ?? 30);
+        pb.vx = pb.vy = 0;
+      }
     }
 
     const h = dt / SUBSTEPS;
     for (let i = 0; i < SUBSTEPS; i++) {
       this.world.updateFlippers(h);
-      if (b.mode === 'free') {
+      for (const b of this.balls) {
+        if (b.mode !== 'free') continue;
         this.world.stepBall(b, h, this._onHit);
-        this._sensors();
-        if (b.mode !== 'free') break;
+        this._sensors(b);
       }
+      if (this.balls.length > 1) this._ballContacts();
     }
 
-    if (b.mode === 'ramp') this._rampTravel(dt);
-    else if (b.mode === 'held') {
-      b.hold.t -= dt;
-      if (b.hold.t <= 0 && b.hold.ramp) {
-        // ramp with a stop (e.g. into a castle gate): ride back down the same path
-        b.mode = 'ramp'; b.ramp = b.hold.ramp; b.ramp.back = true; b.hold = null;
-      } else if (b.hold.t <= 0) {
-        const ej = b.hold.saucer.def.eject;
-        b.mode = 'free';
-        b.vx = ej[0] + (Math.random() - 0.5) * 60;
-        b.vy = ej[1];
-        this.emit('saucerEject', { id: b.hold.saucer.def.id });
-        b.hold = null;
+    for (const b of [...this.balls]) {
+      if (b.mode === 'ramp') this._rampTravel(b, dt);
+      else if (b.mode === 'held') {
+        b.hold.t -= dt;
+        if (b.hold.t <= 0 && b.hold.ramp) {
+          // ramp with a stop (e.g. into a castle gate): ride back down the same path
+          b.mode = 'ramp'; b.ramp = b.hold.ramp; b.ramp.back = true; b.hold = null;
+        } else if (b.hold.t <= 0) {
+          const ej = b.hold.saucer.def.eject;
+          b.mode = 'free';
+          b.vx = ej[0] + (Math.random() - 0.5) * 60;
+          b.vy = ej[1];
+          this.emit('saucerEject', { id: b.hold.saucer.def.id });
+          b.hold = null;
+        }
+      } else if (b.mode === 'free') {
+        this._checkPlungerReturn(b);
+        this._checkStuck(b, dt);
+        if (b.y > this.table.drainY) this._drain(b);
       }
-    } else if (b.mode === 'free') {
-      this._checkPlungerReturn();
-      this._checkStuck(dt);
-      if (b.y > this.table.drainY) this._drain();
+    }
+  }
+
+  // Equal-mass ball-to-ball collisions during multiball.
+  _ballContacts() {
+    const R2 = this.ballRadius * 2;
+    const fb = this.balls.filter(b => b.mode === 'free');
+    for (let i = 0; i < fb.length; i++) for (let j = i + 1; j < fb.length; j++) {
+      const a = fb[i], c = fb[j];
+      const dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy);
+      if (d >= R2 || d < 1e-6) continue;
+      const nx = dx / d, ny = dy / d, push = (R2 - d) / 2;
+      a.x -= nx * push; a.y -= ny * push; c.x += nx * push; c.y += ny * push;
+      const rel = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;
+      if (rel >= 0) continue;
+      const j2 = -(1 + 0.9) * rel / 2;
+      a.vx -= j2 * nx; a.vy -= j2 * ny; c.vx += j2 * nx; c.vy += j2 * ny;
     }
   }
 
@@ -309,10 +380,9 @@ export class Game {
   };
 
   _tryResetBank(bank) {
-    const b = this.ball;
     const near = bank.targets.some(t => {
       const mx = (t.def.a[0] + t.def.b[0]) / 2, my = (t.def.a[1] + t.def.b[1]) / 2;
-      return Math.hypot(b.x - mx, b.y - my) < 40;
+      return this.balls.some(b => Math.hypot(b.x - mx, b.y - my) < 40);
     });
     if (near) { this.after(0.4, () => this._tryResetBank(bank)); return; }
     this._resetBank(bank);
@@ -325,57 +395,55 @@ export class Game {
     return x >= shape.x1 && x <= shape.x2 && y >= shape.y1 && y <= shape.y2;
   }
 
-  _sensors() {
-    const b = this.ball;
+  // Each ball remembers which sensors it is inside, so two balls never share one.
+  _enter(b, o, ins) {
+    const was = b.ins.has(o);
+    if (ins) b.ins.add(o); else b.ins.delete(o);
+    return ins && !was;
+  }
+
+  _sensors(b) {
     for (const l of this.lanes) {
-      const ins = this._inside(l.def, b.x, b.y);
-      if (ins && !l.inside) this._laneRollover(l);
-      l.inside = ins;
+      if (this._enter(b, l, this._inside(l.def, b.x, b.y))) this._laneRollover(l);
     }
     for (const o of this.orbits) {
-      const ins = this._inside(o.def, b.x, b.y);
-      if (ins && !o.inside && b.vy < -200) { this.award(o.def.score ?? 1000, o.def.name); this.emit('orbit', { id: o.def.id, name: o.def.name }); }
-      o.inside = ins;
+      if (this._enter(b, o, this._inside(o.def, b.x, b.y)) && b.vy < -200) { this.award(o.def.score ?? 1000, o.def.name); this.emit('orbit', { id: o.def.id, name: o.def.name }); }
     }
     for (const k of this.kickbacks) {
-      const ins = this._inside(k.def, b.x, b.y);
-      if (ins && !k.inside && b.vy > 0 && k.lit && !this.tilted) {
+      if (this._enter(b, k, this._inside(k.def, b.x, b.y)) && b.vy > 0 && k.lit && !this.tilted) {
         k.lit = false; k.flash = 0.8;
         b.vx = k.def.kick[0]; b.vy = k.def.kick[1];
         this.emit('kickback', { id: k.def.id });
       }
-      k.inside = ins;
     }
     for (const s of this.saucers) {
-      const ins = this._inside(s.def, b.x, b.y);
-      if (ins && !s.inside && Math.hypot(b.vx, b.vy) < (s.def.maxSpeed ?? 1500)) {
-        s.inside = true; s.flash = 1;
+      if (this._enter(b, s, this._inside(s.def, b.x, b.y)) && Math.hypot(b.vx, b.vy) < (s.def.maxSpeed ?? 1500)) {
+        s.flash = 1;
         b.mode = 'held'; b.x = s.def.x; b.y = s.def.y; b.vx = b.vy = 0;
         b.hold = { saucer: s, t: s.def.hold ?? 1.2 };
         this.award(s.def.score ?? 2500, s.def.name);
-        this.emit('saucer', { id: s.def.id, name: s.def.name });
+        this.emit('saucer', { id: s.def.id, name: s.def.name, ball: b });
         return;
       }
-      s.inside = ins;
     }
     for (const r of this.ramps) {
       const ins = this._inside(r.def.entry, b.x, b.y);
-      if (ins && !r.inside && b.vy < -50) {
+      if (ins && !b.ins.has(r) && b.vy < -50) {
         const sp = Math.hypot(b.vx, b.vy);
         if (sp >= (r.def.minSpeed ?? 800)) {
-          r.inside = true;
+          b.ins.add(r);
           b.mode = 'ramp';
           b.ramp = { r, s: 0, speed: Math.max(650, Math.min(1150, sp * 0.75)) };
           this.emit('rampEnter', { id: r.def.id, name: r.def.name, silent: !!r.def.silent });
           return;
         }
         // A faster route sharing this mouth (listed first) defers to the next ramp.
-        if (r.def.fallthrough) { r.inside = ins; continue; }
+        if (r.def.fallthrough) { b.ins.add(r); continue; }
         // Not enough speed: rolls back down off the ramp lip.
         b.vy = Math.abs(b.vy) * 0.35; b.vx *= 0.5;
         this.emit('rampFail', { id: r.def.id });
       }
-      r.inside = ins;
+      if (ins) b.ins.add(r); else b.ins.delete(r);
     }
   }
 
@@ -398,8 +466,8 @@ export class Game {
     g.forEach((x, i) => (x.lit = lit[(i - dir + g.length) % g.length]));
   }
 
-  _rampTravel(dt) {
-    const b = this.ball, st = b.ramp, def = st.r.def;
+  _rampTravel(b, dt) {
+    const st = b.ramp, def = st.r.def;
     st.s += (st.back ? -1 : 1) * st.speed * dt;
     const p = samplePath(st.r.path, st.s);
     b.x = p.x; b.y = p.y;
@@ -409,13 +477,13 @@ export class Game {
       b.hold = { t: def.hold, ramp: st };
       st.r.flash = 0.6;
       this.award(def.score ?? 5000, def.name);
-      this.emit('ramp', { id: def.id, name: def.name, silent: !!def.silent });
+      this.emit('ramp', { id: def.id, name: def.name, silent: !!def.silent, ball: b });
       return;
     }
     if (st.back && st.s <= 0) {
       const ex = def.exitVelocity;
       b.mode = 'free'; b.vx = ex[0] + (Math.random() - 0.5) * 50; b.vy = ex[1];
-      st.r.inside = false; b.ramp = null;
+      b.ins.delete(st.r); b.ramp = null;
       return;
     }
     if (!st.back && st.s >= st.r.path.length) {
@@ -425,46 +493,64 @@ export class Game {
       b.mode = 'free';
       b.vx = ex[0]; b.vy = ex[1];
       st.r.flash = 0.6;
-      st.r.inside = false;
+      b.ins.delete(st.r);
       b.ramp = null;
-      this.award(st.r.def.score ?? 5000, st.r.def.name);
-      this.emit('ramp', { id: st.r.def.id, name: st.r.def.name, silent: !!st.r.def.silent });
+      this.award(def.score ?? 5000, def.name);
+      this.emit('ramp', { id: def.id, name: def.name, silent: !!def.silent, ball: b });
     }
   }
 
-  _checkPlungerReturn() {
-    const b = this.ball, z = this.table.plunger.zone;
+  _checkPlungerReturn(b) {
+    const z = this.table.plunger.zone;
     if (b.x > z.x1 && b.x < z.x2 && b.y > z.y1 && b.y < z.y2 && Math.hypot(b.vx, b.vy) < 60) {
+      if (this.plungerBall) { b.vy = -900; return; } // lane already occupied: kick it back up
       b.mode = 'plunger';
+      if (this.balls.length > 1) b.auto = 0.8;
       this.plungerCharge = 0;
     }
   }
 
-  _checkStuck(dt) {
-    const b = this.ball;
-    const a = this._stuckAnchor || (this._stuckAnchor = { x: b.x, y: b.y });
-    if (Math.hypot(b.x - a.x, b.y - a.y) > 12) { a.x = b.x; a.y = b.y; this.stuckTime = 0; return; }
-    this.stuckTime += dt;
-    if (this.stuckTime > 3) {
+  _checkStuck(b, dt) {
+    const a = b.anchor || (b.anchor = { x: b.x, y: b.y });
+    if (Math.hypot(b.x - a.x, b.y - a.y) > 12) { a.x = b.x; a.y = b.y; b.stuckT = 0; return; }
+    b.stuckT += dt;
+    // a ball resting far from the flippers is rescued sooner than one that may be cradled
+    const nearFlipper = Object.values(this.flippers).some(f => Math.hypot(b.x - f.x, b.y - f.y) < f.length + 30);
+    if (b.stuckT > (nearFlipper ? 3 : 1.5)) {
       // A held flipper cradling the ball is not "stuck".
       const cradled = Object.values(this.flippers).some(f => f.pressed && Math.hypot(b.x - f.x, b.y - f.y) < f.length + 30);
       if (!cradled) { b.vx = (Math.random() - 0.5) * 300; b.vy = -500; this.emit('ballSearch'); }
-      this.stuckTime = 0;
+      b.stuckT = 0;
     }
   }
 
-  _drain() {
-    const b = this.ball;
+  _drain(b) {
     b.mode = 'gone';
+    const others = this.balls.filter(x => x !== b && x.mode !== 'gone');
+    if (others.length) {
+      // multiball: lose this ball only
+      this.balls = this.balls.filter(x => x !== b);
+      if (this.ballSave > 0 && !this.tilted) { this.emit('ballSaved', { multiball: true }); this.serveBall(0.6); return; }
+      this.emit('ballLost', { remaining: this.ballsInPlay });
+      if (this.ballsInPlay === 1) this.emit('multiballEnd');
+      return;
+    }
     if (this.ballSave > 0 && !this.tilted) {
       this.ballSave = 0;
       this.emit('ballSaved');
       this.after(0.9, () => { this.resetBall(); this.ballSaveArmed = false; });
       return;
     }
-    this.emit('drain', { ball: this.ballNumber });
+    const info = { ball: this.ballNumber, delay: 1.6 };
+    this.emit('drain', info); // listeners/rules may lengthen info.delay (end-of-ball bonus)
     for (const f of Object.values(this.flippers)) f.pressed = false;
-    this.after(1.6, () => {
+    this.after(info.delay, () => {
+      if (this.player.extraBalls > 0) {
+        this.player.extraBalls--;
+        this.emit('shootAgain');
+        this.newBall();
+        return;
+      }
       this.player.ball++;
       const n = this.players.length;
       for (let k = 1; k <= n; k++) {

@@ -175,7 +175,8 @@ export class Renderer {
   // ---------- frame ----------
   render(dt) {
     this.t += dt;
-    const ctx = this.ctx, g = this.game, T = this.T, th = T.theme, b = g.ball;
+    const ctx = this.ctx, g = this.game, T = this.T, th = T.theme;
+    const b = g.balls.find(x => x.mode === 'free' || x.mode === 'ramp') || g.ball || { mode: 'gone' };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = th.background;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
@@ -219,10 +220,10 @@ export class Renderer {
     this._drawBumpers(ctx);
     this._drawPlunger(ctx);
     for (const f of Object.values(g.flippers)) this._drawFlipper(ctx, f);
-    if (b.mode === 'free' || b.mode === 'plunger' || b.mode === 'held') this._drawBall(ctx, b.x, b.y, 1);
+    for (const x of g.balls) if (x.mode === 'free' || x.mode === 'plunger' || x.mode === 'held') this._drawBall(ctx, x.x, x.y, 1);
     if (this.layers.over) ctx.drawImage(this.layers.over, 0, 0, T.width, T.height);
     this._drawRampFlash(ctx);
-    if (b.mode === 'ramp') this._drawBall(ctx, b.x, b.y, 1.18);
+    for (const x of g.balls) if (x.mode === 'ramp') this._drawBall(ctx, x.x, x.y, 1.18);
   }
 
   _glow(ctx, x, y, r, color, alpha = 1) {
@@ -296,7 +297,7 @@ export class Renderer {
 
   _drawSaucers(ctx) {
     for (const s of this.game.saucers) {
-      if (s.flash <= 0 && this.game.ball.hold?.saucer !== s) continue;
+      if (s.flash <= 0 && !this.game.balls.some(b => b.hold?.saucer === s)) continue;
       ctx.save();
       ctx.shadowColor = '#ffb34a'; ctx.shadowBlur = 25;
       ctx.strokeStyle = `rgba(255,190,90,${0.5 + 0.5 * Math.abs(Math.sin(this.t * 10))})`;
@@ -417,7 +418,8 @@ export class Renderer {
 
   _drawPlunger(ctx) {
     const g = this.game, P = this.T.plunger;
-    const pull = g.ball.mode === 'plunger' ? g.plungerCharge * (P.pull ?? 30) : 0;
+    const pb = g.plungerBall;
+    const pull = pb ? g.plungerCharge * (P.pull ?? 30) : 0;
     const x = P.rest[0], y = P.rest[1], R = this.game.ballRadius;
     if (!this.hide.has('plunger')) {
       const top = y + R + pull;
@@ -426,7 +428,7 @@ export class Renderer {
       ctx.fillStyle = '#c0262a';
       ctx.fillRect(x - 12, top, 24, 7);
     }
-    if (g.ball.mode === 'plunger' && g.plungerCharge > 0) {
+    if (pb && g.plungerCharge > 0) {
       // power meter beside the plunger lane
       const mx = x + R + 14, H = 160, bottom = y + R;
       ctx.fillStyle = 'rgba(0,0,0,0.65)';

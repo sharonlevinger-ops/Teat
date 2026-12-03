@@ -183,3 +183,53 @@ html, body {
   #rotate { display: grid; place-content: center; text-align: center; position: fixed; inset: 0; z-index: 20; background: #07070c; color: #ffcf7a; font: 700 18px -apple-system, system-ui, sans-serif; }
   #rotate div { font-size: 54px; line-height: 1; margin-bottom: 10px; }
 }
+
+/* ---------- quest status ---------- */
+#quest {
+  position: absolute; left: 50%; top: 6px; transform: translateX(-50%); z-index: 5;
+  width: max-content; max-width: calc(100% - 24px); pointer-events: none;
+  padding: 4px 12px 5px; border-radius: 14px;
+  background: rgba(10,8,6,0.72); border: 1px solid rgba(217,164,65,0.55);
+  box-shadow: 0 2px 10px rgba(0,0,0,0.6);
+  font-weight: 700; font-size: 11px; letter-spacing: 0.5px; color: #ffe1a0; text-align: center;
+  transition: opacity 0.3s;
+}
+#quest.hidden { opacity: 0; }
+#quest .q-row { display: flex; align-items: center; justify-content: center; gap: 6px; }
+#quest .q-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#quest .q-combo { display: none; color: #fff; background: #b3260c; border-radius: 8px; padding: 0 6px; font-size: 11px; white-space: nowrap; flex: none; }
+#quest .q-combo.on { display: inline-block; animation: pop 0.4s ease-out; }
+#quest .q-hp { display: none; height: 6px; margin-top: 4px; border-radius: 3px; background: #2a0d08; overflow: hidden; border: 1px solid #6a1a10; }
+#quest .q-hp i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff3a1a, #ffb340); transition: width 0.3s; }
+#quest.dragon .q-hp { display: block; }
+#quest.dragon { border-color: #ff3a1a; color: #ffb8a0; }
+#quest.fire { border-color: #ff6a1a; animation: questPulse 0.8s ease-in-out infinite alternate; }
+#quest.gold { border-color: #ffd76a; color: #fff3cf; animation: questPulse 0.5s ease-in-out infinite alternate; }
+@keyframes questPulse { from { box-shadow: 0 0 6px rgba(255,120,30,0.5); } to { box-shadow: 0 0 18px rgba(255,170,60,0.95); } }
+
+/* ---------- end-of-ball bonus ---------- */
+#bonus {
+  position: absolute; left: 50%; top: 30%; transform: translate(-50%, 0) scale(0.9); z-index: 6;
+  width: min(280px, calc(100% - 32px)); pointer-events: none; opacity: 0; transition: opacity 0.25s, transform 0.25s;
+  background: linear-gradient(180deg, rgba(42,31,22,0.94), rgba(21,15,10,0.94));
+  border: 2px solid #8a6a38; border-radius: 10px; padding: 12px 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.8), inset 0 0 24px rgba(255,140,40,0.15);
+}
+#bonus.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#bonus h3 { margin: 0 0 8px; text-align: center; color: #ffcf7a; font-size: 20px; letter-spacing: 2px; text-shadow: 0 0 10px rgba(255,120,30,0.7); }
+#bonus .row { display: flex; justify-content: space-between; font-size: 13px; padding: 2px 0; opacity: 0; transform: translateX(-8px); transition: opacity 0.2s, transform 0.2s; }
+#bonus .row.in { opacity: 1; transform: none; }
+#bonus .row b { color: #ffe1a0; font-variant-numeric: tabular-nums; }
+#bonus .total { border-top: 1px solid #8a6a38; margin-top: 6px; padding-top: 6px; font-size: 16px; }
+#bonus .total b { color: #fff3cf; font-size: 18px; }
+
+/* ---------- daily challenges ---------- */
+.daily { margin: 12px 0 4px; text-align: right; font-family: -apple-system, system-ui, sans-serif; font-size: 13px; color: #e9d6a8; }
+.daily .daily-lbl { text-align: center; font-family: var(--font); font-weight: 900; font-size: 12px; letter-spacing: 1px; color: #d9a441; margin-bottom: 4px; }
+.daily div.ch { padding: 3px 0; display: flex; gap: 8px; align-items: center; }
+.daily div.ch i { font-style: normal; width: 18px; text-align: center; color: #6a5a40; }
+.daily div.ch.done { color: #9fe0a0; }
+.daily div.ch.done i { color: #6fe07a; }
+.card.scroll { touch-action: pan-y; max-height: calc(100dvh - 32px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.toggles { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.toggles .btn { font-size: 12px; padding-left: 4px; padding-right: 4px; }

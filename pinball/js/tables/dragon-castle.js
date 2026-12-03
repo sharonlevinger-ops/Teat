@@ -2,6 +2,7 @@
 // Coordinates are pixels of assets/dragon-castle.jpg (704 x 1520), so every
 // wall, flipper, bumper and ramp sits exactly on the painted artwork.
 import { drawDynamicArt } from './dragon-castle-fx.js';
+import { rules, status, challenges } from './dragon-castle-rules.js';
 
 // outer loop: up the DRAWBRIDGE ramp, over the dragon, past the castle, down the TREASURY ramp
 const LOOP = [[114, 880], [112, 780], [110, 690], [118, 612], [150, 560], [205, 520], [262, 496], [330, 484],
@@ -183,88 +184,24 @@ const table = {
   lamps: [
     // skill-shot target: the blinking lane to aim the plunge at
     ...[273, 313, 350].map((x, i) => ({ x, y: 648 + i, style: 'glow', color: '#7fd4ff', blink: true,
-      lit: (g, s) => s.skillArmed && s.skillLane === i && (g.ball.mode === 'plunger' || g.time < s.skillUntil || g.ball.mode === 'ramp') })),
-    { x: 114, y: 905, style: 'glow', color: '#ffb340', lit: (g, s) => s.combo === 'drawbridge' || !s.combo, blink: true },
+      lit: (g, s) => s.skillArmed && s.skillLane === i && (!!g.plungerBall || g.time < s.skillUntil || g.ball?.mode === 'ramp') })),
+    { x: 114, y: 905, style: 'glow', color: '#ffb340', lit: (g, s) => s.side === 'drawbridge' || !s.side, blink: true },
     { x: 172, y: 912, style: 'glow', color: '#ff8a1e', lit: () => true, blink: true },
     { x: 228, y: 818, style: 'glow', color: '#ffd76a', lit: () => true },
     { x: 491, y: 880, style: 'glow', color: '#ff5a2a', lit: (g, s) => s.treasureLit, blink: true },
-    { x: 560, y: 905, style: 'glow', color: '#ffb340', lit: (g, s) => s.combo === 'treasury' || !s.combo, blink: true },
+    { x: 560, y: 905, style: 'glow', color: '#ffb340', lit: (g, s) => s.side === 'treasury' || !s.side, blink: true },
+    // castle gate: lock (blue), jackpot (red) or extra ball (green)
+    { x: 492, y: 646, style: 'glow', color: '#5ab0ff', blink: true, lit: (g, s) => s.stage === 'siege' && !s.mb && !s.extraLit },
+    { x: 492, y: 640, style: 'glow', color: '#ff3020', blink: true, lit: (g, s) => s.mb },
+    { x: 492, y: 652, style: 'glow', color: '#4dff7a', blink: true, lit: (g, s) => s.extraLit },
+    // super jackpot at both Dragon Loop mouths
+    { x: 116, y: 870, style: 'glow', color: '#c070ff', blink: true, lit: (g, s) => s.superLit },
+    { x: 562, y: 870, style: 'glow', color: '#c070ff', blink: true, lit: (g, s) => s.superLit },
   ],
 
-  rules: {
-    init: () => ({ fx: { dragon: -9, castle: -9, battle: -9 }, treasureLit: false, combo: null, comboUntil: 0, bumperHits: 0, skillLane: 1, skillUntil: 0 }),
-    onEvent(g, type, d, s) {
-      if (type === 'bumper' || (type === 'ramp' && d.id === 'drawbridge')) s.fx.dragon = g.time;
-      if (type === 'ramp' && (d.id === 'castle' || d.id === 'treasury')) s.fx.castle = g.time;
-      if (type === 'lanesComplete' || type === 'multiplier' || type === 'kickback') s.fx.battle = g.time;
-      switch (type) {
-        case 'newBall':
-          s.skillLane = Math.floor(Math.random() * 3);
-          s.skillArmed = true;
-          g.lanes.forEach((l) => (l.lit = false));
-          break;
-        case 'ramp':
-          if (d.id === 'launch') { s.skillUntil = g.time + 1.6; break; }
-          if (d.id === 'bumpers-ramp') { g.message('BUMPERS'); break; }
-          if (d.id === 'castle') { this.onEvent(g, 'castle-ramp', d, s); break; }
-          if (d.id === 'loop-l' || d.id === 'loop-r') {
-            s.fx.dragon = g.time; s.fx.castle = g.time; s.loops = (s.loops || 0) + 1;
-            if (s.loops % 3 === 0) { g.addMultiplier(1); g.message(`DRAGON LOOP! ${g.multiplier}X`, { big: true }); }
-            else g.message('DRAGON LOOP!', { big: true });
-            break;
-          }
-          {
-            const other = d.id === 'drawbridge' ? 'treasury' : 'drawbridge';
-            if (s.combo === d.id && g.time < s.comboUntil) {
-              g.award(10000); s.treasureLit = true; s.combo = null;
-              g.message('DRAGON COMBO · TREASURE LIT', { big: true });
-            } else {
-              g.message(d.name);
-              s.combo = other; s.comboUntil = g.time + 7;
-              g.after(7, () => { if (g.time >= s.comboUntil) s.combo = null; });
-            }
-          }
-          break;
-        case 'flipper':
-          g.rotateLanes('top', d.side === 'right' ? 1 : -1);
-          break;
-        case 'lane':
-          if (g.time < s.skillUntil && s.skillArmed) {
-            s.skillUntil = 0; s.skillArmed = false; // only the first lane after the plunge counts
-            const idx = g.lanes.findIndex((l) => l.def.id === d.id);
-            if (idx === s.skillLane) { g.award(20000, 'SKILL SHOT'); g.message('SKILL SHOT!', { big: true }); }
-          }
-          break;
-        case 'lanesComplete':
-          g.addMultiplier(1); g.award(2000);
-          g.message(`FIRE! ${g.multiplier}X`, { big: true });
-          break;
-        case 'standup':
-          if (g.standups.every((t) => t.hitThisRound)) break;
-          g.standups.find((t) => t.def.id === d.id).hitThisRound = true;
-          if (g.standups.every((t) => t.hitThisRound)) {
-            g.standups.forEach((t) => (t.hitThisRound = false));
-            g.addMultiplier(1); g.award(5000);
-            g.message(`GATES BROKEN! ${g.multiplier}X`, { big: true });
-          }
-          break;
-        case 'kickback':
-          g.message('SECOND CHANCE!', { big: true });
-          break;
-        case 'castle-ramp':
-          if (s.treasureLit) { s.treasureLit = false; g.award(15000); g.addMultiplier(1); g.message(`TREASURE! ${g.multiplier}X`, { big: true }); }
-          else g.message('CASTLE');
-          break;
-        case 'bumper':
-          s.bumperHits++;
-          if (s.bumperHits % 25 === 0) { g.award(5000); g.message('DRAGON FIRE!', { big: true }); }
-          break;
-        case 'orbit':
-          g.message(d.name);
-          break;
-      }
-    },
-  },
+  rules,
+  status,
+  challenges,
 
   theme: {
     background: '#07070c',
