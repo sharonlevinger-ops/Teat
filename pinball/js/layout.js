@@ -15,14 +15,15 @@ export const TABLES = [
 export let IMG, BALL_R, CX, FIELD, walls, CENTER_POST, posts, slings, bumpers, flippers, dropTargets, shieldTargets,
   castleGate, holes, spinner, rollovers, kickbacks, pool, ramps, PLUNGER, DRAIN_Y, inOutlane, OUTLANE_Y, LAMPS, gates,
   SLING_L, SLING_R, MUSH_SPRITES, TARGET_SPRITE, TOWER_POLY, CASTLE_POLY, MINE_POLY, STRUCTURE_MOVES,
-  ID, ART, TEXT, PRACTICE, FX, standups, trapZone, current;
+  ID, ART, TEXT, PRACTICE, FX, standups, trapZone, current, MISSIONS, MISSION_FINAL;
 
 export function useTable(id) {
   const t = (TABLES.find((x) => x.id === id) || TABLES[0]).build();
   ({ IMG, BALL_R, CX, FIELD, walls, CENTER_POST, posts, slings, bumpers, flippers, dropTargets, shieldTargets,
     castleGate, holes, spinner, rollovers, kickbacks, pool, ramps, PLUNGER, DRAIN_Y, inOutlane, OUTLANE_Y, LAMPS, gates,
     SLING_L, SLING_R, MUSH_SPRITES, TARGET_SPRITE, TOWER_POLY, CASTLE_POLY, MINE_POLY, STRUCTURE_MOVES,
-    ID, ART, TEXT, PRACTICE, FX, standups, trapZone, current } = t);
+    ID, ART, TEXT, PRACTICE, FX, standups, trapZone, current, MISSIONS, MISSION_FINAL } = t);
+  MISSIONS ??= null; MISSION_FINAL ??= null;
   standups ??= []; trapZone ??= null; current ??= null;
   TOWER_POLY ??= []; CASTLE_POLY ??= []; MINE_POLY ??= []; MUSH_SPRITES ??= []; gates ??= [];
   // outlane save path: up the outlane, a hop over the inlane guide, then down the inlane to the flipper

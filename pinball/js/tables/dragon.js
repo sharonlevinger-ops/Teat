@@ -12,6 +12,7 @@ export default function dragon() {
       [[55, 1050], [55, 420]],                                         // left wall
       [[288, 175], [330, 112], [430, 110], [482, 152]],                // top of the fire-crystal glade
       [[652, 480], [652, 1050]],                                       // right wall
+      [[272, 326], [312, 344]], [[480, 326], [440, 344]],             // upper deck: caps over the mini flipper pivots (no ball rests in the corner)
     ],
     solids: [
       [[55, 60], [170, 60], [240, 120], [288, 175], [290, 300], [262, 380], [200, 420], [120, 430], [55, 430]],                                         // volcano
@@ -20,6 +21,11 @@ export default function dragon() {
       [[116, 700], [230, 650], [280, 700], [285, 760], [230, 760], [196, 750], [140, 750], [140, 790], [116, 800]],                                       // dwarven forge
     ],
     posts: [{ x: 325, y: 712, r: 6 }, { x: 455, y: 778, r: 6 }],
+    // upper deck: the bumper glade gets its own pair of mini flippers (same buttons as the main ones)
+    extraFlippers: [
+      { id: 'UL', deck: true, side: 'L', x: 300, y: 352, len: 52, r0: 11, r1: 7, rest: 25 * Math.PI / 180, up: -25 * Math.PI / 180 },
+      { id: 'UR', deck: true, side: 'R', x: 452, y: 352, len: 52, r0: 11, r1: 7, rest: Math.PI - 25 * Math.PI / 180, up: Math.PI + 25 * Math.PI / 180 },
+    ],
     lower: {
       cx: 372, postY: 1194, drainY: 1232, outlaneY: 1045,
       flipper: { lx: 251, rx: 493, y: 1137, len: 104, rest: 32 },
@@ -44,9 +50,9 @@ export default function dragon() {
     pool: { x: 385, y: 545, rx: 130, ry: 100, r: 95 },
     ramps: {
       crystal: { entry: { x: 452, y: 772, w: 84, diry: -1 }, minSpeed: 640, exit: { vx: -80, vy: 300 },
-        pts: [[452, 772, 0], [505, 680, 28], [560, 590, 55], [615, 500, 80], [650, 420, 95], [660, 330, 105], [630, 270, 110], [570, 252, 105], [520, 272, 88], [482, 312, 58], [452, 342, 28], [432, 362, 2]] },
+        pts: [[452, 772, 0], [505, 680, 28], [560, 590, 55], [615, 500, 80], [650, 420, 95], [660, 330, 105], [630, 270, 110], [570, 252, 105], [520, 272, 88], [482, 300, 56], [452, 318, 26], [428, 324, 6], [420, 326, 2]] }, // ends above the right mini flipper of the upper deck
       tower: { entry: { x: 325, y: 700, w: 50, diry: -1 }, minSpeed: 520, exit: { vx: 30, vy: 280 },
-        pts: [[325, 700, 0], [285, 630, 25], [230, 550, 50], [160, 470, 70], [105, 400, 82], [82, 330, 90], [112, 290, 92], [200, 288, 85], [300, 322, 65], [380, 352, 40], [410, 376, 12], [416, 392, 2]] },
+        pts: [[325, 700, 0], [285, 630, 25], [230, 550, 50], [160, 470, 70], [105, 400, 82], [82, 330, 90], [112, 290, 92], [200, 288, 85], [300, 322, 65], [380, 352, 40], [396, 384, 14], [400, 404, 2]] },  // lands below the upper deck
       orbit: { entry: { x: 626, y: 600, w: 52, diry: -1 }, minSpeed: 520, exit: { vx: 0, vy: 400 },   // right lane up, over the top, down the left lane
         pts: [[626, 600, 0], [640, 500, 20], [655, 400, 30], [668, 320, 38], [690, 160, 48], [600, 72, 55], [450, 46, 58], [300, 46, 58], [150, 92, 55], [80, 250, 45], [65, 380, 35], [66, 520, 26], [70, 680, 20], [78, 820, 12], [110, 890, 4], [140, 905, 2]] },
       launch: { entry: { x: 684, y: 310, w: 34, diry: -1 }, minSpeed: 0, noScore: true, exit: { vx: 0, vy: 120 },
@@ -64,7 +70,19 @@ export default function dragon() {
       crystalGlow: [600, 560],
     },
     art: { playfield: 'assets/tables/dragon/playfield.jpg', targets: null, drawHoles: ['tower', 'castle'],
-      flameColor: [1.0, 0.35, 0.05], flameHot: [1.0, 0.9, 0.5], poolColor: [1.0, 0.75, 0.3], lampDim: false, rails3d: true, scoreScale: 0.6, bumperValue: 400, targetColor: 0xff8a3a, shieldPads: true },
+      flameColor: [1.0, 0.35, 0.05], flameHot: [1.0, 0.9, 0.5], poolColor: [1.0, 0.75, 0.3], lampDim: false, rails3d: true, scoreScale: 0.3, bumperValue: 400, targetColor: 0xff8a3a, shieldPads: true,
+      // showcase look: volcanic world around the cabinet, 3D dragon / volcano / camp, insert lights, top display
+      showcase: 'volcano', bonusMax: 10, railColor: 0xd9772b },
+    // missions: enter the dwarven forge to start the next one (see js/missions.js)
+    missions: [
+      { id: 'fire', name: 'מטח אש', text: '4 רמפות', event: 'ramp', goal: 4, time: 30, reward: 150000, icon: 'flame' },
+      { id: 'camp', name: 'הגנת המחנה', text: '3 מגיני האבירים', event: 'shield', goal: 3, time: 25, reward: 120000, icon: 'shield' },
+      { id: 'eggs', name: 'ביצי הדרקון', text: '15 פגיעות בפגושים', event: 'bumper', goal: 15, time: 20, reward: 100000, icon: 'egg' },
+      { id: 'wall', name: 'שבירת המחסום', text: '3 מטרות האבן', event: 'drop', goal: 3, time: 25, reward: 150000, icon: 'wall' },
+      { id: 'climb', name: 'מסע בהר', text: '2 הקפות ההר', event: 'orbit', goal: 2, time: 30, reward: 150000, icon: 'mountain' },
+      { id: 'heart', name: 'לב הלבה', text: '2 כניסות לפתח הר הגעש', event: 'hole:tower', goal: 2, time: 35, reward: 200000, icon: 'lava' },
+    ],
+    missionFinal: { name: 'זעם הדרקון', time: 30, reward: 1000000 },
     text: {
       name: 'הר הדרקון', emoji: '🐉', tag: 'הר הגעש · מאורת הדרקון · נפחיית הגמדים',
       towerHole: 'פתח הר הגעש', lock: 'נעילת לבה', lockSub: 'הר הגעש מתעורר',

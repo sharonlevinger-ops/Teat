@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as L from './layout.js';
 import * as T from './textures.js';
+import { buildVolcanoWorld, ShowcaseTable } from './showcase.js';
 
 export const S = 0.01;
 export const OX = L.IMG.w / 2, OZ = L.IMG.h / 2;
@@ -28,7 +29,7 @@ const flat = (w, h) => new THREE.PlaneGeometry(w * S, h * S).rotateX(-Math.PI / 
 const additive = (opts) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, ...opts });
 
 // ---------------- particles ----------------
-class Particles {
+export class Particles {
   constructor(parent, n = 700) {
     this.n = n; this.i = 0;
     const g = new THREE.BufferGeometry();
@@ -137,6 +138,10 @@ export class World {
     if (L.spinner) this.buildSpinner();
     this.particles = new Particles(this.table);
     this.buildBalls();
+    if (L.ART.showcase) {
+      const glowAt = (x, y, size, color, hh = 0) => { const m = this.glow(x, y, size, color); if (hh) m.position.copy(V(x, y, hh)); return m; };
+      this.showcase = new ShowcaseTable(this, { V, S, flat, glowAt });
+    }
     this.setMood('normal', true);
   }
 
@@ -145,6 +150,7 @@ export class World {
   // ---------------- forest surroundings ----------------
   buildEnvironment() {
     const scene = this.scene;
+    if (L.ART.showcase === 'volcano') { this.env = buildVolcanoWorld(this, Particles); return; } // showcase table: its own world
     const back = T.backdropTexture();
     const sky = new THREE.Mesh(new THREE.SphereGeometry(60, 48, 24), new THREE.MeshBasicMaterial({ map: back, side: THREE.BackSide, fog: false }));
     sky.rotation.y = Math.PI * 0.55;
@@ -196,9 +202,9 @@ export class World {
   }
 
   buildLights() {
-    this.hemi = new THREE.HemisphereLight(0xcfe0ff, 0x30401c, 0.7);
+    this.hemi = L.ART.showcase ? new THREE.HemisphereLight(0xffd0a8, 0x3a1006, 0.8) : new THREE.HemisphereLight(0xcfe0ff, 0x30401c, 0.7);
     this.scene.add(this.hemi);
-    this.key = new THREE.DirectionalLight(0xfff0d8, 1.8);
+    this.key = new THREE.DirectionalLight(L.ART.showcase ? 0xffd2a8 : 0xfff0d8, 1.8);
     this.key.position.set(-4, 12, -3);
     this.key.castShadow = true;
     this.key.shadow.mapSize.set(1024, 1024);
@@ -385,7 +391,7 @@ export class World {
 
   // chrome wireform rails along every ball path (tables whose art has no wires there)
   buildRails3D() {
-    const wireMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, metalness: 1, roughness: 0.22 });
+    const wireMat = new THREE.MeshStandardMaterial({ color: L.ART.railColor || 0xdfe4ea, metalness: 1, roughness: 0.22 });
     const postMat = new THREE.MeshStandardMaterial({ color: 0x9aa2ac, metalness: 1, roughness: 0.4 });
     const rings = [], posts = [];
     for (const [name, r] of Object.entries(L.ramps)) {
@@ -464,6 +470,7 @@ export class World {
 
   // ---------------- effects API ----------------
   fx(type, data = {}) {
+    this.showcase?.fx(type, data);
     const p = data.x !== undefined ? V(data.x, data.y, data.h ?? 20) : null;
     switch (type) {
       case 'bumper': {
@@ -536,6 +543,8 @@ export class World {
   // ---------------- per-frame ----------------
   update(dt, phys, game) {
     this.t += dt; const t = this.t;
+    this.env?.update(dt, t);
+    this.showcase?.update(dt, game);
     const c = this.moodCur, k = Math.min(1, dt * 2.5);
     c.tint.lerp(this.moodTarget.tint, k); c.glow += (this.moodTarget.glow - c.glow) * k;
     this.pfMat.color.copy(c.tint);

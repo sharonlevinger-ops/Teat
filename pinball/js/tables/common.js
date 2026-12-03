@@ -59,6 +59,6 @@ export function makeTable(spec) {
       return { ...k, trig: k.y - 30, top: gd[1], inlane: [(gd[0] + sl[0]) / 2, Math.max(gd[1], sl[1]) + 28] };
     }), pool: spec.pool, ramps: spec.ramps,
     PLUNGER: { x: (FIELD.laneIn + FIELD.laneOut) / 2, y: 1212 }, DRAIN_Y: lo.drainY,
-    LAMPS: spec.lamps, ID: spec.id, ART: spec.art, TEXT: spec.text, PRACTICE: spec.practice, FX: spec.fx,
+    LAMPS: spec.lamps, MISSIONS: spec.missions || null, MISSION_FINAL: spec.missionFinal || null, ID: spec.id, ART: spec.art, TEXT: spec.text, PRACTICE: spec.practice, FX: spec.fx,
   };
 }

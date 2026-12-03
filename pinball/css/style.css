@@ -107,6 +107,32 @@ button.ghost { margin-top: 10px; width: 100%; padding: 11px; border-radius: 14px
 /* ---------- v3 additions ---------- */
 .goal { position: absolute; top: calc(var(--st) + 62px); left: 50%; transform: translateX(-50%); max-width: 92%; padding: 3px 12px; border-radius: 12px; font-family: system-ui, sans-serif; font-size: 12.5px; color: #f3f7e8; background: rgba(6, 12, 8, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity 0.3s; }
 .goal.on { opacity: 1; }
+
+/* ---------- showcase tables: themed top display, table below it ---------- */
+#topDisp { display: none; }
+body.showcase { --disp: clamp(112px, 16vh, 150px); }
+body.showcase #topDisp { display: block; position: absolute; top: calc(var(--st) + 4px); left: 8px; right: 8px; height: var(--disp); z-index: 2; pointer-events: none; }
+body.showcase canvas#gl { top: calc(var(--st) + var(--disp) + 8px); height: calc(100% - var(--st) - var(--disp) - 8px); }
+body.showcase #hud { top: calc(var(--disp) + 6px); background: none; padding-top: calc(var(--st) + 6px); }
+body.showcase #hud .score, body.showcase .goal, body.showcase #msg, body.showcase #mult { display: none; }
+.td-frame { position: relative; height: 100%; border-radius: 16px; overflow: hidden; text-align: center; font-family: Cinzel, Georgia, serif;
+  background: radial-gradient(ellipse at 50% -10%, #4a170b 0%, #1e0805 55%, #0e0403 100%);
+  border: 3px solid #b8752c; box-shadow: inset 0 0 0 2px #2a0d06, inset 0 -18px 30px rgba(255, 90, 20, 0.35), 0 0 18px rgba(255, 80, 20, 0.35), 0 4px 10px rgba(0, 0, 0, 0.7); }
+.td-frame::before, .td-frame::after { content: ""; position: absolute; width: 12px; height: 12px; border-radius: 50%; top: 7px; background: radial-gradient(circle at 35% 35%, #ffe0a0, #8a5420 70%); box-shadow: 0 0 6px rgba(255, 160, 60, 0.7); }
+.td-frame::before { left: 8px; } .td-frame::after { right: 8px; }
+.td-main { position: absolute; inset: 0 0 26px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; transition: opacity 0.2s; }
+.td-score { font-family: var(--num); font-weight: 900; font-size: clamp(30px, 9.5vw, 46px); line-height: 1; direction: ltr;
+  background: linear-gradient(180deg, #fff3c8 10%, #ffb84a 55%, #b8541c 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 10px rgba(255, 120, 30, 0.55)) drop-shadow(0 2px 2px #000); }
+.td-line { font-family: system-ui, sans-serif; font-size: 13px; color: #ffe2b0; max-width: 94%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px #000; }
+.td-msg { position: absolute; inset: 0 0 26px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transform: scale(0.85); transition: opacity 0.2s, transform 0.25s cubic-bezier(.2, 1.6, .4, 1); }
+.td-msg .t { font-size: clamp(20px, 6.6vw, 30px); color: var(--c, #ffd27a); text-shadow: 0 0 14px var(--c, #ffd27a), 0 2px 3px #000; }
+.td-msg .s { font-family: system-ui, sans-serif; font-size: 13px; color: #fff2d8; margin-top: 2px; }
+#topDisp.msg .td-msg { opacity: 1; transform: scale(1); }
+#topDisp.msg .td-main { opacity: 0; }
+.td-strip { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; display: flex; align-items: center; justify-content: space-around; font-family: system-ui, sans-serif; font-size: 12px; color: #f0c070;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.6)); border-top: 1px solid #8a5420; }
+.td-strip span:nth-child(2) { color: #ffb070; }
 .goal.sub { top: calc(var(--st) + 86px); font-size: 11px; color: #ffe9a8; background: rgba(6, 12, 8, 0.42); }
 #frameFlash { position: fixed; inset: 0; pointer-events: none; z-index: 4; box-shadow: inset 0 0 0 0 rgba(255, 50, 50, 0); opacity: 0; }
 #frameFlash.on { animation: frameFlash 0.9s ease-out; }

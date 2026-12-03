@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="פינבול">
   <meta name="theme-color" content="#0b130e">
-  <meta name="app-version" content="5.4.1">
+  <meta name="app-version" content="6.0.0">
   <title>פינבול היער והטירה</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
@@ -24,6 +24,14 @@
   <canvas id="gl"></canvas>
 
   <div id="ui">
+    <!-- showcase tables: the themed top display (score, mission, ball / multiplier / bonus) -->
+    <div id="topDisp" aria-live="polite">
+      <div class="td-frame">
+        <div class="td-main"><div id="tdScore" class="td-score">0</div><div id="tdLine" class="td-line"></div></div>
+        <div id="tdMsg" class="td-msg"></div>
+        <div class="td-strip"><span id="tdBall"></span><span id="tdMult"></span><span id="tdBonus"></span></div>
+      </div>
+    </div>
     <header id="hud">
       <div class="side right">
         <div id="balls" class="balls"></div>

@@ -14,6 +14,8 @@ export class UI {
     this.plungerBtn = $('#plunger'); this.plungerFill = $('#plungerFill');
     this.camName = $('#camName');
     this.goalEl = $('#goal'); this.goalSubEl = $('#goalSub'); this.frameEl = $('#frameFlash');
+    this.td = { root: $('#topDisp'), score: $('#tdScore'), line: $('#tdLine'), msg: $('#tdMsg'), ball: $('#tdBall'), mult: $('#tdMult'), bonus: $('#tdBonus') };
+    this.showcase = false;
     this.on = {}; // callbacks set by main: togglePlayer(id), removePlayer(id), addPlayer(name)
     this.popups = [];
     this.msgQueue = []; this.msgUntil = 0;
@@ -40,6 +42,7 @@ export class UI {
     this.msgEl.innerHTML = `<div class="t">${m.title}</div>${m.sub ? `<div class="s">${m.sub}</div>` : ''}`;
     this.msgEl.style.setProperty('--c', m.color);
     this.msgEl.classList.remove('show'); void this.msgEl.offsetWidth; this.msgEl.classList.add('show');
+    if (this.showcase) { this.td.msg.innerHTML = this.msgEl.innerHTML; this.td.msg.style.setProperty('--c', m.color); this.td.root.classList.remove('msg'); void this.td.root.offsetWidth; this.td.root.classList.add('msg'); }
     this.msgUntil = now + m.dur * 1000;
   }
 
@@ -72,6 +75,18 @@ export class UI {
     this.camName.classList.remove('show'); void this.camName.offsetWidth; this.camName.classList.add('show');
   }
 
+  // showcase tables: themed top display replaces the floating score / goal / message
+  setShowcase(on) { this.showcase = !!on; document.body.classList.toggle('showcase', this.showcase); }
+  updateTop(game) {
+    const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+    set(this.td.score, this.scoreEl.textContent);
+    const playing = game.state === 'playing';
+    set(this.td.line, playing ? (game.tilt ? '⛔ TILT' : game.nextGoal()) : 'בחרו שולחן ולחצו שחק');
+    set(this.td.ball, playing ? `כדור ${game.ballNum}/${game.maxBalls}` : '');
+    set(this.td.mult, playing ? `מכפיל x${game.mult}` : '');
+    set(this.td.bonus, playing ? `בונוס x${game.bonusX}` : '');
+  }
+
   setPlunger(visible, pull) {
     this.plungerBtn.classList.toggle('on', visible);
     this.plungerFill.style.transform = `scaleY(${pull})`;
@@ -79,7 +94,7 @@ export class UI {
 
   update(game) {
     const now = performance.now();
-    if (now > this.msgUntil) { if (this.msgQueue.length) this.showNext(now); else this.msgEl.classList.remove('show'); }
+    if (now > this.msgUntil) { if (this.msgQueue.length) this.showNext(now); else { this.msgEl.classList.remove('show'); this.td.root.classList.remove('msg'); } }
     // rolling score counter
     const target = game.score;
     if (this.shownScore !== target) {
@@ -103,6 +118,7 @@ export class UI {
     this.goalEl.classList.toggle('on', !!goal && !this.msgEl.classList.contains('show'));
     const sub = game.goalSub ? game.goalSub() : '';
     if (this.goalSubEl) { if (this.goalSubEl.textContent !== sub) this.goalSubEl.textContent = sub; this.goalSubEl.classList.toggle('on', !!sub && !this.msgEl.classList.contains('show')); }
+    if (this.showcase) this.updateTop(game);
     // popups follow their world position
     const msgBox = this.msgEl.classList.contains('show') ? this.msgEl.getBoundingClientRect() : null;
     this.popups = this.popups.filter((p) => {
@@ -224,6 +240,8 @@ export class UI {
       ['💥 ' + t.bumpers, 'כל 12 פגיעות בפגושים ← מכפיל x+1 (עד x5) עד סוף הכדור.'],
       ['💫 קומבו', 'מכות חשובות ברצף, תוך 5 שניות זו מזו, שוות בונוס הולך וגדל. רמפה מצד אחד ומיד מהצד השני (3 שניות) = קומבו צד לצד.'],
       ['🛟 הצלות', `${save ? `${save} השניות הראשונות של כל כדור · ` : ''}הצלה אחת בכל צד (שמאל וימין) לכל כדור: הכדור עולה וחוזר לפליפר. נורה ירוקה מהבהבת בתעלה = ההצלה בצד הזה עוד זמינה.`],
+      ...(L.MISSIONS ? [['🎯 משימות', `היכנסו ל${t.mine} כדי להתחיל את המשימה הבאה (${L.MISSIONS.length} משימות: ${L.MISSIONS.map((m) => m.name).join(', ')}). לכל משימה זמן משלה; הצלחה = נקודות ובונוס x+1 (עד x${L.ART.bonusMax || 5}). כל המשימות ← ${(L.MISSION_FINAL || {}).name || 'מצב סיום'}.`]] : []),
+      ...(L.flippers.some((f) => f.deck) ? [['⬆️ קומה עליונה', 'בקרחת הפגושים יש זוג פליפרים קטן שזז עם אותם כפתורים. השאירו את הכדור למעלה לעוד פגיעות בפגושים, או תנו לו לרדת באמצע.']] : []),
       ['⇡ ניעור', 'החלקה מהירה למעלה בצד שמאל דוחפת את הכדור ימינה, ובצד ימין שמאלה. 2 ניעורים תוך 5 שניות = אזהרה, 3 = TILT: הפליפרים מתים, ועד שהכדור נופל אין ניקוד, הצלה ובונוס. במקלדת: חץ למעלה או N.'],
     ].map(([h, d]) => `<li><b>${esc(h)}</b> ${esc(d)}</li>`).join('');
   }

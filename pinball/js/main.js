@@ -16,7 +16,7 @@ import * as L from './layout.js';
 const $ = (s) => document.querySelector(s);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const CAM_KEY = 'fcp_cam2';
-export const APP_VERSION = '5.4.1';
+export const APP_VERSION = '6.0.0';
 const STEP = 1 / 240;      // fixed physics step: same ball behaviour at 60 Hz, 120 Hz or while the frame rate dips
 const MAX_STEPS = 24;      // catch up at most 0.1 s in one frame (a slow device slows the game instead of choking)
 const SLOW_MO = 0.35;      // speed of the 'ball is lost' beat
@@ -60,6 +60,7 @@ async function boot() {
   const sound = new Sound();
   sound.setTheme(L.ID);
   const ui = new UI();
+  ui.setShowcase(!!L.ART.showcase); // themed top display; the canvas sits below it
   let settings = Store.loadSettings();
   const game = new Game(physics, world, sound, ui, settings);
   const baseRatio = pixelRatio;
@@ -82,7 +83,8 @@ async function boot() {
   const tmp = new THREE.Vector3();
   ui.project = (x, y, h) => {
     tmp.copy(V(x, y, h)).applyMatrix4(tilt).project(rig.cam);
-    return { x: (tmp.x * 0.5 + 0.5) * innerWidth, y: (-tmp.y * 0.5 + 0.5) * innerHeight };
+    const r = canvas.getBoundingClientRect(); // the canvas may not fill the screen (showcase top display)
+    return { x: r.left + (tmp.x * 0.5 + 0.5) * r.width, y: r.top + (-tmp.y * 0.5 + 0.5) * r.height };
   };
 
   let needRender = true; // set when a paused (frozen) frame has to be drawn again

@@ -17,6 +17,7 @@ export const ACHIEVEMENTS = {
   get mystery() { return 'סוד ' + T().mystery.replace(/^חור /, ''); },
   get final() { return T().final; },
   daily: 'אתגר יומי',
+  missions: 'כל המשימות',
 };
 export const SHOT_NAMES = {
   get towerRamp() { return T().towerRamp; }, get crystal() { return T().crystal; }, get orbit() { return T().orbit; },

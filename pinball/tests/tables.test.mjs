@@ -44,6 +44,7 @@ export function soak(id, seconds = 1500, seed = 11) {
   for (let t = 0; t < seconds; t += dt) {
     for (const f of p.flippers) {
       const c = f.cfg;
+      if (c.deck) continue; // upper-deck mini flippers share the buttons; the bot watches the main flippers like a player
       const near = p.balls.some((o) => o.mode === 'field' && Math.hypot(o.x - (c.x + Math.cos(c.rest) * c.len * 0.6), o.y - (c.y + Math.sin(c.rest) * c.len * 0.6)) < 55 + rnd() * 20 && (o.vy > 40 || Math.hypot(o.vx, o.vy) < 15));
       p.setFlipper(f.side, near || (f.pressed && rnd() < 0.8));
     }

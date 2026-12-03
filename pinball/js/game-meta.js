@@ -1,6 +1,7 @@
 // Game helpers split out of game.js: end-of-game insights, the next-goal line, auto-save and lamp states.
 import * as L from './layout.js';
 import { PRACTICE, SHOT_NAMES } from './game-data.js';
+import * as Missions from './missions.js';
 
 // insights for one player's finished game
 export function insights(g, st, score) {
@@ -23,6 +24,7 @@ export function insights(g, st, score) {
 // ------------------------------------------------------------------ what to do next
 export function nextGoal(g) {
   if (g.practice) { const p = g.practiceStats; return `🎯 אימון ${PRACTICE[g.practice].name}: ${p.hits}/${p.tries}${p.tries ? ` (${Math.round((p.hits / p.tries) * 100)}%)` : ''}`; }
+  const mg = Missions.goal(g); if (mg) return mg;
   if (g.streakT > 0) return `🔥 ${L.TEXT.streak || 'מצב כפול'}: ${Math.ceil(g.streakT)} שניות`;
   if (g.multiball === 'final') return `⚔️ הקרב האחרון: ${Math.ceil(g.finalT)} שניות · כל מכה = ג׳קפוט`;
   if (g.finalReady) return `⚔️ ${L.TEXT.final} מוכן: ${L.TEXT.towerHole}`;
@@ -38,6 +40,7 @@ export function nextGoal(g) {
     [(7 - g.dwarfs) / 2, `⛏️ ${L.TEXT.helpers} ${g.dwarfs}/7: רמפות, הקפות ו${L.TEXT.mine}`],
     [g.mage.filter((m) => !m).length, `✨ חסר ב-M-A-G-E: ${'MAGE'.split('').filter((c, i) => !g.mage[i]).join(' ')}`],
   ];
+  const mh = Missions.idleHint(g); if (mh) opts.push([1.5, mh]);
   return opts.sort((a, b) => a[0] - b[0])[0][1];
 }
 

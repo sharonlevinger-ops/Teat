@@ -3,6 +3,7 @@
 import * as L from './layout.js';
 import * as Store from './store.js';
 import * as Meta from './game-meta.js';
+import * as Missions from './missions.js';
 import { rng, seedRng, hash, defaultSeed } from './rng.js';
 
 import { BALL_SAVE_SECONDS, fmt, ACHIEVEMENTS, SHOT_NAMES, PRACTICE } from './game-data.js';
@@ -21,7 +22,7 @@ const STUCK_RADIUS = 40, STUCK_SECONDS = 6; // a ball wandering inside this circ
 
 // fields that belong to one player (swapped on every turn change in multiplayer)
 const PLAYER_FIELDS = ['score', 'ballNum', 'bonusX', 'mageDone', 'mage', 'towerLocks', 'castleHits', 'gateOpen', 'dwarfs', 'treasures',
-  'princessSaved', 'gateOpens', 'mysteryLit', 'shields', 'bestCombo', 'gameAch', 'stats', 'flags', 'finalReady'];
+  'princessSaved', 'gateOpens', 'mysteryLit', 'shields', 'bestCombo', 'gameAch', 'stats', 'flags', 'finalReady', 'missionsDone'];
 const newStats = () => ({ drains: { center: 0, L: 0, R: 0 }, shots: { towerRamp: 0, crystal: 0, orbit: 0, tower: 0, castle: 0, mine: 0, mystery: 0 }, ballTimes: [], ballStart: null });
 const newFlags = () => ({ wizard: false, castle: false, treasure: false, gate: false, princess: false });
 const clone = (v) => (v instanceof Set ? new Set(v) : v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -50,6 +51,7 @@ export class Game {
   jackpot(n, x, y) { return this.addScore(n * ((this.rule && this.rule.jackpotX) || 1), x, y); }
   get player() { return this.players[this.cur]; }
   // false while tilted: the ball plays out, but nothing scores or saves it
+  get bonusMax() { return L.ART.bonusMax || 5; } // end-of-ball bonus multiplier cap (showcase tables go to x10)
   get live() { return this.state === 'playing' && !this.tilt; }
 
   resetGameVars() {
@@ -61,7 +63,7 @@ export class Game {
       ballSave: 0, ballSaveArmed: true, multiball: false, ramps: 0, gameAch: new Set(), skillWindow: 0, towerRampBoost: false,
       pendingBalls: 0, ballLostTimer: 0, tilt: false, stats: newStats(), flags: newFlags(), finalReady: false, finalT: 0, finalJackpot: 0,
       gateOpens: 0, skillBumper: -1, poolCount: 0, poolLit: false, progJ: 25000, streak: 0, streakT: 0, standups: [], trapT: 0,
-      dailyDone: false, skillLock: -1, skillCycleI: -1, mbCharge: 0, jpLit: false, lastRampSide: null, lastRampT: -9, bumpChain: 0,
+      dailyDone: false, missionsDone: [], mission: null, skillLock: -1, skillCycleI: -1, mbCharge: 0, jpLit: false, lastRampSide: null, lastRampT: -9, bumpChain: 0,
     });
   }
 
@@ -190,6 +192,7 @@ export class Game {
         this.bumpChain = this.time - (this.lastBumpT ?? -9) < 1 ? Math.min(12, (this.bumpChain || 0) + 1) : 0; // a run of hits climbs the scale
         this.lastBumpT = this.time;
         this.sound.play('bumper', this.bumpChain);
+        Missions.onEvent(this, 'bumper');
         this.addScore((L.ART.bumperValue || 1000) * this.mult, obj.x, obj.y);
         this.mushroomHits++;
         if (this.mushroomHits % 12 === 0 && this.mult < 5) { this.mult++; this.ui.message(`${L.TEXT.bumpers} x${this.mult}`, L.TEXT.bumpersSub, '#ff9ef0', 1.5, { minor: true }); this.sound.play('magic'); this.world.setMood(this.moodName()); }
@@ -206,6 +209,7 @@ export class Game {
         if (this.drops[i]) break;
         this.drops[i] = true; obj.seg.enabled = false;
         this.world.fx('drop', { i }); this.sound.play('drop');
+        Missions.onEvent(this, 'drop');
         this.addScore(2500 * this.mult, obj.cx, obj.cy);
         if (this.drops.every(Boolean)) {
           this.addScore(25000);
@@ -219,6 +223,7 @@ export class Game {
       case 'shield': {
         const i = obj.i;
         this.world.fx('shield', { i }); this.sound.play('target');
+        Missions.onEvent(this, 'shield');
         this.addScore((this.shields[i] ? 1500 : 5000) * this.mult, obj.cx, obj.cy);
         this.shields[i] = true;
         if (this.shields.every(Boolean)) {
@@ -372,7 +377,7 @@ export class Game {
         this.mageDone++;
         // risk / reward: finishing M-A-G-E while the outlane save is still lit trades the save for a double step
         const traded = L.kickbacks.some((kb) => this.kick[kb.side]);
-        this.bonusX = Math.min(5, this.bonusX + (traded ? 2 : 1));
+        this.bonusX = Math.min(this.bonusMax, this.bonusX + (traded ? 2 : 1));
         if (traded) for (const kb of L.kickbacks) this.kick[kb.side] = false;
         this.addScore(25000);
         this.ui.message('M · A · G · E', traded ? `בונוס x${this.bonusX} · ההצלות בצדדים הוחלפו בבונוס כפול` : `בונוס x${this.bonusX}`, '#ffd27a', 2);
@@ -447,6 +452,7 @@ export class Game {
     switch (h.id) {
       case 'tower': {
         this.world.fx('flame');
+        Missions.onEvent(this, 'hole:tower');
         if (this.finalReady && !this.multiball) { this.stats.shots.tower++; this.startFinal(h); return 2.6; }
         this.addScore((this.towerRampBoost ? 20000 : 10000) * this.mult, h.x, h.y);
         this.towerRampBoost = false;
@@ -485,7 +491,7 @@ export class Game {
         const awards = [
           ['100,000 נקודות', () => this.addScore(100000)],
           ['ג׳קפוט מתגבר +30,000', () => { this.progJ = Math.min(PROG_MAX, this.progJ + 30000); }],
-          ['בונוס +1', () => { this.bonusX = Math.min(5, this.bonusX + 1); }],
+          ['בונוס +1', () => { this.bonusX = Math.min(this.bonusMax, this.bonusX + 1); }],
           [`${L.TEXT.crystal} +1 לרצף`, () => { this.streak = Math.min(4, this.streak + 1); }],
           [`שני ${L.TEXT.helpers}`, () => { this.advanceDwarf(); this.advanceDwarf(); }],
           [L.TEXT.gateOpen.replace('!', ''), () => { if (!this.gateOpen && !this.castleMode) this.openGate(); else this.addScore(80000); }],
@@ -500,6 +506,7 @@ export class Game {
       }
       case 'mine': {
         this.world.fx('mineHit');
+        if (this.multiball !== 'final') Missions.onStartHole(this); // the forge starts the next mission
         if (this.multiball === 'final') { this.stats.shots.mine++; this.finalHit(h.x, h.y); return 1.0; }
         if (this.dwarfs >= 7) {
           this.treasures++;
@@ -619,6 +626,8 @@ export class Game {
       return;
     }
     this.ramps++;
+    Missions.onEvent(this, 'ramp');
+    if (name === 'orbit') Missions.onEvent(this, 'orbit');
     if (this.multiball === 'final') { this.stats.shots[name === 'tower' ? 'towerRamp' : name]++; this.finalHit(b.x, b.y); return; }
     if (name === 'orbit') {
       const v = this.addScore(25000 * this.mult, b.x, b.y);
@@ -767,6 +776,7 @@ export class Game {
     if (this.state === 'playing' && !this.practice) {
       if (this.streakT > 0) { this.streakT -= dt; if (this.streakT <= 0) { this.world.fx('streak', { on: false }); this.ui.message((L.TEXT.streak || 'מצב כפול') + ' הסתיים', '', '#ff9a40', 1.2, { minor: true }); } }
       this.progJ = Math.min(PROG_MAX, this.progJ + 400 * dt);
+      Missions.update(this, dt);
       const tz = L.trapZone; // a pen the ball can loiter in: after a few seconds it is nudged out
       if (tz) {
         const inZ = this.phys.balls.find((o) => o.mode === 'field' && o.x > tz.x0 && o.x < tz.x1 && o.y > tz.y0 && o.y < tz.y1);
@@ -851,6 +861,7 @@ export class Game {
     this.score += bonus;
     if (!this.tilt) this.ui.bonus(bonus, this.bonusX);
     this.ramps = 0;
+    Missions.onBallEnd(this);
     this.combo = 0; this.streak = 0; if (this.streakT > 0) { this.streakT = 0; this.world.fx('streak', { on: false }); }
     this.later(2.6, () => this.nextTurn());
   }
