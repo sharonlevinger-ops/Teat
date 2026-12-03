@@ -82,11 +82,11 @@ test('M-A-G-E with the save still lit trades it for a double bonus step', () => 
   assert.equal(g.bonusX, 4, 'without a save: + 1');
 });
 
-test('dragon: no save on the closed right side, E sits in the right inlane', () => {
+test('dragon v2: both outlanes are open again, each with its own save', () => {
   L.useTable('dragon');
-  assert.deepEqual(L.kickbacks.map((k) => k.side), ['L']);
+  assert.deepEqual(L.kickbacks.map((k) => k.side).sort(), ['L', 'R']);
   const e = L.rollovers.find((r) => r.id === 'E');
-  assert.ok(e.x < 612, 'E is inside the inlane guide');
+  assert.ok(L.inOutlane(e) || e.x > 612, 'E sits in the right outlane');
 });
 
 test('no centre post on any table; the flipper tips are about two balls apart', () => {

@@ -1,5 +1,5 @@
 // Forest & Castle Pinball – offline cache (stale-while-revalidate, scoped to /pinball/).
-const VERSION = 'fcp-v24';
+const VERSION = 'fcp-v25';
 const SHELL = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/main.js', './js/world.js', './js/physics.js', './js/layout.js', './js/textures.js', './js/game.js', './js/game-data.js', './js/game-meta.js', './js/rng.js', './js/missions.js', './js/showcase.js', './js/audio.js', './js/ui.js', './js/camera.js', './js/store.js', './js/tables/common.js', './js/tables/forest.js', './js/tables/ice.js', './js/tables/dragon.js', './js/tables/ocean.js',

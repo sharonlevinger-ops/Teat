@@ -395,7 +395,9 @@ export class World {
     const postMat = new THREE.MeshStandardMaterial({ color: 0x9aa2ac, metalness: 1, roughness: 0.4 });
     const rings = [], posts = [];
     for (const [name, r] of Object.entries(L.ramps)) {
-      if (r.as || r.hidden || name === 'crystal') continue;        // reverse entries share the path; the crystal ramp is drawn in the art
+      if (r.as || r.hidden || (name === 'crystal' && !L.ART.rails3dAll)) continue; // reverse entries share the path; the crystal ramp is drawn in the art (unless the art is drawn by the game)
+      const rc = L.ART.rampColors && L.ART.rampColors[name];
+      const mat = rc ? new THREE.MeshStandardMaterial({ color: rc, metalness: 0.7, roughness: 0.3, emissive: rc, emissiveIntensity: 0.15 }) : wireMat;
       const P = r.pts.map(([x, y, h]) => V(x, y, h + R));
       const curve = new THREE.CatmullRomCurve3(P, false, 'catmullrom', 0.5);
       const n = Math.max(24, Math.round(curve.getLength() / 0.06));
@@ -409,7 +411,7 @@ export class World {
         offs.forEach(([sx, sy], k) => lines[k].push(p.clone().addScaledVector(side, sx * S).addScaledVector(up, sy * S)));
         if (i % 6 === 0 && i > 0 && i < n) rings.push({ p, side, tan });
       }
-      for (const pts of lines) this.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, 1.6 * S, 5), wireMat));
+      for (const pts of lines) this.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, 1.6 * S, 5), mat));
       // support posts down to the playfield where the rail is high enough
       for (let i = 1; i < r.pts.length - 1; i++) {
         const [x, y, h] = r.pts[i];

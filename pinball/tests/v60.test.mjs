@@ -1,4 +1,4 @@
-// v6.0: Dragon Mountain showcase — missions, upper deck mini flippers, bonus ladder to x10.
+// v6.0/7.0: Dragon Mountain showcase — missions, bonus ladder to x10, the redrawn v2 board.
 import test from 'node:test';
 import assert from 'node:assert';
 const mem = {};
@@ -80,16 +80,12 @@ test('dragon bonus multiplier goes to x10; other tables stay at x5', () => {
   assert.equal(mk('ice').g.bonusMax, 5);
 });
 
-test('dragon upper deck: two mini flippers on the same buttons, the ball can leave between them', () => {
+test('dragon v2: no upper deck, three dragon-egg bumpers, the board art and every ramp are drawn by the game', () => {
   mk('dragon');
-  const deck = L.flippers.filter((f) => f.deck);
-  assert.deepEqual(deck.map((f) => f.side).sort(), ['L', 'R']);
-  const [a, b] = deck;
-  const tip = (f) => [f.x + Math.cos(f.rest) * f.len, f.y + Math.sin(f.rest) * f.len];
-  const gap = Math.hypot(tip(a)[0] - tip(b)[0], tip(a)[1] - tip(b)[1]) - a.r1 - b.r1;
-  assert.ok(gap > 2 * L.BALL_R, `gap ${gap.toFixed(1)}`);
-  const p = new Physics(); p.setFlipper('L', true);
-  assert.ok(p.flippers.filter((f) => f.side === 'L').every((f) => f.pressed), 'the left button moves both left flippers');
+  assert.equal(L.flippers.filter((f) => f.deck).length, 0);
+  assert.equal(L.bumpers.length, 3);
+  assert.ok(L.ART.toys && L.ART.rails3dAll);
+  assert.deepEqual(L.ART.drawHoles.sort(), L.holes.map((h) => h.id).sort(), 'every hole is drawn in 3D');
 });
 
 test('only the dragon is a showcase table with missions', () => {
