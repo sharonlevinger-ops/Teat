@@ -32,11 +32,15 @@ export const rules = {
 
     switch (type) {
       case 'newBall':
-        s.skillLane = Math.floor(Math.random() * 3);
+        s.skillLane = Math.floor((g.rng ?? Math.random)() * 3);
         s.skillArmed = true;
         s.mb = false; s.combo = 0; s.ball = newBallStats();
         if (s.stage === 'wizard') endWizard(g, s);
         g.lanes.forEach((l) => (l.lit = false));
+        break;
+
+      case 'launch':
+        if (s.wizardPending) g.after(0.8, () => startWizard(g, s));
         break;
 
       case 'ramp':
@@ -215,12 +219,23 @@ function damage(g, s, n, quiet = false) {
   if (s.extraGiven < 2 && !s.extraLit) { s.extraLit = true; g.after(2, () => g.message('EXTRA BALL LIT AT THE CASTLE', { big: true, say: 'Extra ball is lit' })); }
   s.level++;
   s.dragonMax = 100 + 50 * (s.level - 1);
-  if (s.stats.slain % 2 === 0) g.after(3.6, () => startWizard(g, s));
-  else { s.stage = 'gates'; s.gates = 0; }
+  // the next dragon's HP is ready right away, so the HUD never shows 0/max
+  s.dragonHP = s.dragonMax;
+  if (s.stats.slain % 2 === 0) {
+    // every second dragon opens the hoard: a short 'victory' beat (no damage, no quest) first
+    s.stage = 'victory';
+    g.after(3.6, () => startWizard(g, s));
+  } else { s.stage = 'gates'; s.gates = 0; }
 }
 
+const ballInPlay = (g) => g.balls.some((b) => b.mode !== 'plunger' && b.mode !== 'gone');
+
 function startWizard(g, s) {
-  if (g.state !== 'playing' || g.rules !== s) return;
+  if (s.stage !== 'victory') return;
+  // no ball in play (it drained during the victory beat) or another player is up (Pass & Play):
+  // the hoard opens on this player's next launch instead
+  if (g.state !== 'playing' || g.rules !== s || !ballInPlay(g)) { s.wizardPending = true; return; }
+  s.wizardPending = false;
   s.stage = 'wizard';
   s.wizardUntil = g.time + 30;
   const id = ++s.wizardId;
@@ -244,21 +259,23 @@ export function status(g, s) {
   else if (s.mb) { text = s.superLit ? '🔥 SUPER JACKPOT · DRAGON LOOP' : `🔥 JACKPOT AT THE CASTLE · ${fmt(s.jackpot * g.multiplier)}`; tone = 'fire'; }
   else if (s.stage === 'gates') text = `⚔ STORM THE GATES · SHOTS ${s.gates}/${2 + s.level}`;
   else if (s.stage === 'siege') text = s.locks < 2 ? `🏰 LOCK LIT · SHOOT THE CASTLE ${s.locks}/2` : '🏰 MULTIBALL READY · CASTLE';
+  else if (s.stage === 'victory') { text = "🐉 DRAGON SLAIN · THE HOARD OPENS…"; tone = 'gold'; }
   else if (s.stage === 'dragon') { text = `🐉 SLAY THE DRAGON · ${s.dragonHP}/${s.dragonMax}`; hp = s.dragonHP / s.dragonMax; tone = 'dragon'; }
   if (s.extraLit && !s.mb) text += ' · ⭐ EXTRA BALL';
   return { text, hp, combo, tone, level: s.level };
 }
 
-/** Daily challenges: three are picked per day; each is checked against the current game. */
+/** Daily challenges: three are picked per day; each is checked against the current game.
+ *  `en` is the short English title (HUD toast), `text` the Hebrew line (menu panel). */
 export const challenges = [
-  { id: 'loops3', text: 'עשו 3 Dragon Loops במשחק אחד', done: (g, s) => s.stats.loops >= 3 },
-  { id: 'skill', text: 'קלעו Skill Shot', done: (g, s) => s.stats.skill >= 1 },
-  { id: 'mb', text: 'הפעילו Castle Siege Multiball', done: (g, s) => s.stats.mb >= 1 },
-  { id: 'jackpot', text: 'השיגו Jackpot', done: (g, s) => s.stats.jackpots >= 1 },
-  { id: 'dragon', text: 'הביסו את הדרקון', done: (g, s) => s.stats.slain >= 1 },
-  { id: 'score300', text: 'צברו 300,000 נקודות במשחק אחד', done: (g) => g.score >= 300000 },
-  { id: 'combo4', text: 'בצעו קומבו של 4 זריקות', done: (g, s) => s.stats.comboMax >= 4 },
-  { id: 'mult4', text: 'הגיעו למכפיל 4X', done: (g, s) => s.stats.multMax >= 4 },
-  { id: 'castle5', text: 'קלעו 5 פעמים לטירה במשחק אחד', done: (g, s) => s.stats.castles >= 5 },
-  { id: 'bumpers100', text: '100 פגיעות בבאמפרים במשחק אחד', done: (g, s) => s.stats.bumpers >= 100 },
+  { id: 'loops3', en: '3 DRAGON LOOPS IN ONE GAME', text: 'עשו 3 Dragon Loops במשחק אחד', done: (g, s) => (s?.stats?.loops ?? 0) >= 3 },
+  { id: 'skill', en: 'HIT A SKILL SHOT', text: 'קלעו Skill Shot', done: (g, s) => (s?.stats?.skill ?? 0) >= 1 },
+  { id: 'mb', en: 'START CASTLE SIEGE MULTIBALL', text: 'הפעילו Castle Siege Multiball', done: (g, s) => (s?.stats?.mb ?? 0) >= 1 },
+  { id: 'jackpot', en: 'SCORE A JACKPOT', text: 'השיגו Jackpot', done: (g, s) => (s?.stats?.jackpots ?? 0) >= 1 },
+  { id: 'dragon', en: 'SLAY THE DRAGON', text: 'הביסו את הדרקון', done: (g, s) => (s?.stats?.slain ?? 0) >= 1 },
+  { id: 'score300', en: 'SCORE 300,000 IN ONE GAME', text: 'צברו 300,000 נקודות במשחק אחד', done: (g) => (g?.score ?? 0) >= 300000 },
+  { id: 'combo4', en: 'A 4-SHOT COMBO', text: 'בצעו קומבו של 4 זריקות', done: (g, s) => (s?.stats?.comboMax ?? 0) >= 4 },
+  { id: 'mult4', en: 'REACH 4X MULTIPLIER', text: 'הגיעו למכפיל 4X', done: (g, s) => (s?.stats?.multMax ?? 0) >= 4 },
+  { id: 'castle5', en: '5 CASTLE SHOTS IN ONE GAME', text: 'קלעו 5 פעמים לטירה במשחק אחד', done: (g, s) => (s?.stats?.castles ?? 0) >= 5 },
+  { id: 'bumpers100', en: '100 BUMPER HITS IN ONE GAME', text: '100 פגיעות בבאמפרים במשחק אחד', done: (g, s) => (s?.stats?.bumpers ?? 0) >= 100 },
 ];

@@ -47,10 +47,12 @@ export function buildPath(points) {
   return { points, lens, length: lens[lens.length - 1] };
 }
 
-/** Position + unit direction at distance s along a built path. */
+/** Position + unit direction at distance s along a built path. Safe on empty / single-point paths. */
 export function samplePath(path, s) {
-  const { points, lens } = path;
-  if (s <= 0) s = 0;
+  const points = path?.points || [], lens = path?.lens || [];
+  if (points.length === 0) return { x: 0, y: 0, dx: 0, dy: -1 };
+  if (points.length < 2 || !(path.length > 0)) return { x: points[0][0], y: points[0][1], dx: 0, dy: -1 };
+  if (!Number.isFinite(s) || s <= 0) s = 0;
   if (s >= path.length) s = path.length;
   let i = 1;
   while (i < lens.length - 1 && lens[i] < s) i++;
@@ -61,15 +63,39 @@ export function samplePath(path, s) {
   return { x: a[0] + dx * t, y: a[1] + dy * t, dx: dx / d, dy: dy / d };
 }
 
-/** Polyline offset sideways by d (positive = left of travel direction in screen coords). */
-export function offsetPolyline(points, d) {
-  const out = [];
-  for (let i = 0; i < points.length; i++) {
-    const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
-    let dx = b[0] - a[0], dy = b[1] - a[1];
-    const len = Math.hypot(dx, dy) || 1;
-    dx /= len; dy /= len;
-    out.push([points[i][0] + dy * d, points[i][1] - dx * d]);
+/**
+ * Polyline offset sideways by d (positive = left of travel direction in screen coords).
+ * Duplicate points are skipped when finding the direction (a zero-length step would give no
+ * offset), and corners are mitred, with the miter clamped so sharp corners don't spike.
+ */
+export function offsetPolyline(points, d, miterLimit = 2.5) {
+  const n = points.length, out = [];
+  const same = (p, q) => Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9;
+  const dir = (from, step) => {           // unit vector from points[from] to the next distinct point
+    for (let j = from + step; j >= 0 && j < n; j += step) {
+      if (!same(points[j], points[from])) {
+        const dx = (points[j][0] - points[from][0]) * step, dy = (points[j][1] - points[from][1]) * step;
+        const L = Math.hypot(dx, dy);
+        return [dx / L, dy / L];
+      }
+    }
+    return null;
+  };
+  for (let i = 0; i < n; i++) {
+    const tin = dir(i, -1), tout = dir(i, 1);   // incoming / outgoing direction of travel
+    let tx, ty, scale = 1;
+    if (tin && tout) {
+      tx = tin[0] + tout[0]; ty = tin[1] + tout[1];
+      const L = Math.hypot(tx, ty);
+      if (L < 1e-6) { tx = tout[0]; ty = tout[1]; }          // full reversal: use the outgoing side
+      else {
+        tx /= L; ty /= L;
+        const cosHalf = tx * tout[0] + ty * tout[1];          // miter length = 1 / cos(half angle)
+        scale = Math.min(miterLimit, 1 / Math.max(1e-6, cosHalf));
+      }
+    } else if (tin || tout) { [tx, ty] = tin || tout; }
+    else { out.push([points[i][0], points[i][1]]); continue; }
+    out.push([points[i][0] + ty * d * scale, points[i][1] - tx * d * scale]);
   }
   return out;
 }

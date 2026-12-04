@@ -28,6 +28,7 @@ const deg = (d) => (d * Math.PI) / 180;
 // Guide rail ending flush on top of a flipper pivot (no bump between rail and flipper).
 function guideTo(top, pivot, r0, rRail = 4) {
   const dx = pivot[0] - top[0], dy = pivot[1] - top[1], L = Math.hypot(dx, dy);
+  if (!L) return [...pivot];               // degenerate: top on the pivot
   let nx = dy / L, ny = -dx / L;          // normal pointing "up" the playfield
   if (ny > 0) { nx = -nx; ny = -ny; }
   return [pivot[0] + nx * (r0 - rRail), pivot[1] + ny * (r0 - rRail)];
@@ -194,7 +195,7 @@ const table = {
       // the plunger strength aims the skill shot: softer drops into R, medium I, harder F
       exitAt: (g) => {
         const k = Math.max(0, Math.min(1, (g.lastLaunchPower - 0.6) / 0.4));
-        return [Math.max(264, Math.min(364, 376 - 126 * k + (Math.random() - 0.5) * 8)), 612];
+        return [Math.max(264, Math.min(364, 376 - 126 * k + ((g.rng ?? Math.random)() - 0.5) * 8)), 612];
       },
       blend: 90, // glide the last 90 px from the wire to the chosen lane (no jump)
       exitVelocity: [0, 120],

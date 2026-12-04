@@ -140,7 +140,7 @@ const table = {
       if (type === 'ramp' || type === 'lanesComplete' || type === 'multiplier') s.fx.battle = g.time;
       switch (type) {
         case 'newBall':
-          s.skillLane = Math.floor(Math.random() * 3);
+          s.skillLane = Math.floor((g.rng ?? Math.random)() * 3);
           g.lanes.forEach((l, i) => (l.lit = false));
           break;
         case 'launch':

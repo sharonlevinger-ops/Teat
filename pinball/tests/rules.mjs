@@ -1,9 +1,25 @@
+// Rules / engine tests. Deterministic (seeded rng) and isolated: every game gets an in-memory
+// store, so nothing touches the player's saved high score or daily progress.
+// Run: node tests/rules.mjs   (exit code 1 if anything fails)
 import { Game } from '../js/engine/game.js';
+import { memoryStorage, storage } from '../js/engine/storage.js';
+import { buildPath, samplePath, offsetPolyline } from '../js/engine/geometry.js';
+import { Flipper, PhysicsWorld } from '../js/engine/physics.js';
 import table from '../js/tables/dragon-castle.js';
-const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
+let fails = 0, passes = 0;
+const ok = (c, m) => { c ? passes++ : fails++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 const run = (g, s) => { for (let i = 0; i < s * 60; i++) g.update(1 / 60); };
+/** mulberry32: small seeded PRNG */
+const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+let seedN = 1;
+const newGame = (seed = seedN++) => new Game(table, { rng: rng(seed), storage: memoryStorage() });
+/** start a game and launch the first ball */
+const begin = (players = 1) => { const g = newGame(); g.start(players); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 1); return g; };
+const shot = (g, id, ball) => g.emit('ramp', { id, name: id.toUpperCase(), ball });
+/** drop every ball into the drain with no ball save, then let the drain/bonus/next-ball timers run */
+const drainAll = (g, wait = 6) => { g.ballSave = 0; for (const b of g.balls) Object.assign(b, { mode: 'free', ramp: null, hold: null, x: 342, y: 1500, vx: 0, vy: 0 }); run(g, wait); };
 // 1. Tilt
-{ const g = new Game(table); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 2);
+{ const g = newGame(); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 2);
   let ev = []; g.on(t => ev.push(t));
   g.nudge(1); g.nudge(1); g.nudge(1); g.nudge(1);
   ok(g.tilted, 'tilt after rapid nudges');
@@ -14,33 +30,33 @@ const run = (g, s) => { for (let i = 0; i < s * 60; i++) g.update(1 / 60); };
   ok(ev.includes('drain') && !ev.includes('ballSaved'), 'tilted ball drains without ball save');
   run(g, 2); ok(!g.tilted && g.ballNumber === 2 && g.flippers.left.enabled, 'next ball restores flippers'); }
 // 2. Gentle nudging does not tilt
-{ const g = new Game(table); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false);
+{ const g = newGame(); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false);
   for (let i = 0; i < 6; i++) { g.nudge(1); run(g, 2.5); } ok(!g.tilted, 'one nudge every 2.5s never tilts'); }
 // 3. Pause freezes
-{ const g = new Game(table); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, .5);
+{ const g = newGame(); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, .5);
   const p = [g.ball.x, g.ball.y]; g.paused = true; run(g, 2); ok(p[0] === g.ball.x && p[1] === g.ball.y, 'pause freezes the ball'); g.paused = false; }
 // 4. Pause while plunger held
-{ const g = new Game(table); g.start(1); g.setPlunger(true); run(g, .3); g.paused = true; g.setFlipper('right', false); g.setPlunger(false); g.paused = false; run(g, 1);
+{ const g = newGame(); g.start(1); g.setPlunger(true); run(g, .3); g.paused = true; g.setFlipper('right', false); g.setPlunger(false); g.paused = false; run(g, 1);
   ok(!g.plungerHeld && g.ball.mode === 'plunger', 'pausing releases a held plunger without launching'); }
 // 5. Restart mid-drain clears pending timers
-{ const g = new Game(table); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 16);
+{ const g = newGame(); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 16);
   Object.assign(g.ball, { mode: 'free', x: 342, y: 1400, vx: 0, vy: 300 }); run(g, 0.3); g.start(1); run(g, 3);
   ok(g.ballNumber === 1 && g.score === 0 && g.ball.mode === 'plunger', 'restart during drain starts clean'); }
 // 6. High score
-{ const g = new Game(table); g.start(1); g.score = 123456; g.player.ball = 3; Object.assign(g.ball, { mode: 'free', x: 342, y: 1500, vx: 0, vy: 0 }); g.ballSave = 0; run(g, 3);
+{ const g = newGame(); g.start(1); g.score = 123456; g.player.ball = 3; Object.assign(g.ball, { mode: 'free', x: 342, y: 1500, vx: 0, vy: 0 }); g.ballSave = 0; run(g, 3);
   ok(g.state === 'gameover' && g.highScore >= 123456, 'game over stores high score'); }
 // 7. Skill shot reachable
-{ let hits = 0; for (let n = 0; n < 30; n++) { const g = new Game(table); g.start(1); g.on(t => { if (t === 'message') {} }); let sk = false; g.on((t, d) => { if (t === 'message' && d.text === 'SKILL SHOT!') sk = true; });
+{ let hits = 0; for (let n = 0; n < 30; n++) { const g = newGame(); g.start(1); g.on(t => { if (t === 'message') {} }); let sk = false; g.on((t, d) => { if (t === 'message' && d.text === 'SKILL SHOT!') sk = true; });
   g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 4); if (sk) hits++; } ok(hits > 0, `skill shot reachable (${hits}/30 launches)`); }
 // 8. Every ramp can be entered from a flipper shot (sweep flip timing)
 { const found = {}; for (let side of ['left', 'right']) for (let x = 0; x < 30; x++) for (let delay = 0; delay < 12; delay++) {
-    const g = new Game(table); g.start(1); g.on((t, d) => { if (t === 'ramp' || t === 'orbit') found[d.id] = (found[d.id] || 0) + 1; });
+    const g = newGame(); g.start(1); g.on((t, d) => { if (t === 'ramp' || t === 'orbit') found[d.id] = (found[d.id] || 0) + 1; });
     const f = g.flippers[side]; const px = side === 'left' ? 255 + x * 1.5 : 433 - x * 1.5;
     Object.assign(g.ball, { mode: 'free', x: px, y: 1260, vx: 0, vy: 50 });
     run(g, delay / 60); g.setFlipper(side, true); run(g, 2.6); }
   for (const id of ['drawbridge', 'bumpers-ramp', 'castle', 'treasury', 'bumpers', 'loop-l', 'loop-r']) ok(found[id] > 0, `shot "${id}" makeable from a flipper (${found[id] || 0} hits in sweep)`); }
 // 9. Quest: gates -> lock x2 -> multiball -> jackpot -> dragon -> slain
-{ const g = new Game(table); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 2);
+{ const g = newGame(); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 2);
   const s = g.rules, shot = (id, ball) => g.emit('ramp', { id, name: id.toUpperCase(), ball });
   for (let i = 0; i < 3; i++) { shot('bumpers-ramp'); run(g, 0.2); }
   ok(s.stage === 'siege', 'three ramps break the gates (lock lit)');
@@ -59,12 +75,115 @@ const run = (g, s) => { for (let i = 0; i < s * 60; i++) g.update(1 / 60); };
   const st = table.status(g, s); ok(st && st.text.includes('GATES'), 'status line: ' + st.text);
 }
 // 10. Extra ball: shoot again keeps the ball number
-{ const g = new Game(table); g.start(1); g.player.extraBalls = 1; g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 2);
+{ const g = newGame(); g.start(1); g.player.extraBalls = 1; g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 2);
   let bonus = null; g.on((t, d) => { if (t === 'bonus') bonus = d; });
   g.rules.ball = { ramps: 3, loops: 0, castles: 0, bumpers: 0, jackpots: 0, damage: 0 }; g.ballSave = 0; Object.assign(g.ball, { mode: 'free', x: 342, y: 1500, vx: 0, vy: 0 }); run(g, 5);
   ok(g.ballNumber === 1 && g.player.extraBalls === 0 && g.ball.mode === 'plunger', 'shoot again: same ball number');
   ok(bonus && bonus.base === 3000, 'end-of-ball bonus counts ramps'); }
 // 11. Multiball ball save serves a replacement ball
-{ const g = new Game(table); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 1);
+{ const g = newGame(); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 1);
   g.addBall(495, 650, 0, 360); g.ballSave = 5; Object.assign(g.balls[1], { x: 342, y: 1500, vx: 0, vy: 0 }); run(g, 0.2);
   ok(g.ballsInPlay === 2 && !!g.plungerBall, 'multiball ball save serves a replacement'); g.ballSave = 0; let launched = false; g.on(t => { if (t === 'launch') launched = true; }); run(g, 1.5); ok(launched, 'replacement auto-launches'); }
+
+// ---------- 12. Wizard mode (Dragon's Hoard) ----------
+{ const g = begin(), s = g.rules; const msgs = []; g.on((t, d) => { if (t === 'message') msgs.push(d.text); });
+  s.stage = 'dragon'; s.stats.slain = 1; s.level = 2; s.dragonMax = 150; s.dragonHP = 20; s.lastShot = -99;
+  shot(g, 'loop-l');
+  ok(s.stats.slain === 2 && s.stage === 'victory', 'second dragon slain: victory beat before the hoard');
+  ok(s.dragonHP === s.dragonMax && s.dragonHP > 0, `next dragon HP is full right away (${s.dragonHP}/${s.dragonMax}), never 0/max`);
+  ok(/SLAIN/.test(table.status(g, s).text), 'status during the victory beat: ' + table.status(g, s).text);
+  g.ballSave = 999; // keep balls coming back so only the timer can end the mode
+  run(g, 4);
+  ok(s.stage === 'wizard' && g.ballsInPlay >= 2, `wizard starts after 3.6 s with an extra ball (${g.ballsInPlay} balls)`);
+  ok(table.status(g, s).tone === 'gold' && /HOARD/.test(table.status(g, s).text), 'wizard status: ' + table.status(g, s).text);
+  s.lastShot = -99; const b0 = g.score; shot(g, 'drawbridge');
+  ok(g.score - b0 === 25000 * s.level * g.multiplier, `every major shot scores the hoard (+${g.score - b0})`);
+  const bb = g.score; g.emit('bumper', { id: 'x' }); ok(g.score - bb === 1000 * g.multiplier, 'bumpers score 1000 during the hoard');
+  ok(s.stage === 'wizard' && s.gates === 0, 'hoard shots do not advance the gates');
+  run(g, 25); ok(s.stage === 'wizard', 'hoard still running before its 30 s are up');
+  run(g, 5);
+  ok(s.stage === 'gates' && s.wizardUntil === 0 && msgs.includes('THE HOARD IS SEALED'), 'hoard timer expiry seals it (back to the gates)');
+}
+{ // a new ball seals a running hoard
+  const g = begin(), s = g.rules;
+  s.stage = 'victory'; s.stats.slain = 2;
+  s.wizardPending = true; g.emit('launch', { power: 0.5 }); run(g, 1);
+  ok(s.stage === 'wizard', 'pending hoard opens on the next launch');
+  drainAll(g, 8);
+  ok(s.stage === 'gates' && g.state === 'playing' && g.ballNumber === 2 && !s.mb, 'draining out of the hoard seals it; next ball starts at the gates');
+}
+{ // ball drains during the victory beat: the hoard waits for the next ball instead of starting on an empty table
+  const g = begin(), s = g.rules;
+  s.stage = 'dragon'; s.stats.slain = 1; s.dragonHP = 5; s.lastShot = -99; shot(g, 'loop-r');
+  ok(s.stage === 'victory', 'victory beat started');
+  drainAll(g, 6);
+  ok(s.wizardPending && s.stage === 'victory' && g.ballsInPlay === 1 && g.plungerBall, 'no ball in play at 3.6 s: hoard pending, no stray ball added');
+  g.setPlunger(true); run(g, .5); g.setPlunger(false); run(g, 1.5);
+  ok(s.stage === 'wizard' && !s.wizardPending, 'hoard opens once the next ball is launched');
+}
+
+// ---------- 13. Super jackpot ----------
+{ const g = begin(), s = g.rules;
+  s.stage = 'siege'; s.locks = 2; shot(g, 'castle', g.ball); run(g, 1.5);
+  ok(s.mb && !s.superLit, 'multiball started, super not lit yet');
+  for (let i = 1; i <= 3; i++) { s.lastShot = -99; shot(g, 'castle'); ok(s.superLit === (i === 3), `jackpot ${i}: super ${i === 3 ? 'lit' : 'not lit'}`); }
+  const j = s.jackpot; s.lastShot = -99; const before = g.score; const jp = s.stats.jackpots;
+  shot(g, 'drawbridge'); ok(s.superLit, 'a non-loop shot does not collect the super jackpot');
+  s.lastShot = -99; const b2 = g.score; shot(g, 'loop-l');
+  ok(g.score - b2 === j * 3 * g.multiplier, `dragon loop collects the super jackpot = 3x jackpot (+${g.score - b2}, jackpot ${j})`);
+  ok(!s.superLit && s.stats.jackpots === jp + 1, 'super jackpot unlit after collecting, counted as a jackpot');
+  s.lastShot = -99; const b3 = g.score; shot(g, 'loop-r'); ok(g.score - b3 < j * 3, 'a second loop is a normal multiball shot');
+  ok(before < g.score, 'scores grew');
+}
+
+// ---------- 14. Pass & Play ----------
+{ const g = begin(2);
+  ok(g.playerCount === 2 && g.current === 0 && g.ballNumber === 1, '2 players: player 1, ball 1');
+  const p1 = g.players[0], p2 = g.players[1];
+  ok(p1.rules !== p2.rules, 'each player has their own rules state');
+  for (let i = 0; i < 3; i++) shot(g, 'bumpers-ramp');
+  const p1Stage = p1.rules.stage, p1Score = p1.score;
+  ok(p1Stage === 'siege' && p2.rules.stage === 'gates', 'player 1 progress does not leak to player 2');
+  drainAll(g);
+  ok(g.current === 1 && g.ballNumber === 1 && g.score === 0, 'after player 1 drains, player 2 is up on ball 1 with 0 points');
+  ok(g.rules === p2.rules && p1.rules.stage === p1Stage && p1.score >= p1Score, 'player 1 state kept while player 2 plays');
+  g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 1);
+  g.award(5000); drainAll(g);
+  ok(g.current === 0 && g.ballNumber === 2, 'back to player 1, ball 2');
+  let over = null; g.on((t, d) => { if (t === 'gameOver') over = d; });
+  for (let n = 0; n < 4 && g.state === 'playing'; n++) { g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 1); if (g.current === 1) g.award(400000); drainAll(g); }
+  ok(g.state === 'gameover' && over, 'game over after both players use their balls');
+  ok(over && over.scores.length === 2 && over.score === Math.max(...over.scores) && over.scores[1] > over.scores[0], `winner = highest score (P1 ${over?.scores[0]}, P2 ${over?.scores[1]})`);
+  ok(g.store.get('pinball.hs.' + table.id) === String(over.score) && storage.get('pinball.hs.' + table.id) === null, 'high score saved to the injected store only (real storage untouched)');
+}
+
+// ---------- 15. Engine edge cases ----------
+{ ok(JSON.stringify(samplePath(buildPath([]), 3)) === JSON.stringify({ x: 0, y: 0, dx: 0, dy: -1 }), 'samplePath: empty path is safe');
+  const one = samplePath(buildPath([[5, 7]]), 10); ok(one.x === 5 && one.y === 7 && Number.isFinite(one.dx), 'samplePath: single point is safe');
+  const p = samplePath(buildPath([[0, 0], [10, 0]]), NaN); ok(p.x === 0 && p.dx === 1, 'samplePath: NaN distance clamps to the start');
+  const off = offsetPolyline([[0, 0], [10, 0], [10, 0], [10, 10]], 2); ok(off.every(q => q.every(Number.isFinite)) && off[2][0] === 12, 'offsetPolyline: duplicate points keep a real offset');
+  const sharp = offsetPolyline([[0, 0], [10, 0], [0, 0.1]], 2); ok(Math.hypot(sharp[1][0] - 10, sharp[1][1]) <= 2 * 2.5 + 1e-9, 'offsetPolyline: hairpin miter is clamped');
+  const f = new Flipper({ id: 'l', side: 'left', x: 0, y: 0, length: 80, rest: 0.5, up: -0.5 }); f.pressed = true;
+  f.update(0); f.update(-1); f.update(NaN); ok(f.angle === 0.5 && Number.isFinite(f.omega), 'Flipper.update ignores dt <= 1e-6');
+  const w = new PhysicsWorld({ rng: () => 0.5 }); w.addSegment({ ax: 0, ay: 100, bx: 200, by: 100 });
+  const ball = { x: 50, y: 50, vx: 10, vy: 0 }; w.stepBall(ball, 1 / 240); ball.vx = NaN; w.stepBall(ball, 1 / 240);
+  ok([ball.x, ball.y, ball.vx, ball.vy].every(Number.isFinite), 'NaN velocity is reset, never spreads');
+  ball.x = Infinity; w.stepBall(ball, 1 / 240); ok(Number.isFinite(ball.x) && ball.x < 100, 'non-finite position falls back to the last good one');
+}
+{ const g = begin(); g.serveBall(1.0); const pb = g.plungerBall;
+  g.setPlunger(true); ok(!g.plungerHeld, 'plunger press ignored while a ball auto-plunges');
+  g.setPlunger(false); ok(pb.mode === 'plunger', 'releasing does not launch an auto ball early');
+  run(g, 1.3); ok(pb.mode !== 'plunger' && !g.plungerHeld, 'auto ball launches on its own timer');
+  g.setPlunger(true); g.serveBall(0); ok(!g.plungerHeld, 'serving a ball clears a held plunger press');
+}
+{ const g = begin(); g.player.extraBalls = undefined; drainAll(g, 4); ok(g.state === 'playing' && g.ballNumber === 2, 'drain with a missing extraBalls field still advances');
+  let fired = false; g.after(0.5, () => { fired = true; }); const seen = []; g.on(t => seen.push(t));
+  g.destroy(); run(g, 2); ok(!fired && !seen.length && g._timers.length === 0, 'destroy() clears timers and listeners');
+}
+{ // same seed, same game
+  const play = (seed) => { const g = new Game(table, { rng: rng(seed), storage: memoryStorage() }); g.start(1); g.setPlunger(true); run(g, .7); g.setPlunger(false); run(g, 8); return [g.score, Math.round(g.ball?.x ?? -1), Math.round(g.ball?.y ?? -1)].join(','); };
+  ok(play(7) === play(7), 'seeded games are deterministic (' + play(7) + ')');
+}
+
+console.log(`\n${passes} passed, ${fails} failed`);
+if (fails) process.exitCode = 1;

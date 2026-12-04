@@ -23,6 +23,7 @@ export class Flipper {
   get tipX() { return this.x + Math.cos(this.angle) * this.length; }
   get tipY() { return this.y + Math.sin(this.angle) * this.length; }
   update(dt) {
+    if (!(dt > 1e-6)) return; // zero / negative / NaN step: nothing moves (and no divide by zero)
     const target = this.pressed && this.enabled ? this.up : this.rest;
     const speed = target === this.up ? this.upSpeed : this.downSpeed;
     const diff = target - this.angle;
@@ -47,6 +48,7 @@ export class PhysicsWorld {
     this.rolling = cfg.rollingFriction ?? 0.06; // fraction of speed lost per second
     this.wallFriction = cfg.wallFriction ?? 0.08;
     this.restingThreshold = cfg.restingThreshold ?? 45; // no bounce below this normal speed
+    this.rng = cfg.rng ?? Math.random; // pass a seeded rng for deterministic simulations
     this.segments = [];
     this.circles = [];
     this.flippers = [];
@@ -86,6 +88,15 @@ export class PhysicsWorld {
 
   /** Integrate and collide the ball for one sub-step. onHit(kind, collider, impact) */
   stepBall(ball, dt, onHit) {
+    if (!(dt > 0)) return;
+    // never let a NaN/Infinity spread: fall back to the last good position, at rest
+    if (!Number.isFinite(ball.vx) || !Number.isFinite(ball.vy)) { ball.vx = 0; ball.vy = 0; }
+    if (!Number.isFinite(ball.x) || !Number.isFinite(ball.y)) {
+      if (!ball._safe) return;
+      ball.x = ball._safe.x; ball.y = ball._safe.y; ball.vx = 0; ball.vy = 0;
+    }
+    const safe = ball._safe || (ball._safe = { x: 0, y: 0 });
+    safe.x = ball.x; safe.y = ball.y;
     ball.vy += this.gravity * dt;
     const damp = 1 - this.rolling * dt;
     ball.vx *= damp; ball.vy *= damp;
@@ -105,13 +116,14 @@ export class PhysicsWorld {
     // speed cap after all kicks, so no sub-step can move the ball further than intended
     const sp = Math.hypot(ball.vx, ball.vy);
     if (sp > this.maxSpeed) { ball.vx *= this.maxSpeed / sp; ball.vy *= this.maxSpeed / sp; }
+    if (!Number.isFinite(ball.x + ball.y + ball.vx + ball.vy)) { ball.x = safe.x; ball.y = safe.y; ball.vx = 0; ball.vy = 0; }
   }
 
   _collideSegment(ball, s, R, onHit) {
     const [cx, cy, t] = closestOnSegment(ball.x, ball.y, s.ax, s.ay, s.bx, s.by);
     let dx = ball.x - cx, dy = ball.y - cy;
     // A ball can't balance forever on the very tip of a post: tiny real-world imperfection.
-    if ((t === 0 || t === 1) && Math.abs(dx) < 0.5) dx = (Math.random() < 0.5 ? -0.5 : 0.5);
+    if ((t === 0 || t === 1) && Math.abs(dx) < 0.5) dx = (this.rng() < 0.5 ? -0.5 : 0.5);
     const minD = R + s.r;
     const d2 = dx * dx + dy * dy;
     if (d2 >= minD * minD || d2 < 1e-9) return;
@@ -139,7 +151,7 @@ export class PhysicsWorld {
       if (s.kick && impact > 60) {
         // Active kicker (slingshot): force a strong outgoing normal speed.
         const out = ball.vx * nx + ball.vy * ny;
-        const k = s.kick * (0.85 + Math.random() * 0.25);
+        const k = s.kick * (0.85 + this.rng() * 0.25);
         ball.vx += nx * (k - out);
         ball.vy += ny * (k - out);
       }

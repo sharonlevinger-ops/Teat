@@ -1,6 +1,22 @@
 // Tiny synthesized sound effects (no audio files). Unlocked on first touch.
 export class Sfx {
-  constructor() { this.ctx = null; this.enabled = true; }
+  constructor() { this.ctx = null; this.enabled = true; this.musicOn = true; }
+
+  /** Master sound switch: mutes effects, music, the ramp rumble and any voice line right away. */
+  setEnabled(val) {
+    this.enabled = !!val;
+    this._fadeMusic();
+    if (!this.enabled) {
+      this.stopVoice();
+      if (this._roll && this.ctx) {
+        const g = this._roll.g.gain, t = this.ctx.currentTime;
+        g.cancelScheduledValues(t); g.setValueAtTime(0, t);
+      }
+    }
+  }
+  stopVoice() {
+    if (this._voiceSrc) { try { this._voiceSrc.stop(); } catch (e) { /* ignore */ } this._voiceSrc = null; }
+  }
   unlock() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -80,8 +96,9 @@ export class Sfx {
   setIntensity(n) { this.intensity = n; }
   _fadeMusic() {
     if (!this.musicBus) return;
-    const v = this.musicOn && this.enabled ? 0.55 : 0;
-    this.musicBus.gain.setTargetAtTime(v, this.ctx.currentTime, 0.4);
+    const v = this.musicOn && this.enabled ? 0.55 : 0, t = this.ctx.currentTime;
+    this.musicBus.gain.cancelScheduledValues(t); // drop a pending un-duck that would bring it back
+    this.musicBus.gain.setTargetAtTime(v, t, v ? 0.4 : 0.08);
   }
   set musicEnabled(v) { this.musicOn = v; this._fadeMusic(); }
   get musicEnabled() { return !!this.musicOn; }
@@ -150,12 +167,13 @@ export class Sfx {
   playClip(key, vol = 1) {
     const buf = this.clips?.[key];
     if (!this.ctx || !this.enabled || !buf) return false;
-    if (this._voiceSrc) { try { this._voiceSrc.stop(); } catch (e) { /* ignore */ } }
+    this.stopVoice();
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
     src.buffer = buf; g.gain.value = vol;
     src.connect(g); g.connect(this.master);
     src.start();
     this._voiceSrc = src;
+    src.onended = () => { if (this._voiceSrc === src) this._voiceSrc = null; };
     // duck the music under the announcer
     if (this.musicBus && this.musicOn) {
       const t = this.ctx.currentTime;

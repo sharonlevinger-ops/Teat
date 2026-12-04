@@ -2,7 +2,7 @@
 // cached in two layers (under the ball / over the ball for ramps).
 import { offsetPolyline } from './geometry.js';
 
-const FONT = '"Cinzel", "Times New Roman", serif';
+const FONT = '"Cinzel", "Cinzel Fallback", "Times New Roman", serif';
 
 export class Renderer {
   constructor(canvas, game) {
@@ -49,8 +49,9 @@ export class Renderer {
     if (th.skin) {
       // Artwork edition: the painted table is the playfield; only effects are drawn on top.
       if (this.skinImage) ctx.drawImage(this.skinImage, 0, 0, T.width, T.height);
-      th.drawOverlay?.(over.ctx, T, this.game);
-      this.layers = { k, under: under.c, over: null };
+      // a skinned table may still paint things that pass over the ball (e.g. a ramp cover)
+      if (th.drawOverlay) th.drawOverlay(over.ctx, T, this.game);
+      this.layers = { k, under: under.c, over: th.drawOverlay ? over.c : null };
       return;
     }
 
@@ -173,37 +174,48 @@ export class Renderer {
   }
 
   // ---------- frame ----------
-  render(dt) {
-    this.t += dt;
-    const ctx = this.ctx, g = this.game, T = this.T, th = T.theme;
+  /**
+   * Compute the camera transform (this.view = {s, ox, oy} in CSS px) for this frame without drawing.
+   * dt = 0 doesn't move the follow camera; shake = false leaves the screen shake out (used to
+   * place DOM buttons on resize, which must not consume shake or jitter).
+   */
+  updateView(dt = 0, { shake = true } = {}) {
+    const g = this.game, V = this.V;
+    if (!V || !this.cssW) return this.view;
     const b = g.balls.find(x => x.mode === 'free' || x.mode === 'ramp') || g.ball || { mode: 'gone' };
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = th.background;
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-
     let s = this.fit, ox, oy;
-    const V = this.V;
     if (this.mode === 'follow') {
       s = this.fit * 1.5;
       const tx = b.mode === 'gone' ? V.x + V.w / 2 : b.x, ty = b.mode === 'gone' ? V.y + V.h * 0.8 : b.y - 60;
-      const k = Math.min(1, dt * 6);
+      const k = Math.min(1, Math.max(0, dt) * 6);
       this.cam.x += (tx - this.cam.x) * k;
       this.cam.y += (ty - this.cam.y) * k;
+      // clamp the camera inside the table; if the table is narrower/shorter than the screen on an
+      // axis, center it on that axis instead (the min/max clamp would invert)
       const halfW = this.cssW / s / 2, halfH = this.cssH / s / 2;
-      const cx = Math.max(V.x + halfW, Math.min(V.x + V.w - halfW, this.cam.x));
-      const cy = Math.max(V.y + halfH, Math.min(V.y + V.h - halfH, this.cam.y));
+      const cx = V.w <= 2 * halfW ? V.x + V.w / 2 : Math.max(V.x + halfW, Math.min(V.x + V.w - halfW, this.cam.x));
+      const cy = V.h <= 2 * halfH ? V.y + V.h / 2 : Math.max(V.y + halfH, Math.min(V.y + V.h - halfH, this.cam.y));
       ox = this.cssW / 2 - cx * s; oy = this.cssH / 2 - cy * s;
-      if (V.w * s < this.cssW) ox = (this.cssW - V.w * s) / 2 - V.x * s;
     } else {
       ox = (this.cssW - V.w * s) / 2 - V.x * s;
       oy = (this.cssH - V.h * s) / 2 - V.y * s;
     }
-    if (this.shake > 0) {
+    if (shake && this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 3);
       ox += (Math.random() - 0.5) * 14 * this.shake;
       oy += (Math.random() - 0.5) * 8 * this.shake;
     }
-    this.view = { s, ox, oy };
+    return (this.view = { s, ox, oy });
+  }
+
+  render(dt) {
+    if (!this.layers || !this.V || !this.cssW) return; // resize() hasn't built the layers yet
+    this.t += dt;
+    const ctx = this.ctx, g = this.game, T = this.T, th = T.theme;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = th.background;
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    const { s, ox, oy } = this.updateView(dt);
     const d = this.dpr;
     ctx.setTransform(s * d, 0, 0, s * d, ox * d, oy * d);
     ctx.imageSmoothingQuality = 'high';
@@ -365,7 +377,7 @@ export class Renderer {
       if (s.flash > 0) { ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 22; }
       // bow the rubber slightly when kicking
       const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-      const nx = -(b[1] - a[1]), ny = b[0] - a[0], nl = Math.hypot(nx, ny);
+      const nx = -(b[1] - a[1]), ny = b[0] - a[0], nl = Math.hypot(nx, ny) || 1;
       const bow = s.flash > 0 ? 6 : 0;
       ctx.strokeStyle = s.flash > 0 ? '#fff6dc' : th.rubber;
       ctx.lineWidth = 7;

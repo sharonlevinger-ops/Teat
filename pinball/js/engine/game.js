@@ -8,8 +8,15 @@ const SIM_DT = 1 / 240;
 const SUBSTEPS = 3;
 
 export class Game {
-  constructor(table) {
+  /**
+   * @param table  table definition (js/tables/*.js)
+   * @param opts   { rng?: () => number in [0,1), storage?: {get,set} }: inject for deterministic tests
+   *               without touching the player's saved data.
+   */
+  constructor(table, opts = {}) {
     this.table = table;
+    this.rng = opts.rng ?? Math.random;
+    this.store = opts.storage ?? storage;
     this.listeners = new Set();
     this.paused = false;
     this.state = 'attract'; // attract | playing | gameover
@@ -18,7 +25,7 @@ export class Game {
     this._timers = [];
     this._ballSeq = 0;
     this.balls = [];
-    this.highScore = Number(storage.get(`pinball.hs.${table.id}`) || 0);
+    this.highScore = Number(this.store.get(`pinball.hs.${table.id}`) || 0);
     this._build();
     this.resetBall();
   }
@@ -42,7 +49,7 @@ export class Game {
   // ---------- setup ----------
   _build() {
     const T = this.table, P = T.physics;
-    const w = this.world = new PhysicsWorld(P);
+    const w = this.world = new PhysicsWorld({ ...P, rng: this.rng });
     this.ballRadius = w.ballRadius;
 
     for (const wall of T.walls) w.addPolyline(wall.points, { r: wall.r ?? 4, e: wall.e ?? 0.45, kind: 'wall' });
@@ -106,6 +113,16 @@ export class Game {
   }
   after(sec, fn) { this._timers.push({ at: this.time + sec, fn }); }
 
+  /** Stop everything: pending timers, listeners, held inputs. The instance can't be used afterwards. */
+  destroy() {
+    this._timers = [];
+    this.listeners.clear();
+    this.paused = true;
+    this.plungerHeld = false;
+    for (const f of Object.values(this.flippers || {})) f.pressed = false;
+    this.state = 'destroyed';
+  }
+
   // ---------- game flow ----------
   start(playerCount = 1) {
     this.state = 'playing';
@@ -167,6 +184,7 @@ export class Game {
     b.auto = auto;
     this.balls.push(b);
     this.plungerCharge = 0;
+    this.plungerHeld = false; // a press held from before can't charge (or launch) the new ball
   }
 
   /** Take a ball off the table (e.g. locked in the castle). Serves a new one if none are left. */
@@ -204,11 +222,13 @@ export class Game {
 
   setPlunger(pressed) {
     if (this.state !== 'playing' || this.paused) { this.plungerHeld = false; return; }
+    const pb = this.plungerBall;
+    if (pb?.auto > 0) { this.plungerHeld = false; return; } // auto-plunge owns this ball
     if (pressed) {
-      if (this.plungerBall) this.plungerHeld = true;
+      if (pb) this.plungerHeld = true;
     } else if (this.plungerHeld) {
       this.plungerHeld = false;
-      if (this.plungerBall) this._launch();
+      if (pb) this._launch();
     }
   }
 
@@ -282,7 +302,8 @@ export class Game {
         // auto-plunge (served after a lock / during multiball)
         pb.auto -= dt;
         this.plungerCharge = Math.min(0.85, this.plungerCharge + dt * 2);
-        if (pb.auto <= 0) { this.plungerHeld = false; this._launch(); }
+        this.plungerHeld = false;
+        if (pb.auto <= 0) this._launch();
       } else if (this.plungerHeld) this.plungerCharge = Math.min(1, this.plungerCharge + dt / (this.table.plunger.chargeTime ?? 0.9));
       if (pb.mode === 'plunger') {
         const p = this.table.plunger.rest;
@@ -312,7 +333,7 @@ export class Game {
         } else if (b.hold.t <= 0) {
           const ej = b.hold.saucer.def.eject;
           b.mode = 'free';
-          b.vx = ej[0] + (Math.random() - 0.5) * 60;
+          b.vx = ej[0] + (this.rng() - 0.5) * 60;
           b.vy = ej[1];
           this.emit('saucerEject', { id: b.hold.saucer.def.id });
           b.hold = null;
@@ -523,7 +544,7 @@ export class Game {
     }
     if (st.back && st.s <= 0) {
       const ex = def.exitVelocity;
-      b.mode = 'free'; b.vx = ex[0] + (Math.random() - 0.5) * 50; b.vy = ex[1];
+      b.mode = 'free'; b.vx = ex[0] + (this.rng() - 0.5) * 50; b.vy = ex[1];
       b.ins.delete(st.r); b.ramp = null; b.z = 0; b.rampSpeed = 0; b.hidden = false;
       return;
     }
@@ -561,7 +582,7 @@ export class Game {
     if (b.stuckT > (nearFlipper ? 3 : 1.5)) {
       // A held flipper cradling the ball is not "stuck".
       const cradled = Object.values(this.flippers).some(f => f.pressed && Math.hypot(b.x - f.x, b.y - f.y) < f.length + 30);
-      if (!cradled) { this.emit('ballSearch', { x: b.x, y: b.y, vx: b.vx, vy: b.vy }); b.vx = (Math.random() - 0.5) * 300; b.vy = -500; }
+      if (!cradled) { this.emit('ballSearch', { x: b.x, y: b.y, vx: b.vx, vy: b.vy }); b.vx = (this.rng() - 0.5) * 300; b.vy = -500; }
       b.stuckT = 0;
     }
   }
@@ -580,14 +601,20 @@ export class Game {
     if (this.ballSave > 0 && !this.tilted) {
       this.ballSave = 0;
       this.emit('ballSaved');
-      this.after(0.9, () => { this.resetBall(); this.ballSaveArmed = false; });
+      this.after(0.9, () => {
+        if (this.state !== 'playing') return;
+        // serveBall (not resetBall) so a ball added meanwhile (e.g. a mode starting) isn't wiped
+        if (this.balls.length) this.serveBall(0); else this.resetBall();
+        this.ballSaveArmed = false;
+      });
       return;
     }
     const info = { ball: this.ballNumber, delay: 1.6 };
     this.emit('drain', info); // listeners/rules may lengthen info.delay (end-of-ball bonus)
     for (const f of Object.values(this.flippers)) f.pressed = false;
     this.after(info.delay, () => {
-      if (this.player.extraBalls > 0) {
+      if (this.state !== 'playing' || !this.player) return;
+      if ((this.player?.extraBalls ?? 0) > 0) {
         this.player.extraBalls--;
         this.emit('shootAgain');
         this.newBall();
@@ -607,7 +634,7 @@ export class Game {
     this.state = 'gameover';
     const best = Math.max(...this.players.map(p => p.score));
     const isNew = best > this.highScore;
-    if (isNew) { this.highScore = best; storage.set(`pinball.hs.${this.table.id}`, String(best)); }
+    if (isNew) { this.highScore = best; this.store.set(`pinball.hs.${this.table.id}`, String(best)); }
     this.emit('gameOver', { score: best, scores: this.players.map(p => p.score), highScore: this.highScore, isNew });
   }
 }

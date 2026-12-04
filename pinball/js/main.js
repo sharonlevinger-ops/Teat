@@ -20,8 +20,8 @@ const quest = { text: questEl.querySelector('.q-text'), combo: questEl.querySele
 const game = new Game(table);
 const renderer = new Renderer(canvas, game);
 const sfx = new Sfx();
-sfx.enabled = storage.get('pinball.sound') !== 'off';
-sfx.musicOn = storage.get('pinball.music') !== 'off';
+sfx.setEnabled(storage.get('pinball.sound') !== 'off');
+sfx.musicEnabled = storage.get('pinball.music') !== 'off';
 let voiceOn = storage.get('pinball.voice') !== 'off';
 
 // ---------- voice callouts (speech synthesis) ----------
@@ -77,7 +77,9 @@ function checkDaily(dt) {
     try { ok = c.done(game, game.rules); } catch (e) { ok = false; }
     if (ok) {
       done.push(c.id); storage.set(dailyStoreKey(), JSON.stringify(done));
-      showMessage('DAILY CHALLENGE ✓', true, 2); sfx.play('big');
+      // queued at high priority: several finishing together show one after another
+      showMessage('DAILY CHALLENGE ✓', true, 2.2, { prio: 2, sub: c.en || c.text, subDir: c.en ? 'ltr' : 'rtl' });
+      sfx.play('big');
     }
   }
 }
@@ -85,7 +87,7 @@ function dailyHtml() {
   const list = todaysChallenges();
   if (!list.length) return '';
   const done = dailyDone();
-  return `<div class="daily" dir="rtl"><div class="daily-lbl">DAILY CHALLENGES · ${done.filter((id) => list.some((c) => c.id === id)).length}/${list.length}</div>
+  return `<div class="daily" dir="rtl" lang="he"><div class="daily-lbl" dir="ltr" lang="en">DAILY CHALLENGES · ${done.filter((id) => list.some((c) => c.id === id)).length}/${list.length}</div>
     ${list.map((c) => `<div class="ch${done.includes(c.id) ? ' done' : ''}"><i>${done.includes(c.id) ? '✓' : '○'}</i>${c.text}</div>`).join('')}</div>`;
 }
 
@@ -101,8 +103,11 @@ function placeButtons() {
   const A = table.theme.skin?.anchors;
   const els = { pause: $('btn-pause'), camera: $('btn-camera'), launch: $('btn-launch') };
   for (const el of Object.values(els)) { el.style.cssText = ''; el.classList.remove('anchored'); }
-  if (!A || renderer.mode === 'follow') return;
-  renderer.render(0); // computes the view transform
+  // buttons in the default top-right corner: the quest banner must leave room for them
+  const anchored = !!A && renderer.mode !== 'follow';
+  stage.classList.toggle('buttons-top', !anchored || !A.pause);
+  if (!anchored) return;
+  renderer.updateView(0, { shake: false }); // the view transform only: no drawing, no camera/shake change
   for (const key of ['pause', 'camera']) {
     if (!A[key]) continue;
     const [x, y, r] = A[key];
@@ -151,7 +156,7 @@ launchBtn.addEventListener('mouseup', launchUp);
 function tapButton(el, fn) {
   el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); sfx.unlock(); fn(); }, { passive: false });
   el.addEventListener('mousedown', (e) => { e.stopPropagation(); });
-  el.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+  el.addEventListener('click', (e) => { e.stopPropagation(); fn(); el.blur(); }); // keep keys for the game
 }
 // Avoid double firing (touchstart + synthetic click) on touch devices.
 // Guard against the touchstart + synthetic click pair firing twice (per button).
@@ -229,12 +234,28 @@ function showBonus(d) {
 }
 function hideBonus() { bonusTimers.forEach(clearTimeout); bonusTimers = []; bonusEl.classList.remove('show'); }
 
-let msgTimer = 0;
-function showMessage(text, big = false, dur = 1.6) {
+// Messages: a lower-priority message never replaces a higher one still on screen (it is dropped,
+// or queued if it's big); equal top-priority ones (daily challenges) queue up instead of overwriting.
+let msgTimer = 0, msgPrio = 0;
+const msgQueue = [];
+function showMessage(text, big = false, dur = 1.6, opts = {}) {
+  const prio = opts.prio ?? (big ? 1 : 0);
+  if (msgTimer > 0 && (prio < msgPrio || (prio >= 2 && msgPrio >= 2))) {
+    if (prio >= 1 && msgQueue.length < 4) msgQueue.push([text, big, dur, opts]);
+    return;
+  }
   msgEl.textContent = text;
-  msgEl.className = 'show' + (big ? ' big' : '');
-  msgTimer = dur;
+  if (opts.sub) {
+    const sub = document.createElement('small');
+    sub.textContent = opts.sub; sub.dir = opts.subDir || 'auto';
+    if (opts.subDir === 'rtl') sub.lang = 'he';
+    msgEl.appendChild(sub);
+  }
+  msgEl.className = 'show' + (big ? ' big' : '') + (opts.sub ? ' has-sub' : '');
+  msgTimer = dur; msgPrio = prio;
 }
+function clearMessages() { msgQueue.length = 0; msgTimer = 0; msgPrio = 0; msgEl.className = ''; }
+function stopAnnouncements() { hideBonus(); sfx.stopVoice(); window.speechSynthesis?.cancel(); }
 
 game.on((type, d) => {
   switch (type) {
@@ -275,12 +296,15 @@ function openOverlay(html) {
   overlay.classList.remove('hidden');
   input.enabled = false;
   input.releaseAll();
-  overlay.querySelectorAll('[data-act]').forEach((b) => tapButton(b, once(() => actions[b.dataset.act]())));
+  overlay.querySelectorAll('[data-act]').forEach((b) => { b.type = 'button'; tapButton(b, once(() => actions[b.dataset.act]())); });
 }
-function closeOverlay() { overlay.classList.add('hidden'); input.enabled = true; }
+function closeOverlay() {
+  overlay.classList.add('hidden'); input.enabled = true;
+  if (overlay.contains(document.activeElement)) document.activeElement.blur(); // hidden focus would eat keys
+}
 
 const help = `
-  <div class="help" dir="rtl">
+  <div class="help" dir="rtl" lang="he">
     <div><b>פליפר שמאל/ימין</b> — נגיעה בחצי השמאלי/הימני של המסך (אפשר את שניהם יחד)</div>
     <div><b>שיגור</b> — החזקה על LAUNCH (או על הצד הימני) ושחרור. ככל שמחזיקים יותר, השיגור חזק יותר</div>
     <div><b>Nudge</b> — החלקה מהירה של אצבע כלפי מעלה. יותר מדי = TILT</div>
@@ -291,34 +315,49 @@ const help = `
   </div>`;
 
 const actions = {
-  start: () => { closeOverlay(); sfx.unlock(); game.start(playerCount); setTimeout(() => say('Welcome to Dragon and Castle!'), 300); },
+  start: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.unlock(); game.start(playerCount); setTimeout(() => say('Welcome to Dragon and Castle!'), 300); },
   p1: () => setPlayers(1), p2: () => setPlayers(2), p3: () => setPlayers(3), p4: () => setPlayers(4),
   resume: () => { closeOverlay(); game.paused = false; },
-  restart: () => { closeOverlay(); game.start(playerCount); },
-  menu: () => showStart(),
+  restart: () => { closeOverlay(); stopAnnouncements(); clearMessages(); game.start(playerCount); },
+  menu: () => { stopAnnouncements(); clearMessages(); showStart(); },
   sound: () => {
-    sfx.enabled = !sfx.enabled; storage.set('pinball.sound', sfx.enabled ? 'on' : 'off'); sfx._fadeMusic();
-    const b = overlay.querySelector('[data-act=sound]'); if (b) b.textContent = 'SOUND: ' + (sfx.enabled ? 'ON' : 'OFF');
+    sfx.setEnabled(!sfx.enabled); storage.set('pinball.sound', sfx.enabled ? 'on' : 'off');
+    if (!sfx.enabled) window.speechSynthesis?.cancel();
+    setToggle('sound', 'SOUND', sfx.enabled);
+    setToggle('music', 'MUSIC', sfx.musicEnabled); setToggle('voice', 'VOICE', voiceOn); // shown muted with sound off
   },
   music: () => {
     sfx.musicEnabled = !sfx.musicEnabled; storage.set('pinball.music', sfx.musicEnabled ? 'on' : 'off');
-    const b = overlay.querySelector('[data-act=music]'); if (b) b.textContent = 'MUSIC: ' + (sfx.musicEnabled ? 'ON' : 'OFF');
+    setToggle('music', 'MUSIC', sfx.musicEnabled);
   },
   voice: () => {
     voiceOn = !voiceOn; storage.set('pinball.voice', voiceOn ? 'on' : 'off');
-    const b = overlay.querySelector('[data-act=voice]'); if (b) b.textContent = 'VOICE: ' + (voiceOn ? 'ON' : 'OFF');
+    if (!voiceOn) { sfx.stopVoice(); window.speechSynthesis?.cancel(); }
+    setToggle('voice', 'VOICE', voiceOn);
     say(voiceOn ? 'Voice on' : '');
   },
 };
 
+// toggle buttons: label + state; .off when off, .muted when it can't be heard because SOUND is off
+function setToggle(act, label, on) {
+  const b = overlay.querySelector(`[data-act=${act}]`);
+  if (!b) return;
+  b.textContent = `${label}: ${on ? 'ON' : 'OFF'}`;
+  b.classList.toggle('off', !on);
+  b.classList.toggle('muted', act !== 'sound' && !sfx.enabled);
+  b.setAttribute('aria-pressed', String(on));
+}
+const toggleHtml = (act, label, on) =>
+  `<button type="button" class="btn${on ? '' : ' off'}${act !== 'sound' && !sfx.enabled ? ' muted' : ''}" data-act="${act}" aria-pressed="${on}">${label}: ${on ? 'ON' : 'OFF'}</button>`;
+
 let playerCount = Math.min(4, Math.max(1, Number(storage.get('pinball.players')) || 1));
 function setPlayers(n) {
   playerCount = n; storage.set('pinball.players', String(n));
-  overlay.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c.dataset.act === 'p' + n));
+  overlay.querySelectorAll('.chip').forEach((c) => { const on = c.dataset.act === 'p' + n; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
 }
 const playerChips = () => `
   <div class="players-lbl">PASS &amp; PLAY</div>
-  <div class="chips">${[1, 2, 3, 4].map((n) => `<button class="chip${n === playerCount ? ' on' : ''}" data-act="p${n}">${n}P</button>`).join('')}</div>`;
+  <div class="chips">${[1, 2, 3, 4].map((n) => `<button type="button" class="chip${n === playerCount ? ' on' : ''}" data-act="p${n}" aria-pressed="${n === playerCount}">${n}P</button>`).join('')}</div>`;
 
 function showStart() {
   openOverlay(`
@@ -327,7 +366,7 @@ function showStart() {
       <div class="sub">PINBALL</div>
       <div class="hs">HIGH SCORE<b>${fmt(game.highScore)}</b></div>
       ${playerChips()}
-      <button class="big-btn" data-act="start">PLAY</button>
+      <button type="button" class="big-btn" data-act="start">PLAY</button>
       ${dailyHtml()}
       ${help}
     </div>`);
@@ -338,13 +377,13 @@ function pause() {
     <div class="card scroll">
       <h2>PAUSED</h2>
       <div class="hs">HIGH SCORE<b>${fmt(game.highScore)}</b></div>
-      <button class="big-btn" data-act="resume">RESUME</button>
-      <button class="btn" data-act="restart">RESTART</button>
-      <button class="btn" data-act="menu">MAIN MENU</button>
+      <button type="button" class="big-btn" data-act="resume">RESUME</button>
+      <button type="button" class="btn" data-act="restart">RESTART</button>
+      <button type="button" class="btn" data-act="menu">MAIN MENU</button>
       <div class="toggles">
-        <button class="btn" data-act="sound">SOUND: ${sfx.enabled ? 'ON' : 'OFF'}</button>
-        <button class="btn" data-act="music">MUSIC: ${sfx.musicEnabled ? 'ON' : 'OFF'}</button>
-        <button class="btn" data-act="voice">VOICE: ${voiceOn ? 'ON' : 'OFF'}</button>
+        ${toggleHtml('sound', 'SOUND', sfx.enabled)}
+        ${toggleHtml('music', 'MUSIC', sfx.musicEnabled)}
+        ${toggleHtml('voice', 'VOICE', voiceOn)}
       </div>
       ${dailyHtml()}
       ${help}
@@ -358,8 +397,8 @@ function showGameOver(d) {
         ? `<div class="scores">${d.scores.map((sc, i) => `<div class="${sc === d.score ? 'win' : ''}"><span>PLAYER ${i + 1}</span><b>${fmt(sc)}</b></div>`).join('')}</div>`
         : `<div class="final">${fmt(d.score)}</div>`}
       ${d.isNew ? '<div class="newhs">NEW HIGH SCORE!</div>' : `<div class="hs">HIGH SCORE<b>${fmt(d.highScore)}</b></div>`}
-      <button class="big-btn" data-act="restart">PLAY AGAIN</button>
-      <button class="btn" data-act="menu">MAIN MENU</button>
+      <button type="button" class="big-btn" data-act="restart">PLAY AGAIN</button>
+      <button type="button" class="btn" data-act="menu">MAIN MENU</button>
       ${dailyHtml()}
     </div>`);
 }
@@ -381,7 +420,10 @@ function frame(now) {
   sfx.roll(rolling);
   renderer.render(dt);
   updateHud();
-  if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) msgEl.className = ''; }
+  if (msgTimer > 0) {
+    msgTimer -= dt;
+    if (msgTimer <= 0) { msgEl.className = ''; msgPrio = 0; if (msgQueue.length) showMessage(...msgQueue.shift()); }
+  }
   requestAnimationFrame(frame);
 }
 

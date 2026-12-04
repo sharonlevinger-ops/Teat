@@ -8,17 +8,28 @@ export class Input {
     this.counts = { left: 0, right: 0 };
     this.enabled = true;
 
+    this._keys = new Set();        // held flipper keys ('left:z', ...)
+    this._plungerKeys = new Set(); // held plunger keys
     const opt = { passive: false };
-    el.addEventListener('touchstart', this._start, opt);
-    el.addEventListener('touchmove', this._move, opt);
-    el.addEventListener('touchend', this._end, opt);
-    el.addEventListener('touchcancel', this._end, opt);
-    el.addEventListener('mousedown', this._mouseDown);
-    window.addEventListener('mouseup', this._mouseUp);
-    window.addEventListener('keydown', this._key);
-    window.addEventListener('keyup', this._key);
-    window.addEventListener('blur', () => this.releaseAll());
+    this._bindings = [
+      [el, 'touchstart', this._start, opt], [el, 'touchmove', this._move, opt],
+      [el, 'touchend', this._end, opt], [el, 'touchcancel', this._end, opt],
+      [el, 'mousedown', this._mouseDown],
+      [window, 'mouseup', this._mouseUp], [window, 'keydown', this._key], [window, 'keyup', this._key],
+      [window, 'blur', this._blur],
+    ];
+    for (const [t, type, fn, o] of this._bindings) t.addEventListener(type, fn, o);
   }
+
+  /** Remove every listener and release anything held. */
+  destroy() {
+    this.releaseAll();
+    for (const [t, type, fn, o] of this._bindings || []) t.removeEventListener(type, fn, o);
+    this._bindings = [];
+    this.enabled = false;
+  }
+
+  _blur = () => this.releaseAll();
 
   _side(x) {
     const r = this.el.getBoundingClientRect();
@@ -81,20 +92,28 @@ export class Input {
   };
 
   _key = (e) => {
+    // Enter/Space on a focused control (an overlay button) activate that control, not the plunger
+    const tag = e.target?.tagName;
+    if ((e.key === 'Enter' || e.key === ' ') && ['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA'].includes(tag)) return;
     if (e.repeat) { if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowDown'].includes(e.key)) e.preventDefault(); return; }
     const down = e.type === 'keydown';
     if (down) this.h.any?.();
-    if (!this.enabled) return;
-    const k = e.key.toLowerCase();
+    const k = (e.key || '').toLowerCase();
+    // a key released while disabled (overlay opened mid-press) must still let go
+    if (!this.enabled && down) return;
     if (['z', 'arrowleft', 'shift'].includes(k) && (k !== 'shift' || e.location === 1)) { e.preventDefault(); this._keySide('left', down, k); }
     else if (['/', 'm', 'arrowright'].includes(k) || (k === 'shift' && e.location === 2)) { e.preventDefault(); this._keySide('right', down, k); }
-    else if ([' ', 'enter', 'arrowdown'].includes(k)) { e.preventDefault(); this.h.plunger(down); }
+    else if ([' ', 'enter', 'arrowdown'].includes(k)) {
+      e.preventDefault();
+      if (down) { this._plungerKeys.add(k); this.h.plunger(true); }
+      else if (this._plungerKeys.delete(k) && this._plungerKeys.size === 0) this.h.plunger(false);
+    }
+    else if (!this.enabled) return;
     else if (down && k === 'n') this.h.nudge(Math.random() < 0.5 ? -1 : 1);
     else if (down && k === 'a') this.h.nudge(1);
     else if (down && k === 'l') this.h.nudge(-1);
   };
   _keySide(side, down, k) {
-    this._keys = this._keys || new Set();
     const id = side + ':' + k;
     if (down && !this._keys.has(id)) { this._keys.add(id); this._press(side, 1); }
     if (!down && this._keys.has(id)) { this._keys.delete(id); this._press(side, -1); }
@@ -102,7 +121,9 @@ export class Input {
 
   releaseAll() {
     this.touches.clear();
-    this._keys?.clear();
+    this._keys.clear();
+    this._mouseSide = null;
+    if (this._plungerKeys.size) { this._plungerKeys.clear(); this.h.plunger(false); }
     for (const side of ['left', 'right']) if (this.counts[side] > 0) { this.counts[side] = 0; this.h.flipper(side, false); }
   }
 }
