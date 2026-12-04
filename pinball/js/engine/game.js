@@ -434,9 +434,17 @@ export class Game {
           b.ins.add(r);
           b.mode = 'ramp';
           const v0 = Math.max(700, Math.min(1250, sp * 0.8));
-          b.ramp = { r, s: 0, v0, speed: v0 };
-          // a ramp that glides into a chosen exit point decides it now, so the ride can blend into it
-          if (r.def.blend && typeof r.def.exitAt === 'function') b.ramp.target = r.def.exitAt(this);
+          // pick up the ball where it actually is: nearest point of the first part of the path,
+          // then ease the remaining offset away over the first 70 px (no jump onto the rail)
+          let s0 = 0, best = Infinity;
+          for (let d = 0; d <= r.path.length * 0.3; d += 3) {
+            const q = samplePath(r.path, d), dd = (q.x - b.x) ** 2 + (q.y - b.y) ** 2;
+            if (dd < best) { best = dd; s0 = d; }
+          }
+          const q0 = samplePath(r.path, s0);
+          b.ramp = { r, s: s0, s0, off: [b.x - q0.x, b.y - q0.y], v0, speed: v0 };
+          // a ramp that glides into its exit point decides it now, so the ride can blend into it
+          if (r.def.blend && r.def.exitAt) b.ramp.target = typeof r.def.exitAt === 'function' ? r.def.exitAt(this) : r.def.exitAt;
           this.emit('rampEnter', { id: r.def.id, name: r.def.name, silent: !!r.def.silent });
           return;
         }
@@ -483,11 +491,18 @@ export class Game {
     const h = this._rampHeight(def, st.s / L);
     const vt = Math.max(380, st.v0 * (def.topSpeed ?? 0.5));
     st.speed = Math.sqrt(vt * vt + (st.v0 * st.v0 - vt * vt) * (1 - h));
+    if (st.back) { st.backT = (st.backT || 0) + dt; st.speed *= Math.min(1, 0.25 + st.backT / 0.35); } // rolls out of a stop
+    else if (def.hold) st.speed *= Math.min(1, 0.3 + (L - st.s) / 45);                                // eases into the stop
     b.z = h * (def.height ?? 1);
     b.rampSpeed = st.speed;
     st.s += (st.back ? -1 : 1) * st.speed * dt;
     const p = samplePath(st.r.path, st.s);
     b.x = p.x; b.y = p.y;
+    if (st.off && !st.back) {
+      const k = Math.max(0, 1 - (st.s - st.s0) / 70), e = k * k * (3 - 2 * k);
+      b.x += st.off[0] * e; b.y += st.off[1] * e;
+      if (k <= 0) st.off = null;
+    }
     if (st.target && !st.back) {
       // ease from the rail into the chosen exit point over the last `blend` px
       const left = L - st.s, k = Math.max(0, Math.min(1, 1 - left / def.blend));
