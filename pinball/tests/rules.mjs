@@ -203,5 +203,80 @@ const drainAll = (g, wait = 6) => { g.ballSave = 0; for (const b of g.balls) Obj
   ok(g.state === 'gameover' && saved > 0, `game ends normally after ${saved} ball saves`);
 }
 
+// ---------- 17. TILT freezes progress (QA defect) ----------
+{ const g = begin(), s = g.rules; for (let i = 0; i < 4; i++) g.nudge(1);
+  for (let i = 0; i < 3; i++) shot(g, 'bumpers-ramp');
+  ok(g.tilted && s.stage === 'gates' && s.gates === 0, 'tilted: ramps do not break the gates');
+  s.stage = 'siege'; s.locks = 1; shot(g, 'castle', g.ball);
+  ok(s.locks === 1 && g.balls.length === 1 && g.ball.mode !== 'gone', 'tilted: castle does not lock the ball');
+  s.locks = 2; shot(g, 'castle'); run(g, 1.5); ok(!s.mb && g.ballsInPlay === 1, 'tilted: no multiball (no balls added)');
+  s.extraLit = true; shot(g, 'castle'); ok(g.player.extraBalls === 0 && s.extraLit, 'tilted: extra ball not collected');
+  s.stage = 'dragon'; s.dragonHP = 5; shot(g, 'loop-l'); ok(s.stats.slain === 0 && s.dragonHP === 5, 'tilted: no dragon damage');
+  const m = g.multiplier; g.emit('lanesComplete', { group: 'top' }); ok(g.multiplier === m, 'tilted: lanes give no multiplier');
+}
+{ const g = begin(), s = g.rules; s.stage = 'siege'; s.locks = 2; shot(g, 'castle'); for (let i = 0; i < 4; i++) g.nudge(1); run(g, 1.5);
+  ok(g.ballsInPlay === 1, 'tilt right after multiball starts cancels the pending extra balls'); }
+
+// ---------- 18. Wizard keeps its full timer down to one ball (QA defect: ended on multiballEnd) ----------
+{ const g = begin(), s = g.rules; s.stage = 'victory'; s.wizardPending = true; g.emit('launch', {}); run(g, 1);
+  ok(s.stage === 'wizard' && g.ballsInPlay === 2, 'hoard running with 2 balls'); g.ballSave = 0;
+  Object.assign(g.balls[1], { mode: 'free', ramp: null, hold: null, x: 342, y: 1500, vx: 0, vy: 0 }); run(g, .3);
+  ok(s.stage === 'wizard' && s.wizardUntil - g.time > 25, 'losing one ball does not end the hoard early (HUD timer stays true)');
+  g.rules.stage = 'wizard'; for (let i = 0; i < 4; i++) g.nudge(1); g.ballSave = 0;
+  for (const b of g.balls) Object.assign(b, { mode: 'free', ramp: null, hold: null, x: 342, y: 1500, vx: 0, vy: 0 }); run(g, 0.3);
+  ok(s.stage === 'gates', 'draining the last ball seals the hoard'); }
+
+// ---------- 19. Plunger / pause / game over hygiene ----------
+{ const g = begin(); g.serveBall(0); g.setPlunger(true); run(g, .5); g.paused = true; g.setPlunger(false); g.paused = false; run(g, .1);
+  ok(g.plungerCharge === 0 && !g.plungerHeld && !!g.plungerBall, 'plunger released during pause springs back (no leftover charge)');
+  g.setPlunger(true); run(g, .05); g.setPlunger(false); ok(g.lastLaunchPower < 0.15, `a quick tap after that is a soft launch (${g.lastLaunchPower.toFixed(2)})`); }
+{ const g = begin(); g.player.ball = 3; g.after(20, () => g.message('LATE')); drainAll(g, 4);
+  ok(g.state === 'gameover' && g._timers.length === 0, 'game over clears pending timers'); }
+{ const g = begin(), s = g.rules; s.stage = 'siege'; s.locks = 2; shot(g, 'castle'); run(g, 1.5); g.start(1); run(g, 2);
+  ok(g.ballsInPlay === 1 && g.ball.mode === 'plunger' && !g.rules.mb && g.multiplier === 1 && g.ballSave === 0, 'restart during multiball: one ball, fresh rules'); }
+
+// ---------- 20. Physics checks on the real table ----------
+{ const g = newGame(); g.start(1); let srch = 0, hits = 0; g.on(t => { if (t === 'ballSearch') srch++; if (t === 'bumper') hits++; });
+  Object.assign(g.ball, { mode: 'free', x: 589, y: 967 - 16 - 13.5, vx: 0, vy: 0 }); run(g, 3);
+  const away = !g.ball || g.ball.mode !== 'free' || Math.abs(g.ball.x - 589) > 20 || g.ball.y > 1000;
+  ok(srch === 0 && away, `ball dropped dead-centre on a bumper falls off it (${hits} hits, no ball search)`); }
+{ const g = begin(); let srch = 0; g.on(t => { if (t === 'ballSearch') srch++; }); g.setFlipper('left', true); run(g, .3);
+  const f = g.flippers.left; Object.assign(g.ball, { mode: 'free', x: f.x + 50, y: f.y - 60, vx: 0, vy: 0 }); run(g, 8);
+  ok(srch === 0 && g.ball.mode === 'free' && g.ball.y < f.y, 'a ball cradled on a held flipper for 8 s is left alone (no ball search)'); }
+{ const g = begin(); let srch = 0; g.on(t => { if (t === 'ballSearch') srch++; });
+  Object.assign(g.ball, { mode: 'free', x: 143, y: 840 - 4 - 13.5, vx: 0, vy: 0 }); run(g, 3); ok(srch === 1, 'a ball resting away from the flippers is rescued by ball search'); }
+{ const g = begin(); let k = []; g.on((t, d) => { if (t === 'kickback') k.push(d.id); });
+  Object.assign(g.ball, { mode: 'free', x: 74, y: 1120, vx: 0, vy: 200 }); run(g, 1.2);
+  ok(k[0] === 'kickL' && !g.kickbacks[0].lit && g.ball.y < 1150, 'lit kickback rescues the ball and goes out');
+  Object.assign(g.ball, { mode: 'free', x: 74, y: 1120, vx: 0, vy: 200 }); g.ballSave = 0; run(g, 2);
+  ok(k.filter(x => x === 'kickL').length === 1, 'an unlit kickback does not fire again on the same ball');
+  run(g, 4); ok(g.kickbacks.every(x => x.lit), 'kickbacks re-arm for the next ball'); }
+
+// ---------- 21. Rules details ----------
+{ const g = begin(), s = g.rules; shot(g, 'drawbridge'); run(g, 3.9); shot(g, 'bumpers-ramp'); const c1 = s.combo; run(g, 4.1); shot(g, 'bumpers-ramp');
+  ok(c1 === 2 && s.combo === 1, 'combo: shots 3.9 s apart chain, 4.1 s apart do not');
+  shot(g, 'loop-l'); ok(table.status(g, s).combo === 2, 'status shows the live combo'); run(g, 4.1); ok(table.status(g, s).combo === 0, 'status combo clears after 4 s'); }
+{ const g = begin(), s = g.rules; shot(g, 'drawbridge'); run(g, 3); shot(g, 'treasury'); const lit = s.treasureLit; s.lastShot = -99; const sc = g.score; shot(g, 'castle');
+  ok(lit && !s.treasureLit && g.multiplier === 2 && g.score - sc >= 15000, 'drawbridge -> treasury lights the treasure; castle collects it (+1X)');
+  const g2 = begin(); shot(g2, 'drawbridge'); run(g2, 7.2); shot(g2, 'treasury'); ok(!g2.rules.treasureLit, 'treasure combo expires after 7 s'); }
+{ const g = begin(), s = g.rules; for (let i = 0; i < 4; i++) { s.extraLit = s.extraGiven < 2; shot(g, 'castle'); }
+  ok(g.player.extraBalls === 2 && s.extraGiven === 2, 'at most 2 extra balls per game');
+  s.stats.loops = 4; s.lastShot = -99; shot(g, 'loop-l'); ok(!s.extraLit, 'the 5th loop does not relight a 3rd extra ball'); }
+{ const g = begin(), s = g.rules; s.ball = { ramps: 5, loops: 2, castles: 1, bumpers: 30, jackpots: 1, damage: 40 }; g.addMultiplier(2);
+  let info, bon, nb = -1; g.on((t, d) => { if (t === 'drain') info = d; if (t === 'bonus') bon = d; if (t === 'newBall' && nb < 0) nb = g.time; });
+  const sc = g.score, t0 = g.time; drainAll(g, 6);
+  ok(bon.base === 38000 && bon.total === 114000 && g.score - sc === 114000, `bonus = sum x multiplier (${bon.base} x ${bon.mult})`);
+  ok(info.delay > 4 && nb - t0 >= info.delay - 0.05, `drain waits for the bonus count (${info.delay.toFixed(1)} s, next ball at ${(nb - t0).toFixed(1)} s)`); }
+{ const g = begin(), s = g.rules; s.stage = 'dragon'; s.dragonHP = 1; s.lastShot = -99; shot(g, 'loop-l');
+  ok(s.level === 2 && s.dragonMax === 150 && s.dragonHP === 150 && /0\/4/.test(table.status(g, s).text), 'level 2: dragon 150 HP, gates need 4 shots');
+  for (let i = 0; i < 4; i++) shot(g, 'bumpers-ramp'); s.locks = 2; shot(g, 'castle'); ok(s.jackpot === 50000, 'level 2 jackpot starts at 50,000'); }
+{ const g = begin(), s = g.rules; const cases = { gates: [{}, ''], siege: [{ stage: 'siege', locks: 2 }, ''], mb: [{ mb: true }, 'fire'], dragon: [{ mb: false, stage: 'dragon', dragonHP: 40, dragonMax: 100 }, 'dragon'], victory: [{ stage: 'victory' }, 'gold'], wizard: [{ stage: 'wizard', wizardUntil: g.time + 12.2 }, 'gold'] };
+  let bad = []; for (const [k, [set, tone]] of Object.entries(cases)) { Object.assign(s, set); const st = table.status(g, s); if (st.tone !== tone || !st.text) bad.push(k); if (k === 'dragon' && st.hp !== 0.4) bad.push('hp'); if (k === 'wizard' && !/13s/.test(st.text)) bad.push('timer'); }
+  ok(!bad.length, 'status text/tone/hp correct for every stage ' + bad.join()); }
+for (const n of [3, 4]) { const g = begin(n); const order = ['1:1']; let over = null; g.on((t, d) => { if (t === 'newBall') order.push(`${d.player}:${d.ball}`); if (t === 'gameOver') over = d; });
+  for (let k = 0; k < n * 3 + 2 && g.state === 'playing'; k++) { if (g.plungerBall) { g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 1); } g.award(1000 * (g.current + 1)); drainAll(g, 5); }
+  const want = []; for (let b = 1; b <= 3; b++) for (let p = 1; p <= n; p++) want.push(`${p}:${b}`);
+  ok(order.join() === want.join() && over?.scores.join() === Array.from({ length: n }, (_, i) => 3000 * (i + 1)).join(), `${n} players: rotation ${order.length} turns, per-player scores, game over`); }
+
 console.log(`\n${passes} passed, ${fails} failed`);
 if (fails) process.exitCode = 1;

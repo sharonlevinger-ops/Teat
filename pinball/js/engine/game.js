@@ -213,15 +213,21 @@ export class Game {
   setFlipper(side, pressed) {
     const f = this.flippers[side];
     if (!f) return;
-    if (this.state !== 'playing' || this.paused) { f.pressed = false; if (side === 'right') this.plungerHeld = false; return; }
+    if (this.state !== 'playing' || this.paused) { f.pressed = false; if (side === 'right') this._dropPlunger(); return; }
     if (side === 'right' && this.plungerBall && !this.plungerBall.auto) this.setPlunger(pressed);
     if (f.pressed === pressed) return;
     f.pressed = pressed;
     if (pressed && f.enabled) this.emit('flipper', { side });
   }
 
+  /** Let go of the plunger without launching (pause / not playing): the spring returns to rest. */
+  _dropPlunger() {
+    this.plungerHeld = false;
+    if (!(this.plungerBall?.auto > 0)) this.plungerCharge = 0;
+  }
+
   setPlunger(pressed) {
-    if (this.state !== 'playing' || this.paused) { this.plungerHeld = false; return; }
+    if (this.state !== 'playing' || this.paused) { this._dropPlunger(); return; }
     const pb = this.plungerBall;
     if (pb?.auto > 0) { this.plungerHeld = false; return; } // auto-plunge owns this ball
     if (pressed) {
@@ -634,6 +640,7 @@ export class Game {
 
   _gameOver() {
     this.state = 'gameover';
+    this._timers = []; // nothing from the finished game may fire later
     const best = Math.max(...this.players.map(p => p.score));
     const isNew = best > this.highScore;
     if (isNew) { this.highScore = best; this.store.set(`pinball.hs.${this.table.id}`, String(best)); }

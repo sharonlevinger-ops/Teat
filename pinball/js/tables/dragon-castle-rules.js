@@ -9,6 +9,8 @@ const fmt = (n) => n.toLocaleString('en-US');
 const MAJOR = { drawbridge: 20, treasury: 20, 'bumpers-ramp': 10, castle: 15, 'loop-l': 30, 'loop-r': 30 };
 const CASTLE_EXIT = [495, 650];
 
+const TILT_IGNORES = new Set(['ramp', 'lane', 'lanesComplete', 'bumper', 'orbit', 'saucer', 'kickback', 'flipper', 'multiplier']);
+
 const newStats = () => ({ loops: 0, skill: 0, mb: 0, jackpots: 0, slain: 0, comboMax: 0, multMax: 1, castles: 0, bumpers: 0 });
 const newBallStats = () => ({ ramps: 0, loops: 0, castles: 0, bumpers: 0, jackpots: 0, damage: 0 });
 
@@ -25,6 +27,9 @@ export const rules = {
   }),
 
   onEvent(g, type, d, s) {
+    // TILT: the ball is dead until it drains. Shots still happen physically, but nothing advances
+    // (no locks, multiball, extra ball, dragon damage, skill shot, combos, lanes).
+    if (g.tilted && TILT_IGNORES.has(type)) return;
     if (type === 'bumper' || (type === 'ramp' && d.id === 'drawbridge')) s.fx.dragon = g.time;
     if (type === 'ramp' && (d.id === 'castle' || d.id === 'treasury')) s.fx.castle = g.time;
     if (type === 'lanesComplete' || type === 'multiplier' || type === 'kickback') s.fx.battle = g.time;
@@ -74,7 +79,7 @@ export const rules = {
         break;
 
       case 'multiballEnd':
-        if (s.stage === 'wizard') { endWizard(g, s); break; }
+        if (s.stage === 'wizard') break; // the hoard runs its full 30 s, even down to one ball (ends on drain)
         if (!s.mb) break;
         s.mb = false;
         g.message(s.jackpots ? `MULTIBALL OVER · ${s.jackpots} JACKPOT${s.jackpots > 1 ? 'S' : ''}` : 'MULTIBALL OVER');
@@ -178,7 +183,7 @@ function castleShot(g, s, d) {
   s.stats.mb++;
   g.message('CASTLE SIEGE MULTIBALL!', { big: true, say: 'Multiball!' });
   g.ballSave = Math.max(g.ballSave, 12);
-  for (const [t, vx] of [[0.5, -90], [1.1, 90]]) g.after(t, () => { if (s.mb) g.addBall(CASTLE_EXIT[0], CASTLE_EXIT[1], vx, 360); });
+  for (const [t, vx] of [[0.5, -90], [1.1, 90]]) g.after(t, () => { if (s.mb && !g.tilted && g.rules === s) g.addBall(CASTLE_EXIT[0], CASTLE_EXIT[1], vx, 360); });
 }
 
 function multiballShot(g, s, d, loop) {
@@ -234,7 +239,7 @@ function startWizard(g, s) {
   if (s.stage !== 'victory') return;
   // no ball in play (it drained during the victory beat) or another player is up (Pass & Play):
   // the hoard opens on this player's next launch instead
-  if (g.state !== 'playing' || g.rules !== s || !ballInPlay(g)) { s.wizardPending = true; return; }
+  if (g.state !== 'playing' || g.rules !== s || !ballInPlay(g) || g.tilted) { s.wizardPending = true; return; }
   s.wizardPending = false;
   s.stage = 'wizard';
   s.wizardUntil = g.time + 30;

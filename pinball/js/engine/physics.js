@@ -171,7 +171,10 @@ export class PhysicsWorld {
   }
 
   _collideCircle(ball, c, R, onHit) {
-    const dx = ball.x - c.x, dy = ball.y - c.y;
+    let dx = ball.x - c.x;
+    const dy = ball.y - c.y;
+    // dead-centre on top of a post/bumper: a tiny imperfection, or it bounces/balances there forever
+    if (Math.abs(dx) < 0.5 && dy < 0) dx = this.rng() < 0.5 ? -0.5 : 0.5;
     const minD = R + c.r;
     const d2 = dx * dx + dy * dy;
     if (d2 >= minD * minD || d2 < 1e-9) return;

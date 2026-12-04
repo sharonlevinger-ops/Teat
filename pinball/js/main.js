@@ -160,7 +160,7 @@ function tapButton(el, fn) {
 }
 // Avoid double firing (touchstart + synthetic click) on touch devices.
 // Guard against the touchstart + synthetic click pair firing twice (per button).
-const once = (fn) => { let last = 0; return () => { const n = performance.now(); if (n - last < 400) return; last = n; fn(); }; };
+const once = (fn) => { let last = -Infinity; return () => { const n = performance.now(); if (n - last < 400) return; last = n; fn(); }; };
 
 const CAMERA_MODES = ['flat', 'tilt', 'follow'];
 const CAMERA_NAMES = { flat: 'CLASSIC', tilt: '3D CABINET', follow: 'FOLLOW' };
