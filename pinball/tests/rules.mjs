@@ -185,5 +185,23 @@ const drainAll = (g, wait = 6) => { g.ballSave = 0; for (const b of g.balls) Obj
   ok(play(7) === play(7), 'seeded games are deterministic (' + play(7) + ')');
 }
 
+// ---------- 16. Regression: ball save, then a castle lock must serve a new ball ----------
+{ const g = begin(), s = g.rules;
+  g.ballSave = 5; Object.assign(g.ball, { mode: 'free', x: 342, y: 1500, vx: 0, vy: 0 }); run(g, 1.5);
+  ok(g.balls.length === 1 && g.ball.mode === 'plunger' && !g.balls.some(b => b.mode === 'gone'), 'ball save leaves no drained ball behind in the list');
+  g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 1.5);
+  s.stage = 'siege'; s.locks = 0; shot(g, 'castle', g.ball); run(g, 3);
+  ok(s.locks === 1 && g.ballsInPlay === 1 && g.ball && g.ball.mode !== 'gone', 'after a ball save, locking in the castle still serves (and launches) a new ball');
+}
+{ // a full game with ball saves always reaches game over (no ball lost in limbo)
+  const g = begin(); let saved = 0; g.on(t => { if (t === 'ballSaved') saved++; });
+  for (let n = 0; n < 12 && g.state === 'playing'; n++) {
+    if (g.plungerBall) { g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 1); }
+    g.ballSave = n % 2 ? 5 : 0; for (const b of g.balls) Object.assign(b, { mode: 'free', x: 342, y: 1500, vx: 0, vy: 0 }); run(g, 6);
+    if (g.state === 'playing') ok(g.balls.length > 0 && g.balls.every(b => b.mode !== 'gone'), `ball ${n}: a live ball is always available`);
+  }
+  ok(g.state === 'gameover' && saved > 0, `game ends normally after ${saved} ball saves`);
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 if (fails) process.exitCode = 1;

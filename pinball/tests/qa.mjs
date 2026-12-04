@@ -19,7 +19,7 @@ for (let n = 0; n < GAMES; n++) {
   const R = g.ballRadius;
   const segs = g.world.segments;
   while (g.state === 'playing' && t < 900) {
-    const b = g.ball;
+    const b = g.ball || { mode: 'gone' };
     if (b.mode === 'plunger') { g.setPlunger(true); const hold = 0.5 + rnd() * 0.5; for (let i = 0; i < hold * 60; i++) g.update(1 / 60); g.setPlunger(false); }
     for (const side of ['left', 'right']) {
       const f = g.flippers[side];

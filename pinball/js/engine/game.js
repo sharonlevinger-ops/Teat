@@ -190,8 +190,8 @@ export class Game {
   /** Take a ball off the table (e.g. locked in the castle). Serves a new one if none are left. */
   lockBall(b) {
     b.mode = 'gone';
-    this.balls = this.balls.filter(x => x !== b);
-    if (!this.balls.length) this.serveBall(1.2);
+    this.balls = this.balls.filter(x => x !== b && x.mode !== 'gone');
+    if (!this.balls.length) this.serveBall(1.2); // nothing left in play: a new ball, auto-launched
   }
 
   awardExtraBall() {
@@ -601,9 +601,11 @@ export class Game {
     if (this.ballSave > 0 && !this.tilted) {
       this.ballSave = 0;
       this.emit('ballSaved');
+      this.balls = this.balls.filter(x => x !== b); // the drained ball must not linger as 'gone'
       this.after(0.9, () => {
         if (this.state !== 'playing') return;
         // serveBall (not resetBall) so a ball added meanwhile (e.g. a mode starting) isn't wiped
+        this.balls = this.balls.filter(x => x.mode !== 'gone');
         if (this.balls.length) this.serveBall(0); else this.resetBall();
         this.ballSaveArmed = false;
       });
