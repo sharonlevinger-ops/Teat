@@ -185,13 +185,13 @@ const table = {
       exitVelocity: [0, 380],
     },
     {
-      // up the plunger lane, behind the right tower and the castle, out by the left tower and
-      // along the wire over the bumper pit, dropping into a top lane
+      // up the plunger tube (always in view), round the bend at its top, across the wires under the
+      // castle and down the wire into the top lanes over the bumper pit
       id: 'launch', name: '', minSpeed: 300, score: 0, silent: true,
       entry: { x1: 600, x2: 668, y1: 560, y2: 660 },
-      path: [[634, 640], [634, 560], [634, 495], [628, 455], [608, 432], [575, 426], [530, 432], [470, 440], [428, 470],
-        [418, 515], [420, 545], [408, 563], [386, 578], [364, 594]],
-      hide: [[545, 400, 612, 540], [398, 400, 560, 552]], rise: 0.2, fall: 0.2,
+      path: [[638, 660], [636, 630], [630, 604], [618, 586], [600, 574], [576, 568], [545, 566], [512, 567],
+        [480, 569], [452, 571], [428, 572], [408, 575], [390, 583], [374, 593], [360, 602]],
+      rise: 0.18, fall: 0.3,
       // the plunger strength aims the skill shot: softer drops into R, medium I, harder F
       exitAt: (g) => {
         const k = Math.max(0, Math.min(1, (g.lastLaunchPower - 0.6) / 0.4));
