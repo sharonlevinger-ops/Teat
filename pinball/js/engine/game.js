@@ -200,6 +200,24 @@ export class Game {
     if (!this.balls.length) this.serveBall(1.2); // nothing left in play: a new ball, auto-launched
   }
 
+  /**
+   * Send a ball along a ride-only ramp (one without an entry), e.g. from the castle gate into the well.
+   * A ball waiting in a stop/hold carries on after `delay` seconds. The ramp's 'ramp' event fires at the end.
+   */
+  rideRamp(b, id, { delay = 0, speed = 420 } = {}) {
+    const r = this.ramps.find(x => x.def.id === id);
+    if (!r || !b || b.mode === 'gone') return false;
+    if (delay > 0) { b.mode = 'held'; b.ramp = null; b.rampSpeed = 0; b.hold = { t: delay, next: { r, v0: speed } }; return true; }
+    this._startRide(b, r, speed);
+    return true;
+  }
+  _startRide(b, r, v0) {
+    const q0 = samplePath(r.path, 0);
+    b.mode = 'ramp'; b.hold = null;
+    b.ramp = { r, s: 0, s0: 0, off: [b.x - q0.x, b.y - q0.y], v0, speed: v0 };
+    if (Math.hypot(b.ramp.off[0], b.ramp.off[1]) < 1) b.ramp.off = null;
+  }
+
   awardExtraBall() {
     if (!this.player) return;
     this.player.extraBalls++;
@@ -339,7 +357,10 @@ export class Game {
       if (b.mode === 'ramp') this._rampTravel(b, dt);
       else if (b.mode === 'held') {
         b.hold.t -= dt;
-        if (b.hold.t <= 0 && b.hold.ramp) {
+        if (b.hold.t <= 0 && b.hold.next) {
+          // sent on another ride while it waited (e.g. from the castle gate down into the well)
+          const next = b.hold.next; b.hold = null; this._startRide(b, next.r, next.v0);
+        } else if (b.hold.t <= 0 && b.hold.ramp) {
           // ramp with a stop (e.g. into a castle gate): ride back down the same path
           b.mode = 'ramp'; b.ramp = b.hold.ramp; b.ramp.back = true; b.hold = null;
         } else if (b.hold.t <= 0) {
@@ -460,6 +481,7 @@ export class Game {
       }
     }
     for (const r of this.ramps) {
+      if (!r.def.entry) continue; // ride-only route (rideRamp), not a shot
       const ins = this._inside(r.def.entry, b.x, b.y);
       if (ins && !b.ins.has(r) && b.vy < -50) {
         const sp = Math.hypot(b.vx, b.vy);
@@ -514,6 +536,7 @@ export class Game {
   _rampHeight(def, u) {
     const ss = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
     if (def.hold || def.profile === 'climb') return ss(u / 0.85);       // climbs all the way to a stop
+    if (def.profile === 'sink') return (def.startZ ?? 0.6) * (1 - u) - (def.sinkZ ?? 1.6) * Math.max(0, (u - 0.8) / 0.2) ** 2; // rolls down, drops into a hole
     if (def.profile === 'tunnel') return ss(u / 0.25) * Math.min(1, 0.35 + ss((1 - u) / 0.6) * 0.65); // up, then gently down
     const up = def.rise ?? 0.3, down = def.fall ?? 0.3;                  // arch: up, across, down
     return Math.min(ss(u / up), ss((1 - u) / down));
@@ -521,10 +544,16 @@ export class Game {
 
   _rampTravel(b, dt) {
     const st = b.ramp, def = st.r.def, L = st.r.path.length;
-    if (st.pause > 0) { st.pause -= dt; b.rampSpeed = 0; if (st.pause <= 0) st.resumeT = 0; return; } // waiting at a stop
+    if (st.pause > 0) {                                    // waiting at a stop
+      st.pause -= dt; b.rampSpeed = 0;
+      if (st.pause <= 0) { if (st.reverseNext) { st.back = true; st.backT = 0; st.reverseNext = false; } else st.resumeT = 0; }
+      return;
+    }
     if (!st.back) for (const stop of st.r.stops) {
       if (st.s < stop.s || st.stopped?.has(stop)) continue;
       (st.stopped ||= new Set()).add(stop);
+      if (stop.when && !stop.when(this)) continue;          // conditional stop (e.g. only while a door is shut)
+      st.reverseNext = !!stop.reverse;                      // blocked: roll back down the way it came
       st.s = stop.s; st.pause = stop.t ?? 0.4; b.rampSpeed = 0;
       this.emit('rampStop', { id: def.id, event: stop.event, ball: b });
       return;

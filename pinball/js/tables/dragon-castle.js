@@ -25,6 +25,10 @@ const HIDE_TOWER = [505, 420, 562, 535];    // right tower and the wall beside t
 
 const deg = (d) => (d * Math.PI) / 180;
 
+// The castle drawbridge (rules state): raised while the siege needs it lowered by a DRAWBRIDGE shot.
+// It swings open for a moment to let a ball out of the gate (launch, TREASURY).
+const bridgeShut = (g) => { const s = g.rules; return !!s?.bridgeUp && s.stage === 'siege' && !s.mb && !(g.time < (s.bridgeOpenUntil ?? 0)); };
+
 // Guide rail ending flush on top of a flipper pivot (no bump between rail and flipper).
 function guideTo(top, pivot, r0, rRail = 4) {
   const dx = pivot[0] - top[0], dy = pivot[1] - top[1], L = Math.hypot(dx, dy);
@@ -159,6 +163,8 @@ const table = {
       id: 'drawbridge', name: 'DRAWBRIDGE', minSpeed: 500, score: 5000,
       entry: { x1: 88, x2: 145, y1: 846, y2: 930 },
       path: [...LEFT_UP, [488, 486], ...PLANK, ...WIRE_R], hide: [HIDE_DRAGON, HIDE_CASTLE], rise: 0.2, fall: 0.12,
+      // raised bridge: the ball waits inside the gate while the bridge comes down, then rolls out over it
+      stops: [{ at: [455, 479], t: 1.0, event: 'lowerBridge', when: bridgeShut }],
       exitVelocity: [0, 160],
     },
     {
@@ -174,6 +180,7 @@ const table = {
       id: 'treasury', name: 'TREASURY', minSpeed: 500, score: 5000,
       entry: { x1: 532, x2: 604, y1: 846, y2: 930 },
       path: [...RIGHT_UP, ...CASTLE_TOP, [497, 484], ...PLANK, ...WIRE_L], hide: [HIDE_CASTLE, HIDE_TOWER],
+      stops: [{ at: [520, 495], t: 0.55, event: 'castleGate', when: bridgeShut }],
       rise: 0.2, fall: 0.12,
       exitVelocity: [0, 160],
     },
@@ -183,6 +190,15 @@ const table = {
       entry: { x1: 458, x2: 526, y1: 600, y2: 664 },
       path: [[494, 650], [506, 628], [522, 606], [523, 582], [506, 566], [482, 557], [466, 548], [468, 532], [478, 512], [490, 494]],
       exitVelocity: [0, 380],
+      // bridge up: the ball runs round the walkway, knocks on the raised bridge and rolls back
+      stops: [{ at: [468, 546], t: 0.12, event: 'bridgeBump', when: bridgeShut, reverse: true }],
+    },
+    {
+      // ride-only (no entry): a locked ball rolls from the gate down the plank, round the walkway
+      // and drops into the well in the middle of the spiral (the dungeon)
+      id: 'well', name: 'DUNGEON', score: 0, silent: true, profile: 'sink', startZ: 0.55, sinkZ: 1.8,
+      path: [[490, 494], [478, 512], [468, 532], [466, 548], [482, 557], [506, 566], [522, 582], [523, 602], [513, 620], [500, 628], [494, 630]],
+      exitVelocity: [0, 0],
     },
     {
       // up the plunger tube into the right tower, a moment inside the castle (the gate blazes),
@@ -252,7 +268,8 @@ const table = {
       dir: 'assets/voice',
       lines: ['Ball saved', 'Game over', 'Shoot again!', "Wizard mode! The dragon's hoard!", 'Dragon loop!', 'Extra ball is lit',
         'Extra ball!', 'Jackpot!', 'Multiball!', 'Skill shot!', 'Super jackpot is lit', 'Super jackpot!', 'The dragon awakes!',
-        'The dragon is slain!', 'The gates are broken. Lock is lit!', 'Ball 1 locked', 'Ball 2 locked', 'Super combo!',
+        'The dragon is slain!', 'The gates are broken. Lock is lit!', 'The gates are broken. Lower the drawbridge!',
+        'The drawbridge is down. Lock is lit!', 'The bridge is up!', 'Ball 1 locked', 'Ball 2 locked', 'Super combo!',
         'Tilt!', 'Danger!', 'Second chance!', 'Treasure!', 'Dragon combo!', 'Welcome to Dragon and Castle!', 'Voice on'],
     },
   },

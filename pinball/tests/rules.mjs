@@ -59,7 +59,9 @@ const drainAll = (g, wait = 6) => { g.ballSave = 0; for (const b of g.balls) Obj
 { const g = newGame(); g.start(1); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, 2);
   const s = g.rules, shot = (id, ball) => g.emit('ramp', { id, name: id.toUpperCase(), ball });
   for (let i = 0; i < 3; i++) { shot('bumpers-ramp'); run(g, 0.2); }
-  ok(s.stage === 'siege', 'three ramps break the gates (lock lit)');
+  ok(s.stage === 'siege' && s.bridgeUp, 'three ramps break the gates and raise the drawbridge');
+  shot('castle'); ok(s.locks === 0, 'castle shot with the bridge up does not lock');
+  shot('drawbridge'); ok(!s.bridgeUp, 'drawbridge shot lowers the bridge');
   shot('castle', g.ball); run(g, 2.5);
   ok(s.locks === 1 && g.balls.length === 1 && g.ball.mode !== 'gone', 'castle locks a ball and serves a new one');
   run(g, 2); shot('castle', g.ball); run(g, 3); shot('castle'); run(g, 1.5);
@@ -269,7 +271,7 @@ const drainAll = (g, wait = 6) => { g.ballSave = 0; for (const b of g.balls) Obj
   ok(info.delay > 4 && nb - t0 >= info.delay - 0.05, `drain waits for the bonus count (${info.delay.toFixed(1)} s, next ball at ${(nb - t0).toFixed(1)} s)`); }
 { const g = begin(), s = g.rules; s.stage = 'dragon'; s.dragonHP = 1; s.lastShot = -99; shot(g, 'loop-l');
   ok(s.level === 2 && s.dragonMax === 150 && s.dragonHP === 150 && /0\/4/.test(table.status(g, s).text), 'level 2: dragon 150 HP, gates need 4 shots');
-  for (let i = 0; i < 4; i++) shot(g, 'bumpers-ramp'); s.locks = 2; shot(g, 'castle'); ok(s.jackpot === 50000, 'level 2 jackpot starts at 50,000'); }
+  for (let i = 0; i < 4; i++) shot(g, 'bumpers-ramp'); shot(g, 'drawbridge'); s.locks = 2; shot(g, 'castle'); ok(s.jackpot === 50000, 'level 2 jackpot starts at 50,000'); }
 { const g = begin(), s = g.rules; const cases = { gates: [{}, ''], siege: [{ stage: 'siege', locks: 2 }, ''], mb: [{ mb: true }, 'fire'], dragon: [{ mb: false, stage: 'dragon', dragonHP: 40, dragonMax: 100 }, 'dragon'], victory: [{ stage: 'victory' }, 'gold'], wizard: [{ stage: 'wizard', wizardUntil: g.time + 12.2 }, 'gold'] };
   let bad = []; for (const [k, [set, tone]] of Object.entries(cases)) { Object.assign(s, set); const st = table.status(g, s); if (st.tone !== tone || !st.text) bad.push(k); if (k === 'dragon' && st.hp !== 0.4) bad.push('hp'); if (k === 'wizard' && !/13s/.test(st.text)) bad.push('timer'); }
   ok(!bad.length, 'status text/tone/hp correct for every stage ' + bad.join()); }
@@ -278,5 +280,31 @@ for (const n of [3, 4]) { const g = begin(n); const order = ['1:1']; let over = 
   const want = []; for (let b = 1; b <= 3; b++) for (let p = 1; p <= n; p++) want.push(`${p}:${b}`);
   ok(order.join() === want.join() && over?.scores.join() === Array.from({ length: n }, (_, i) => 3000 * (i + 1)).join(), `${n} players: rotation ${order.length} turns, per-player scores, game over`); }
 
+// ---------- 22. Drawbridge & dungeon well (real rides through the ramp stops) ----------
+const siegeUp = () => { const g = begin(), s = g.rules; for (let i = 0; i < 3; i++) { shot(g, 'bumpers-ramp'); run(g, 0.2); } run(g, 1); return [g, s]; };
+{ const [g, s] = siegeUp(); const ev = []; g.on((t, d) => ev.push([t, d?.id, d?.event]));
+  ok(s.bridgeUp && table.status(g, s).text.includes('BRIDGE IS UP'), 'siege starts with the bridge raised (status says so)');
+  g.rideRamp(g.ball, 'castle', { speed: 600 }); run(g, 3);
+  ok(ev.some(e => e[2] === 'bridgeBump') && !ev.some(e => e[0] === 'ramp' && e[1] === 'castle') && s.locks === 0, 'castle ride with the bridge up bumps the bridge and rolls back (no lock)');
+  ok(g.ball && g.ball.mode === 'free' && g.ballsInPlay === 1, 'the bounced ball is back in play');
+  ev.length = 0; Object.assign(g.ball, { mode: 'free', vx: 0, vy: 0 }); g.rideRamp(g.ball, 'drawbridge', { speed: 600 }); for (let i = 0; i < 300 && !ev.some(e => e[2] === 'lowerBridge'); i++) run(g, 1 / 60); run(g, 0.2);
+  ok(g.ball.mode === 'ramp' && ev.some(e => e[2] === 'lowerBridge') && !s.bridgeUp, 'drawbridge ride pauses at the gate and lowers the bridge');
+  const until = (f, t = 6) => { for (let i = 0; i < t * 60 && !f(); i++) run(g, 1 / 60); };
+  until(() => ev.some(e => e[0] === 'ramp' && e[1] === 'drawbridge')); ok(ev.some(e => e[0] === 'ramp' && e[1] === 'drawbridge') && g.ball?.mode === 'free', 'then the ball rolls out over it');
+  g.ballSave = 30; Object.assign(g.ball, { x: 300, y: 1000, vx: 0, vy: 0 });
+  ev.length = 0; Object.assign(g.ball, { mode: 'free', vx: 0, vy: 0 }); g.rideRamp(g.ball, 'castle', { speed: 600 }); run(g, 2);
+  ok(s.locks === 1 && ev.some(e => e[0] === 'ramp' && e[1] === 'castle'), 'with the bridge down the castle locks');
+  run(g, 3); ok(ev.some(e => e[0] === 'ramp' && e[1] === 'well') && g.ballsInPlay === 1 && g.ball.mode !== 'gone', 'the locked ball rolls into the well; a new ball is served');
+  ok(!g.balls.some(b => b.mode === 'gone'), 'no gone balls linger after the well lock');
+  Object.assign(g.ball, { mode: 'free', x: 300, y: 1000, vx: 0, vy: 0 }); run(g, 0.5); shot(g, 'castle', g.ball); run(g, 2.5);
+  ok(s.locks === 2, 'second lock');
+  run(g, 1); Object.assign(g.ball, { mode: 'free', x: 300, y: 1000, vx: 0, vy: 0 }); ev.length = 0; shot(g, 'castle', g.ball); run(g, 0.3);
+  ok(s.mb && g.ballsInPlay === 1 && s.pendingMB, 'third shot: multiball waits for the ball to reach the well');
+  run(g, 4); ok(g.ballsInPlay === 3 && !s.pendingMB && g.balls.every(b => b.mode !== 'gone'), `the well erupts with 3 balls (${g.ballsInPlay})`);
+  ok(!s.bridgeUp, 'bridge stays down through multiball'); }
+{ const [g, s] = siegeUp(); g.rideRamp(g.ball, 'treasury', { speed: 600 }); run(g, 5);
+  ok(s.bridgeUp && g.ball.mode === 'free', 'treasury ride through the castle leaves the bridge raised (only opened momentarily)'); }
+{ const [g, s] = siegeUp(); g.rideRamp(g.ball, 'castle', { speed: 600 }); for (let i = 0; i < 4; i++) g.nudge(1); run(g, 4);
+  ok(g.tilted && s.locks === 0 && !g.balls.some(b => b.mode === 'held'), 'tilted: no lock and no ball left stuck at the bridge'); }
 console.log(`\n${passes} passed, ${fails} failed`);
 if (fails) process.exitCode = 1;

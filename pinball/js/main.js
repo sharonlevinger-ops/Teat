@@ -269,9 +269,13 @@ game.on((type, d) => {
       sfx.play('launch');
       if (game.ballSave >= (table.ballSaveSeconds ?? 10) - 0.1) showMessage(`BALL SAVE ${table.ballSaveSeconds ?? 10}s`, false, 1.4);
       break;
-    case 'ramp': if (!d.silent) sfx.play('ramp'); sfx.play('land'); break;
+    case 'ramp': if (d.id === 'well') { sfx.play('saucer'); break; } if (!d.silent) sfx.play('ramp'); sfx.play('land'); break;
     case 'rampEnter': sfx.play('clack'); break;
-    case 'rampStop': sfx.play('saucer'); break;
+    case 'rampStop':
+      if (d.event === 'bridgeBump') { sfx.play('wall'); sfx.play('standup'); }     // knocked on the raised bridge
+      else if (d.event === 'lowerBridge') { sfx.play('drop'); setTimeout(() => sfx.play('clack'), 450); } // chains, then the plank lands
+      else sfx.play('saucer');
+      break;
     case 'kickback': sfx.play('launch'); renderer.shake = 0.6; break;
     case 'saucer': sfx.play('saucer'); break;
     case 'wallHit': sfx.play('wall'); break;

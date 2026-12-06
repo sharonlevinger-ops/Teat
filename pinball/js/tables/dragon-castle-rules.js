@@ -21,6 +21,8 @@ export const rules = {
     // quest
     level: 1, stage: 'gates', gates: 0, locks: 0, mb: false, jackpot: 25000, jackpots: 0, superLit: false,
     dragonMax: 100, dragonHP: 100, extraLit: false, extraGiven: 0, wizardUntil: 0, wizardId: 0,
+    // castle drawbridge: raised for the siege until a DRAWBRIDGE shot lowers it
+    bridgeUp: false, bridgeOpenUntil: 0, pendingMB: false, lastBumpSay: -99,
     // combos
     combo: 0, lastShot: -9,
     stats: newStats(), ball: newBallStats(),
@@ -44,9 +46,22 @@ export const rules = {
         g.lanes.forEach((l) => (l.lit = false));
         break;
 
-      case 'rampStop':
-        if (d.event === 'castleGate') s.fx.castle = g.time; // the gate blazes as the castle lets the ball out
+      case 'rampStop': {
+        const shut = s.bridgeUp && s.stage === 'siege' && !s.mb && !(g.time < s.bridgeOpenUntil);
+        if (d.event === 'castleGate' || (d.event === 'lowerBridge' && g.tilted)) {
+          s.fx.castle = g.time;                                 // the gate blazes as the castle lets the ball out
+          if (shut) s.bridgeOpenUntil = g.time + 1.5;           // the bridge swings down just to let it out
+        } else if (d.event === 'lowerBridge') {
+          s.bridgeUp = false; s.fx.bridge = g.time; s.fx.castle = g.time;
+          g.award(5000, 'DRAWBRIDGE');
+          g.message('DRAWBRIDGE DOWN! LOCK IS LIT', { big: true, say: 'The drawbridge is down. Lock is lit!' });
+        } else if (d.event === 'bridgeBump' && !g.tilted) {
+          g.award(500);
+          const say = g.time - s.lastBumpSay > 6; if (say) s.lastBumpSay = g.time;
+          g.message('THE BRIDGE IS UP · SHOOT THE DRAWBRIDGE', { say: say ? 'The bridge is up!' : '' });
+        }
         break;
+      }
 
       case 'launch':
         if (s.wizardPending) g.after(0.8, () => startWizard(g, s));
@@ -54,6 +69,7 @@ export const rules = {
 
       case 'ramp':
         if (d.id === 'launch') { s.skillUntil = g.time + 1.6; break; }
+        if (d.id === 'well') { ballInWell(g, s, d.ball); break; }
         majorShot(g, s, d);
         break;
 
@@ -83,6 +99,7 @@ export const rules = {
         break;
 
       case 'multiballEnd':
+        s.bridgeUp = false;
         if (s.stage === 'wizard') break; // the hoard runs its full 30 s, even down to one ball (ends on drain)
         if (!s.mb) break;
         s.mb = false;
@@ -144,7 +161,11 @@ function majorShot(g, s, d) {
     else if (s.stats.loops % 3 === 0) { g.addMultiplier(1); g.message(`DRAGON LOOP! ${g.multiplier}X`, { big: true, say: 'Dragon loop!' }); }
     else g.message('DRAGON LOOP!', { big: true });
   } else if (id === 'bumpers-ramp') g.message('BUMPERS');
-  else {
+  else if (id === 'drawbridge' && s.bridgeUp && s.stage === 'siege') {
+    s.bridgeUp = false; s.fx.bridge = g.time;
+    g.message('DRAWBRIDGE DOWN! LOCK IS LIT', { big: true, say: 'The drawbridge is down. Lock is lit!' });
+    s.side = 'treasury'; s.sideUntil = g.time + 7;
+  } else {
     // drawbridge -> treasury (or back) inside 7 s lights the treasure in the castle
     const other = id === 'drawbridge' ? 'treasury' : 'drawbridge';
     if (s.side === id && g.time < s.sideUntil) {
@@ -161,13 +182,19 @@ function majorShot(g, s, d) {
     const need = 2 + s.level;
     if (s.gates >= need) {
       s.gates = 0; s.stage = 'siege';
+      s.bridgeUp = true; s.bridgeOpenUntil = 0; s.fx.bridge = g.time; // the castle pulls up its drawbridge
       g.award(10000 * s.level);
-      g.after(0.9, () => g.message('GATES BROKEN! LOCK IS LIT', { big: true, say: 'The gates are broken. Lock is lit!' }));
+      g.after(0.9, () => g.message('GATES BROKEN! LOWER THE DRAWBRIDGE', { big: true, say: 'The gates are broken. Lower the drawbridge!' }));
     }
   } else if (s.stage === 'dragon' && MAJOR[id]) damage(g, s, MAJOR[id]);
 }
 
 function castleShot(g, s, d) {
+  if (s.stage === 'siege' && s.bridgeUp && !(g.time < s.bridgeOpenUntil)) {
+    // (normally the ball already turned back at the raised bridge; this covers any other way in)
+    g.message('THE BRIDGE IS UP · SHOOT THE DRAWBRIDGE');
+    return;
+  }
   if (s.extraLit) {
     s.extraLit = false; s.extraGiven++;
     g.awardExtraBall();
@@ -178,8 +205,9 @@ function castleShot(g, s, d) {
   if (s.stage !== 'siege') { if (!s.extraLit) g.message('CASTLE'); return; }
   if (s.locks < 2) {
     s.locks++;
-    if (d.ball) g.lockBall(d.ball);
-    g.message(`BALL ${s.locks} LOCKED`, { big: true, say: `Ball ${s.locks} locked` });
+    // the locked ball rolls down the plank, round the walkway and drops into the dungeon well
+    if (d.ball && g.rideRamp(d.ball, 'well', { delay: 0.35 })) d.ball.lockN = s.locks;
+    else g.message(`BALL ${s.locks} LOCKED`, { big: true, say: `Ball ${s.locks} locked` });
     return;
   }
   // third castle shot: CASTLE SIEGE multiball
@@ -187,7 +215,27 @@ function castleShot(g, s, d) {
   s.stats.mb++;
   g.message('CASTLE SIEGE MULTIBALL!', { big: true, say: 'Multiball!' });
   g.ballSave = Math.max(g.ballSave, 12);
-  for (const [t, vx] of [[0.5, -90], [1.1, 90]]) g.after(t, () => { if (s.mb && !g.tilted && g.rules === s) g.addBall(CASTLE_EXIT[0], CASTLE_EXIT[1], vx, 360); });
+  // the shot ball joins the locked ones in the well, which then erupts with all three
+  if (d.ball && g.rideRamp(d.ball, 'well', { delay: 0.35 })) { s.pendingMB = true; return; }
+  erupt(g, s);
+}
+
+/** Multiball: the dungeon well throws the balls back out onto the castle walkway. */
+function erupt(g, s, ball) {
+  s.pendingMB = false; s.fx.well = g.time; s.fx.castle = g.time;
+  if (ball) { ball.vx = -40; ball.vy = 360; }
+  for (const [t, vx] of [[0.35, -90], [0.75, 90]]) g.after(t, () => {
+    if (s.mb && !g.tilted && g.rules === s) { s.fx.well = g.time; g.addBall(CASTLE_EXIT[0], CASTLE_EXIT[1], vx, 360); }
+  });
+}
+
+/** A ball has dropped into the well: locked, or (third shot) the multiball eruption. */
+function ballInWell(g, s, ball) {
+  s.fx.well = g.time;
+  if (s.pendingMB) { erupt(g, s, ball); return; }
+  const n = ball?.lockN || s.locks;
+  if (ball) g.lockBall(ball);
+  g.message(`BALL ${n} LOCKED`, { big: true, say: `Ball ${n} locked` });
 }
 
 function multiballShot(g, s, d, loop) {
@@ -250,6 +298,7 @@ function startWizard(g, s) {
   const id = ++s.wizardId;
   g.message("DRAGON'S HOARD!", { big: true, say: "Wizard mode! The dragon's hoard!" });
   g.ballSave = Math.max(g.ballSave, 10);
+  s.fx.well = g.time;
   g.addBall(CASTLE_EXIT[0], CASTLE_EXIT[1], 0, 360);
   g.after(30, () => { if (s.stage === 'wizard' && s.wizardId === id) endWizard(g, s); });
 }
@@ -267,6 +316,7 @@ export function status(g, s) {
   if (s.stage === 'wizard') { text = `💰 DRAGON'S HOARD · ${Math.max(0, Math.ceil(s.wizardUntil - g.time))}s`; tone = 'gold'; }
   else if (s.mb) { text = s.superLit ? '🔥 SUPER JACKPOT · DRAGON LOOP' : `🔥 JACKPOT AT THE CASTLE · ${fmt(s.jackpot * g.multiplier)}`; tone = 'fire'; }
   else if (s.stage === 'gates') text = `⚔ STORM THE GATES · SHOTS ${s.gates}/${2 + s.level}`;
+  else if (s.stage === 'siege' && s.bridgeUp) text = `🌉 BRIDGE IS UP · SHOOT THE DRAWBRIDGE${s.locks ? ` · ${s.locks}/2` : ''}`;
   else if (s.stage === 'siege') text = s.locks < 2 ? `🏰 LOCK LIT · SHOOT THE CASTLE ${s.locks}/2` : '🏰 MULTIBALL READY · CASTLE';
   else if (s.stage === 'victory') { text = "🐉 DRAGON SLAIN · THE HOARD OPENS…"; tone = 'gold'; }
   else if (s.stage === 'dragon') { text = `🐉 SLAY THE DRAGON · ${s.dragonHP}/${s.dragonMax}`; hp = s.dragonHP / s.dragonMax; tone = 'dragon'; }
