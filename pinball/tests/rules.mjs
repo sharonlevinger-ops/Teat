@@ -270,7 +270,7 @@ const drainAll = (g, wait = 6) => { g.ballSave = 0; for (const b of g.balls) Obj
   ok(bon.base === 38000 && bon.total === 114000 && g.score - sc === 114000, `bonus = sum x multiplier (${bon.base} x ${bon.mult})`);
   ok(info.delay > 4 && nb - t0 >= info.delay - 0.05, `drain waits for the bonus count (${info.delay.toFixed(1)} s, next ball at ${(nb - t0).toFixed(1)} s)`); }
 { const g = begin(), s = g.rules; s.stage = 'dragon'; s.dragonHP = 1; s.lastShot = -99; shot(g, 'loop-l');
-  ok(s.level === 2 && s.dragonMax === 150 && s.dragonHP === 150 && /0\/4/.test(table.status(g, s).text), 'level 2: dragon 150 HP, gates need 4 shots');
+  ok(s.level === 2 && s.dragonMax === 120 && s.dragonHP === 120 && /0\/4/.test(table.status(g, s).text), 'level 2: dragon 120 HP, gates need 4 shots');
   for (let i = 0; i < 4; i++) shot(g, 'bumpers-ramp'); shot(g, 'drawbridge'); s.locks = 2; shot(g, 'castle'); ok(s.jackpot === 50000, 'level 2 jackpot starts at 50,000'); }
 { const g = begin(), s = g.rules; const cases = { gates: [{}, ''], siege: [{ stage: 'siege', locks: 2 }, ''], mb: [{ mb: true }, 'fire'], dragon: [{ mb: false, stage: 'dragon', dragonHP: 40, dragonMax: 100 }, 'dragon'], victory: [{ stage: 'victory' }, 'gold'], wizard: [{ stage: 'wizard', wizardUntil: g.time + 12.2 }, 'gold'] };
   let bad = []; for (const [k, [set, tone]] of Object.entries(cases)) { Object.assign(s, set); const st = table.status(g, s); if (st.tone !== tone || !st.text) bad.push(k); if (k === 'dragon' && st.hp !== 0.4) bad.push('hp'); if (k === 'wizard' && !/13s/.test(st.text)) bad.push('timer'); }
@@ -338,5 +338,40 @@ const park = (g) => Object.assign(g.ball, { mode: 'free', ramp: null, hold: null
   ok(s.extraLit, '...but the extra ball stays lit'); }
 { const g = begin(), s = g.rules; const msgs = []; g.on((t, d) => { if (t === 'message') msgs.push(d.text); });
   for (let i = 0; i < 3; i++) shot(g, 'bumpers-ramp'); run(g, 1.2); ok(msgs.some(m => m.startsWith('GATES BROKEN')), 'delayed messages still show while the ball is in play'); }
+// ---------- 25. Medium effort + deep polish ----------
+{ const g = begin(), s = g.rules; const got = []; g.on((t, d) => { if (t === 'score' && d.label === 'COMBO') got.push(d.points); });
+  for (const id of ['loop-l', 'treasury', 'drawbridge', 'treasury', 'bumpers-ramp', 'loop-r', 'treasury']) { shot(g, id); run(g, 0.5); }
+  ok(JSON.stringify(got) === JSON.stringify([10000, 22500, 40000, 62500, 90000, 90000]), `combo pays 2,500 × n² capped at 6 (${got.join(', ')})`); }
+{ const g = begin(), s = g.rules; const sfx = []; g.on((t, d) => { if (t === 'sfx') sfx.push(d.name); });
+  s.stage = 'siege'; s.locks = 2; shot(g, 'castle'); run(g, 1.5);
+  ok(sfx.includes('rumble'), 'multiball eruption plays the rumble');
+  ok(!s.addLit, 'add-a-ball not lit at multiball start');
+  g.emit('lanesComplete', { group: 'top' }); ok(s.addLit && /ADD-A-BALL/.test(table.status(g, s).text), 'completing the lanes in multiball lights add-a-ball (status says so)');
+  const n0 = g.ballsInPlay; s.lastShot = -99; shot(g, 'castle'); run(g, 2);
+  ok(g.ballsInPlay === n0 + 1 && !s.addLit && s.addUsed && sfx.includes('coins'), `the next castle jackpot adds a ball from the well (${n0} → ${g.ballsInPlay})`);
+  g.emit('lanesComplete', { group: 'top' }); ok(!s.addLit, 'only one add-a-ball per multiball'); }
+{ const g = begin(), s = g.rules; const sfx = []; g.on((t, d) => { if (t === 'sfx') sfx.push(d.name); });
+  ok(s.dragonMax === 80, 'the first dragon has 80 HP');
+  s.stage = 'dragon'; s.dragonHP = 5; shot(g, 'loop-l'); ok(s.stage === 'gates' && sfx.includes('roar'), 'first dragon slain: back to the gates (roar)');
+  s.stage = 'dragon'; s.dragonHP = 5; shot(g, 'loop-l'); ok(s.stage === 'victory', 'second dragon opens the hoard');
+  run(g, 4.5); ok(s.stage === 'wizard', 'hoard starts');
+  g.ballSave = 0; drainAll(g, 8); s.stage = 'dragon'; s.dragonHP = 5; shot(g, 'loop-l'); ok(s.stage === 'victory', 'the third dragon opens the hoard too (every dragon from the second on)'); }
+{ const g = newGame(); g.start(1, { mode: 'tournament' }); ok(g.tournament && g.ballSaveSeconds === 8, 'tournament: 8 s ball save');
+  g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, .5); ok(Math.abs(g.ballSave - 8) < 0.7, `tournament ball save starts at 8 s (${g.ballSave.toFixed(1)})`);
+  g.kickbacks[0].lit = false; g._saveKicks(); g.ballSave = 0; drainAll(g, 6);
+  ok(g.kickbacks[0].lit === false && g.kickbacks[1].lit, 'tournament: a used kickback stays off on the next ball');
+  const ev = []; g.on(t => ev.push(t)); for (const l of g.lanes) l.lit = false; for (const l of g.lanes) g._laneRollover(l);
+  ok(g.kickbacks.every(k => k.lit) && ev.includes('kickbackLit'), 'tournament: completing the top lanes re-lights the kickbacks'); }
+{ const g = newGame(); g.start(2, { mode: 'tournament' }); g.setPlunger(true); run(g, .9); g.setPlunger(false); run(g, .5);
+  g.kickbacks[1].lit = false; g._saveKicks(); g.ballSave = 0; drainAll(g, 6);
+  ok(g.current === 1 && g.kickbacks.every(k => k.lit), 'tournament pass & play: player 2 starts with both kickbacks');
+  g.ballSave = 0; drainAll(g, 6); ok(g.current === 0 && !g.kickbacks[1].lit, 'player 1 gets their used kickback back as it was'); }
+{ const g = newGame(); g.start(1); ok(!g.tournament && g.ballSaveSeconds === 15, 'casual: the table ball save (15 s)');
+  g.player.ball = 3; g.score = 777; g.ballSave = 0; drainAll(g, 4);
+  g.start(1, { mode: 'tournament' }); ok(g.highScore === 0, 'tournament keeps its own high score');
+  g.player.ball = 3; g.score = 555; g.ballSave = 0; drainAll(g, 4); g.start(1, { mode: 'casual' });
+  ok(g.highScore === 777, 'casual high score untouched by the tournament game'); }
+{ const g = begin(), s = g.rules; const sfx = []; g.on((t, d) => { if (t === 'sfx') sfx.push(d.name); });
+  for (let i = 0; i < 3; i++) shot(g, 'bumpers-ramp'); shot(g, 'drawbridge'); ok(sfx.includes('bridge'), 'lowering the bridge plays the chain + thud effect'); }
 console.log(`\n${passes} passed, ${fails} failed`);
 if (fails) process.exitCode = 1;

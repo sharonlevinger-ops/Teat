@@ -51,6 +51,7 @@ const table = {
   balls: 3,
   maxMultiplier: 6,
   ballSaveSeconds: 15,
+  tournament: { ballSave: 8 },
   drainY: 1450,
 
   physics: { gravity: 1300, ballRadius: 11, maxSpeed: 2800, rollingFriction: 0.05, wallFriction: 0.08 },
@@ -132,7 +133,8 @@ const table = {
   // The three castle gates are only artwork (no collision).
   standups: [],
 
-  // Outlane kickbacks: one rescue per side, re-armed at the start of every ball.
+  // Outlane kickbacks: one rescue per side, re-armed at the start of every ball
+  // (tournament: re-armed only by completing the top lanes).
   kickbacks: [
     { id: 'kickL', x1: 56, x2: 92, y1: 1150, y2: 1240, kick: [40, -1350], lamp: [74, 1128] },
     { id: 'kickR', x1: 558, x2: 614, y1: 1150, y2: 1240, kick: [-40, -1350], lamp: [572, 1128] },
@@ -241,7 +243,7 @@ const table = {
     // castle gate: lock (blue), jackpot (red) or extra ball (green)
     { x: 492, y: 646, style: 'glow', color: '#5ab0ff', blink: true, lit: (g, s) => s.stage === 'siege' && !s.mb && !s.extraLit },
     { x: 492, y: 640, style: 'glow', color: '#ff3020', blink: true, lit: (g, s) => s.mb },
-    { x: 492, y: 652, style: 'glow', color: '#4dff7a', blink: true, lit: (g, s) => s.extraLit },
+    { x: 492, y: 652, style: 'glow', color: '#4dff7a', blink: true, lit: (g, s) => s.extraLit || s.addLit },
     // super jackpot at both Dragon Loop mouths
     { x: 116, y: 870, style: 'glow', color: '#c070ff', blink: true, lit: (g, s) => s.superLit },
     { x: 562, y: 870, style: 'glow', color: '#c070ff', blink: true, lit: (g, s) => s.superLit },
@@ -271,6 +273,8 @@ const table = {
     saucer: { ring: '#ffb34a' },
     rampRails: { rail: '#c9d1da', shadow: 'rgba(0,0,0,0.38)', base: 'rgba(40,46,56,0.32)', tie: '#7d858f' },
     drawDynamic: drawDynamicArt,
+    // recorded effects for the big moments (assets/sfx/synth.py makes them)
+    samples: { roar: 'assets/sfx/roar.mp3', chain: 'assets/sfx/chain.mp3', thud: 'assets/sfx/thud.mp3', rumble: 'assets/sfx/rumble.mp3', coins: 'assets/sfx/coins.mp3' },
     // recorded announcer lines (assets/voice/<slug>.mp3)
     voice: {
       dir: 'assets/voice',

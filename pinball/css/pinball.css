@@ -270,3 +270,35 @@ button:disabled, button[aria-disabled="true"] { cursor: default; opacity: 0.45; 
 
 /* Hebrew text always in a system face (Cinzel has no Hebrew glyphs) */
 :lang(he) { font-family: var(--font-he); }
+
+/* ---------- top-5 high scores, initials, mode chips ---------- */
+.chips.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.chips.two .chip { font-size: 13px; letter-spacing: 1px; }
+.toggles.one { grid-template-columns: 1fr; margin-top: 10px; }
+.top { margin: 12px auto; max-width: 240px; font-size: 14px; color: #f6e2b0; }
+.top-lbl { font-size: 12px; letter-spacing: 2px; color: #c9ae78; margin-bottom: 4px; }
+.top div:not(.top-lbl) { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; padding: 3px 4px; border-bottom: 1px solid #3a2a18; }
+.top i { font-style: normal; color: #c9ae78; text-align: start; }
+.top span { text-align: start; letter-spacing: 3px; font-weight: 900; }
+.top b { font-variant-numeric: tabular-nums; }
+.top .new { background: rgba(255,200,90,0.18); color: #fff3cf; border-radius: 4px; animation: pop 0.5s ease-out; }
+.initials { display: block; width: 150px; margin: 8px auto 14px; padding: 8px; text-align: center; text-transform: uppercase;
+  font: 900 34px var(--font); letter-spacing: 10px; color: #fff3cf; background: #1a120a; border: 2px solid #d9a441; border-radius: 10px; }
+.initials:focus { outline: none; border-color: #ffd27a; box-shadow: 0 0 12px rgba(255,200,90,0.6); }
+
+/* ---------- first-game tutorial ---------- */
+#coach {
+  position: absolute; z-index: 7; pointer-events: none; max-width: min(300px, calc(100% - 32px));
+  padding: 10px 14px; border-radius: 14px; text-align: center;
+  background: rgba(10,8,6,0.88); border: 2px solid #ffd27a; color: #fff3cf; box-shadow: 0 4px 18px rgba(0,0,0,0.7);
+  animation: coachIn 0.35s ease-out, coachPulse 1.2s ease-in-out 0.35s infinite alternate;
+}
+#coach.hidden { display: none; }
+#coach b { display: block; font: 700 15px/1.35 var(--font-he); }
+#coach small { display: block; margin-top: 4px; font-size: 11px; letter-spacing: 1.5px; color: #ffcf7a; }
+#coach.at-launch { right: 12px; bottom: 96px; }
+#coach.at-launch::after { content: ''; position: absolute; right: 26px; bottom: -12px; border: 10px solid transparent; border-top-color: #ffd27a; border-bottom: 0; }
+#coach.at-flip { left: 50%; bottom: 22%; transform: translateX(-50%); }
+#coach.at-top { left: 50%; top: 92px; transform: translateX(-50%); }
+@keyframes coachIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes coachPulse { from { box-shadow: 0 0 6px rgba(255,200,90,0.4); } to { box-shadow: 0 0 20px rgba(255,200,90,0.9); } }

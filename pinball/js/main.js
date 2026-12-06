@@ -34,6 +34,7 @@ if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pic
 let lastSay = 0;
 // recorded announcer clips (assets/voice/<slug>.mp3); speech synthesis is only the fallback
 const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+if (table.theme.samples) sfx.preloadClips(Object.fromEntries(Object.entries(table.theme.samples).map(([k, u]) => ['sfx:' + k, u])));
 if (table.theme.voice) sfx.preloadClips(Object.fromEntries(table.theme.voice.lines.map((t) => [slug(t), `${table.theme.voice.dir}/${slug(t)}.mp3`])));
 function say(text) {
   if (!text || !voiceOn || !sfx.enabled) return;
@@ -63,6 +64,49 @@ function todaysChallenges() {
   }
   return out;
 }
+const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const yesterdayKey = () => { const d = new Date(); d.setDate(d.getDate() - 1); return dayKey(d); };
+// Daily streak: days in a row with at least one daily challenge done
+const streakKey = () => `pinball.streak.${table.id}`;
+const readStreak = () => { try { const s = JSON.parse(storage.get(streakKey()) || 'null'); return s && typeof s.last === 'string' && s.n > 0 ? s : null; } catch (e) { return null; } };
+function streakDays() { const s = readStreak(); return s && (s.last === todayKey() || s.last === yesterdayKey()) ? s.n : 0; }
+function bumpStreak() {
+  const s = readStreak(), today = todayKey();
+  if (s && s.last === today) return { n: s.n, extended: false };
+  const n = s && s.last === yesterdayKey() ? s.n + 1 : 1;
+  storage.set(streakKey(), JSON.stringify({ last: today, n }));
+  return { n, extended: true };
+}
+
+// Top-5 high scores with initials (one list per mode)
+const topKey = (m) => `pinball.top.${table.id}${m === 'tournament' ? '.t' : ''}`;
+const cleanName = (n) => String(n || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+function topList(m) {
+  let l = null;
+  try { l = JSON.parse(storage.get(topKey(m)) || 'null'); } catch (e) { l = null; }
+  if (!Array.isArray(l)) l = [];
+  return l.filter((e) => e && Number.isFinite(e.s) && e.s > 0).map((e) => ({ n: cleanName(e.n) || '---', s: e.s })).sort((a, b) => b.s - a.s).slice(0, 5);
+}
+// Older saves only kept one high score: move it into the list once, at boot (before a game can overwrite it)
+for (const m of ['casual', 'tournament']) {
+  if (storage.get(topKey(m)) !== null) continue;
+  const hs = Number(storage.get(`pinball.hs.${table.id}${m === 'tournament' ? '.t' : ''}`) || 0);
+  storage.set(topKey(m), JSON.stringify(hs > 0 ? [{ n: '---', s: hs }] : []));
+}
+const qualifies = (m, sc) => { const l = topList(m); return sc > 0 && (l.length < 5 || sc > l[l.length - 1].s); };
+function addTop(m, n, sc) {
+  const l = topList(m), e = { n, s: sc };
+  l.push(e); l.sort((a, b) => b.s - a.s);
+  storage.set(topKey(m), JSON.stringify(l.slice(0, 5)));
+  return l.indexOf(e);
+}
+function topHtml(m, marks = []) {
+  const l = topList(m);
+  const title = `${m === 'tournament' ? 'TOURNAMENT · ' : ''}HIGH SCORES`;
+  if (!l.length) return `<div class="hs">${title}<b>—</b></div>`;
+  return `<div class="top"><div class="top-lbl">${title}</div>${l.map((e, i) => `<div class="${marks.includes(i) ? 'new' : ''}"><i>${i + 1}</i><span>${e.n}</span><b>${fmt(e.s)}</b></div>`).join('')}</div>`;
+}
+
 const dailyStoreKey = () => `pinball.daily.${table.id}.${todayKey()}`;
 const dailyDone = () => { try { return JSON.parse(storage.get(dailyStoreKey()) || '[]'); } catch (e) { return []; } };
 let dailyCheckT = 0;
@@ -77,8 +121,10 @@ function checkDaily(dt) {
     try { ok = c.done(game, game.rules); } catch (e) { ok = false; }
     if (ok) {
       done.push(c.id); storage.set(dailyStoreKey(), JSON.stringify(done));
+      const st = bumpStreak();
       // queued at high priority: several finishing together show one after another
-      showMessage('DAILY CHALLENGE ✓', true, 2.2, { prio: 2, sub: c.en || c.text, subDir: c.en ? 'ltr' : 'rtl' });
+      const sub = (c.en || c.text) + (st.extended && st.n > 1 ? ` · 🔥 ${st.n}-DAY STREAK` : '');
+      showMessage('DAILY CHALLENGE ✓', true, 2.2, { prio: 2, sub, subDir: c.en ? 'ltr' : 'rtl' });
       sfx.play('big');
     }
   }
@@ -87,7 +133,7 @@ function dailyHtml() {
   const list = todaysChallenges();
   if (!list.length) return '';
   const done = dailyDone();
-  return `<div class="daily" dir="rtl" lang="he"><div class="daily-lbl" dir="ltr" lang="en">DAILY CHALLENGES · ${done.filter((id) => list.some((c) => c.id === id)).length}/${list.length}</div>
+  return `<div class="daily" dir="rtl" lang="he"><div class="daily-lbl" dir="ltr" lang="en">DAILY CHALLENGES · ${done.filter((id) => list.some((c) => c.id === id)).length}/${list.length}${streakDays() ? ` · 🔥 ${streakDays()}-DAY STREAK` : ''}</div>
     ${list.map((c) => `<div class="ch${done.includes(c.id) ? ' done' : ''}"><i>${done.includes(c.id) ? '✓' : '○'}</i>${c.text}</div>`).join('')}</div>`;
 }
 
@@ -185,11 +231,11 @@ function updateHud() {
     shownMult = game.multiplier; hud.mult.textContent = game.multiplier + 'X';
     hud.mult.parentElement.classList.remove('pop'); void hud.mult.offsetWidth; hud.mult.parentElement.classList.add('pop');
   }
-  const ballKey = `${game.current}:${game.ballNumber}`;
+  const ballKey = `${game.current}:${game.ballNumber}:${game.mode}:${game.playerCount}`;
   if (ballKey !== shownBall) {
     shownBall = ballKey;
     hud.ball.textContent = `${Math.min(game.ballNumber, game.totalBalls)}/${game.totalBalls}`;
-    hud.scoreLbl.textContent = game.playerCount > 1 ? `PLAYER ${game.current + 1}` : 'SCORE';
+    hud.scoreLbl.textContent = game.playerCount > 1 ? `PLAYER ${game.current + 1}` : game.tournament ? 'TOURNAMENT' : 'SCORE';
   }
   const lvl = Math.min(1, game.tilt / (table.nudge?.tiltLimit ?? 3.2)), lvlS = lvl.toFixed(2);
   if (lvlS !== shownTilt) { shownTilt = lvlS; tiltEl.style.setProperty('--lvl', lvlS); } // no style write per frame
@@ -259,7 +305,10 @@ function stopAnnouncements() { hideBonus(); sfx.stopVoice(); window.speechSynthe
 
 game.on((type, d) => {
   switch (type) {
-    case 'flipper': sfx.play('flipper'); break;
+    case 'flipper':
+      sfx.play('flipper');
+      if (coach?.step === 'flip') { coach.seen.add(d.side); if (coach.seen.size === 2) coachShow('aim'); }
+      break;
     case 'bumper': sfx.play('bumper'); break;
     case 'sling': sfx.play('sling'); break;
     case 'dropTarget': sfx.play('drop'); break;
@@ -267,16 +316,23 @@ game.on((type, d) => {
     case 'lane': sfx.play('lane'); break;
     case 'launch':
       sfx.play('launch');
-      if (game.ballSave >= (table.ballSaveSeconds ?? 10) - 0.1) showMessage(`BALL SAVE ${table.ballSaveSeconds ?? 10}s`, false, 1.4);
+      if (game.ballSave >= game.ballSaveSeconds - 0.1) showMessage(`BALL SAVE ${game.ballSaveSeconds}s`, false, 1.4);
+      if (coach?.step === 'launch') coachShow('flip');
       break;
-    case 'ramp': if (d.id === 'well') { sfx.play('saucer'); break; } if (!d.silent) sfx.play('ramp'); sfx.play('land'); break;
+    case 'ramp': if (coach?.step === 'aim' && d.id !== 'launch' && d.id !== 'well') coachDone(); if (d.id === 'well') { sfx.play('saucer'); break; } if (!d.silent) sfx.play('ramp'); sfx.play('land'); break;
     case 'rampEnter': sfx.play('clack'); break;
     case 'rampStop':
-      if (d.event === 'bridgeBump') { sfx.play('wall'); sfx.play('standup'); }     // knocked on the raised bridge
-      else if (d.event === 'lowerBridge') { sfx.play('drop'); setTimeout(() => { if (!game.paused) sfx.play('clack'); }, 450); } // chains, then the plank lands
-      else sfx.play('saucer');
+      if (d.event === 'bridgeBump') { if (!sfx.sample('thud', 0.55)) { sfx.play('wall'); sfx.play('standup'); } } // knocked on the raised bridge
+      else if (d.event !== 'lowerBridge') sfx.play('saucer'); // (lowering plays the 'bridge' effect from the rules)
       break;
     case 'kickback': sfx.play('launch'); renderer.shake = 0.6; break;
+    case 'kickbackLit': showMessage('KICKBACKS LIT'); sfx.play('lane'); break;
+    case 'sfx':
+      if (d.name === 'bridge') {
+        if (!sfx.sample('chain', 0.8)) sfx.play('drop');
+        if (!sfx.sample('thud', 0.9, 0.55)) setTimeout(() => { if (!game.paused) sfx.play('clack'); }, 450);
+      } else sfx.sample(d.name, d.name === 'roar' ? 0.9 : 0.75);
+      break;
     case 'score': if (/JACKPOT|DRAGON SLAIN/.test(d.label || '')) renderer.shake = Math.max(renderer.shake, /SUPER|SLAIN/.test(d.label) ? 1.3 : 0.8); break;
     case 'saucer': sfx.play('saucer'); break;
     case 'wallHit': sfx.play('wall'); break;
@@ -285,16 +341,42 @@ game.on((type, d) => {
     case 'ballAdded': sfx.play('launch'); break;
     case 'extraBall': sfx.play('big'); break;
     case 'shootAgain': showMessage('SHOOT AGAIN!', true, 2); say('Shoot again!'); break;
-    case 'start': hideBonus(); sfx.startMusic(); break;
+    case 'start': hideBonus(); sfx.startMusic(); coachShow(coachOn ? 'launch' : null); break;
     case 'nudge': renderer.shake = 1; sfx.play('nudge'); break;
     case 'tiltWarning': showMessage('DANGER!', true, 1); say('Danger!'); break;
     case 'tilt': showMessage('TILT', true, 3); sfx.play('tilt'); renderer.shake = 1.5; say('Tilt!'); break;
     case 'ballSaved': showMessage('BALL SAVED', true); say('Ball saved'); break;
     case 'drain': sfx.play('drain'); if (!game.tilted) showMessage('BALL LOST'); break;
     case 'newBall': if (game.state === 'playing') showMessage((d.players > 1 ? `PLAYER ${d.player} · ` : '') + 'BALL ' + d.ball, d.players > 1, 1.6); break;
-    case 'gameOver': setTimeout(() => showGameOver(d), 600); say('Game over'); break;
+    case 'gameOver': coachShow(null); setTimeout(() => showGameOver(d), 600); say('Game over'); break;
   }
 });
+
+// ---------- first-game tutorial (coach marks; touches pass through to the table) ----------
+const coachEl = document.createElement('div');
+coachEl.id = 'coach'; coachEl.className = 'hidden'; coachEl.setAttribute('aria-live', 'polite');
+stage.appendChild(coachEl);
+let coachOn = storage.get('pinball.coach') !== 'off';
+let coach = null; // { step, t, seen }
+const COACH = {
+  launch: { he: 'החזיקו את LAUNCH ושחררו. ככל שמחזיקים יותר, השיגור חזק יותר', en: 'HOLD LAUNCH · RELEASE', at: 'at-launch', max: 0 },
+  flip: { he: 'נגיעה בצד שמאל או ימין של המסך מפעילה את הפליפר. אפשר את שניהם יחד', en: '◀ TAP LEFT · TAP RIGHT ▶', at: 'at-flip', max: 9 },
+  aim: { he: 'כוונו לרמפות שמהבהבות. השורה למעלה אומרת מה המטרה הבאה', en: 'SHOOT THE GLOWING RAMPS', at: 'at-top', max: 8 },
+};
+function coachShow(step) {
+  coach = step ? { step, t: 0, seen: new Set() } : null;
+  if (!step) { coachEl.className = 'hidden'; return; }
+  const c = COACH[step];
+  coachEl.className = 'show ' + c.at;
+  coachEl.innerHTML = `<b dir="rtl" lang="he">${c.he}</b><small>${c.en}</small>`;
+}
+function coachDone() { coachShow(null); coachOn = false; storage.set('pinball.coach', 'off'); }
+function coachTick(dt) {
+  if (!coach) return;
+  coach.t += dt;
+  const c = COACH[coach.step];
+  if (c.max && coach.t > c.max) { if (coach.step === 'flip') coachShow('aim'); else coachDone(); }
+}
 
 // ---------- overlays ----------
 function openOverlay(html) {
@@ -316,15 +398,18 @@ const help = `
     <div><b>Nudge</b> — החלקה מהירה של אצבע כלפי מעלה. יותר מדי = TILT</div>
     <div><b>Pass &amp; Play</b> — עד 4 שחקנים על אותו אייפון, מתחלפים בכל כדור</div>
     <div><b>מצלמה</b> — כפתור המצלמה מחליף בין קלאסי, 3D ומעקב</div>
-    <div><b>המסע</b> — ⚔ פרצו את השערים (זריקות לרמפות) ← 🌉 ירו ל-DRAWBRIDGE כדי להוריד את הגשר ← 🏰 נעלו 2 כדורים בטירה (הם נופלים לבאר) ← הזריקה השלישית מפעילה <b>Multiball</b> (Jackpot בטירה, Super Jackpot ב-Dragon Loop) ← 🐉 הביסו את הדרקון ← אחרי שני דרקונים: 💰 <b>Dragon's Hoard</b></div>
-    <div><b>קומבו</b> — זריקות רצופות תוך 4 שניות. <b>Extra Ball</b> נדלק בטירה אחרי ניצחון על הדרקון או 5 לולאות</div>
+    <div><b>המסע</b> — ⚔ פרצו את השערים (זריקות לרמפות) ← 🌉 ירו ל-DRAWBRIDGE כדי להוריד את הגשר ← 🏰 נעלו 2 כדורים בטירה (הם נופלים לבאר) ← הזריקה השלישית מפעילה <b>Multiball</b> (Jackpot בטירה, Super Jackpot ב-Dragon Loop) ← 🐉 הביסו את הדרקון ← מהדרקון השני והלאה: 💰 <b>Dragon's Hoard</b>. במולטיבול: השלימו את F-I-R כדי להדליק <b>Add-a-Ball</b> בטירה</div>
+    <div><b>Tournament</b> — Ball save של 8 שניות, ה-Kickbacks נדלקים מחדש רק בהשלמת F-I-R, וטבלת שיאים נפרדת</div>
+    <div><b>קומבו</b> — זריקות רצופות תוך 4 שניות, הפרס גדל בריבוע (עד 90,000).<b> רצף יומי</b> — כל יום עם אתגר יומי שהושלם. <b>Extra Ball</b> נדלק בטירה אחרי ניצחון על הדרקון או 5 לולאות</div>
   </div>`;
 
 const actions = {
-  start: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.unlock(); sfx.setMusicPaused(false); game.start(playerCount); setTimeout(() => say('Welcome to Dragon and Castle!'), 300); },
+  start: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.unlock(); sfx.setMusicPaused(false); game.start(playerCount, { mode }); setTimeout(() => say('Welcome to Dragon and Castle!'), 300); },
   p1: () => setPlayers(1), p2: () => setPlayers(2), p3: () => setPlayers(3), p4: () => setPlayers(4),
   resume: () => { closeOverlay(); game.paused = false; sfx.setMusicPaused(false); },
-  restart: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.setMusicPaused(false); game.start(playerCount); },
+  restart: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.setMusicPaused(false); game.start(playerCount, { mode }); },
+  casual: () => setMode('casual'), tournament: () => setMode('tournament'),
+  coach: () => { coachOn = !coachOn; storage.set('pinball.coach', coachOn ? 'on' : 'off'); setToggle('coach', 'TUTORIAL', coachOn); },
   menu: () => { stopAnnouncements(); clearMessages(); showStart(); },
   sound: () => {
     sfx.setEnabled(!sfx.enabled); storage.set('pinball.sound', sfx.enabled ? 'on' : 'off');
@@ -350,17 +435,28 @@ function setToggle(act, label, on) {
   if (!b) return;
   b.textContent = `${label}: ${on ? 'ON' : 'OFF'}`;
   b.classList.toggle('off', !on);
-  b.classList.toggle('muted', act !== 'sound' && !sfx.enabled);
+  b.classList.toggle('muted', (act === 'music' || act === 'voice') && !sfx.enabled);
   b.setAttribute('aria-pressed', String(on));
 }
 const toggleHtml = (act, label, on) =>
-  `<button type="button" class="btn${on ? '' : ' off'}${act !== 'sound' && !sfx.enabled ? ' muted' : ''}" data-act="${act}" aria-pressed="${on}">${label}: ${on ? 'ON' : 'OFF'}</button>`;
+  `<button type="button" class="btn${on ? '' : ' off'}${(act === 'music' || act === 'voice') && !sfx.enabled ? ' muted' : ''}" data-act="${act}" aria-pressed="${on}">${label}: ${on ? 'ON' : 'OFF'}</button>`;
 
 let playerCount = Math.min(4, Math.max(1, Number(storage.get('pinball.players')) || 1));
 function setPlayers(n) {
   playerCount = n; storage.set('pinball.players', String(n));
   overlay.querySelectorAll('.chip').forEach((c) => { const on = c.dataset.act === 'p' + n; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
 }
+// Game mode: casual, or tournament (8 s ball save, kickbacks re-lit only by the top lanes, own high scores)
+let mode = storage.get('pinball.mode') === 'tournament' ? 'tournament' : 'casual';
+function setMode(m) {
+  mode = m; storage.set('pinball.mode', m);
+  overlay.querySelectorAll('.chip.mode').forEach((c) => { const on = c.dataset.act === m; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
+  const top = overlay.querySelector('.top, .hs'); if (top) top.outerHTML = topHtml(m);
+}
+const modeChips = () => `
+  <div class="players-lbl">MODE</div>
+  <div class="chips two">${['casual', 'tournament'].map((m) => `<button type="button" class="chip mode${m === mode ? ' on' : ''}" data-act="${m}" aria-pressed="${m === mode}">${m.toUpperCase()}</button>`).join('')}</div>`;
+
 const playerChips = () => `
   <div class="players-lbl">PASS &amp; PLAY</div>
   <div class="chips">${[1, 2, 3, 4].map((n) => `<button type="button" class="chip${n === playerCount ? ' on' : ''}" data-act="p${n}" aria-pressed="${n === playerCount}">${n}P</button>`).join('')}</div>`;
@@ -370,9 +466,11 @@ function showStart() {
     <div class="card scroll">
       <h1>DRAGON<span>&amp;</span>CASTLE</h1>
       <div class="sub">PINBALL</div>
-      <div class="hs">HIGH SCORE<b>${fmt(game.highScore)}</b></div>
+      ${topHtml(mode)}
       ${playerChips()}
+      ${modeChips()}
       <button type="button" class="big-btn" data-act="start">PLAY</button>
+      <div class="toggles one">${toggleHtml('coach', 'TUTORIAL', coachOn)}</div>
       ${dailyHtml()}
       ${help}
     </div>`);
@@ -382,7 +480,7 @@ function pause() {
   openOverlay(`
     <div class="card scroll">
       <h2>PAUSED</h2>
-      <div class="hs">HIGH SCORE<b>${fmt(game.highScore)}</b></div>
+      <div class="hs">${game.tournament ? 'TOURNAMENT · ' : ''}HIGH SCORE<b>${fmt(Math.max(game.highScore, topList(game.mode)[0]?.s || 0))}</b></div>
       <button type="button" class="big-btn" data-act="resume">RESUME</button>
       <button type="button" class="btn" data-act="restart">RESTART</button>
       <button type="button" class="btn" data-act="menu">MAIN MENU</button>
@@ -395,14 +493,55 @@ function pause() {
       ${help}
     </div>`);
 }
+// Game over: every player whose score makes the top 5 enters initials (best score first), then the table.
 function showGameOver(d) {
+  const m = d.mode || 'casual', marks = [];
+  const queue = d.scores.map((sc, i) => ({ sc, i })).sort((a, b) => b.sc - a.sc);
+  const next = () => {
+    const q = queue.shift();
+    if (!q) return showFinal(d, m, marks);
+    if (!qualifies(m, q.sc)) return next();
+    promptInitials(q, d.scores.length > 1, (name) => {
+      const at = addTop(m, name, q.sc);
+      for (let k = 0; k < marks.length; k++) if (marks[k] >= at) marks[k]++; // earlier entries pushed down
+      marks.push(at); next();
+    });
+  };
+  next();
+}
+function promptInitials(q, multi, done) {
+  let saved = false;
+  actions.saveInitials = () => {
+    if (saved) return; saved = true;
+    const el = overlay.querySelector('#initials');
+    const name = cleanName(el?.value) || 'AAA';
+    storage.set('pinball.initials', name);
+    el?.blur();
+    done(name);
+  };
+  openOverlay(`
+    <div class="card">
+      <h2>NEW HIGH SCORE!</h2>
+      ${multi ? `<div class="players-lbl">PLAYER ${q.i + 1}</div>` : ''}
+      <div class="final">${fmt(q.sc)}</div>
+      <div class="players-lbl">ENTER YOUR INITIALS</div>
+      <input id="initials" class="initials" maxlength="3" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
+        enterkeyhint="done" aria-label="Initials" value="${cleanName(storage.get('pinball.initials'))}">
+      <button type="button" class="big-btn" data-act="saveInitials">SAVE</button>
+    </div>`);
+  const el = overlay.querySelector('#initials');
+  el.addEventListener('input', () => { const v = cleanName(el.value); if (v !== el.value) el.value = v; });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); actions.saveInitials(); } });
+}
+function showFinal(d, m, marks) {
   openOverlay(`
     <div class="card scroll">
       <h2>GAME OVER</h2>
       ${d.scores.length > 1
         ? `<div class="scores">${d.scores.map((sc, i) => `<div class="${sc === d.score ? 'win' : ''}"><span>PLAYER ${i + 1}</span><b>${fmt(sc)}</b></div>`).join('')}</div>`
         : `<div class="final">${fmt(d.score)}</div>`}
-      ${d.isNew ? '<div class="newhs">NEW HIGH SCORE!</div>' : `<div class="hs">HIGH SCORE<b>${fmt(d.highScore)}</b></div>`}
+      ${d.isNew ? '<div class="newhs">NEW HIGH SCORE!</div>' : ''}
+      ${topHtml(m, marks)}
       <button type="button" class="big-btn" data-act="restart">PLAY AGAIN</button>
       <button type="button" class="btn" data-act="menu">MAIN MENU</button>
       ${dailyHtml()}
@@ -420,7 +559,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (game.state === 'playing') { game.update(dt); if (!game.paused) checkDaily(dt); }
+  if (game.state === 'playing') { game.update(dt); if (!game.paused) { checkDaily(dt); coachTick(dt); } }
   // rolling rumble follows the fastest ball riding a ramp
   const rolling = game.state === 'playing' && !game.paused ? Math.max(0, ...game.balls.map((b) => (b.mode === 'ramp' ? b.rampSpeed : 0))) : 0;
   sfx.roll(rolling);

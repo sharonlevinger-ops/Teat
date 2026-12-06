@@ -207,8 +207,15 @@ const rectsOverlap = (page) => page.evaluate(() => {
     await startGame(page);
     await page.evaluate(() => { const g = window.__pinball.game; g.award(50000); g.player.ball = 3; g.ballSave = 0; for (const b of g.balls) Object.assign(b, { mode: 'free', x: 342, y: 1500, vx: 0, vy: 0 }); });
     await wait(page, 3500);
-    const r = await page.evaluate(() => ({ st: window.__pinball.game.state, hs: window.__pinball.game.highScore, over: document.querySelector('#overlay h2')?.textContent }));
+    const prompt = await page.evaluate(() => document.querySelector('#overlay h2')?.textContent);
+    ok(prompt === 'NEW HIGH SCORE!', 'a top-5 score asks for initials');
+    await page.evaluate(() => { const el = document.getElementById('initials'); el.value = 'z9!q'; el.dispatchEvent(new Event('input')); });
+    ok((await page.evaluate(() => document.getElementById('initials').value)) === 'Z9Q', 'initials are cleaned to 3 letters / digits');
+    await tap(page, '[data-act=saveInitials]'); await wait(page, 300);
+    const r = await page.evaluate(() => ({ st: window.__pinball.game.state, hs: window.__pinball.game.highScore, over: document.querySelector('#overlay h2')?.textContent,
+      top: [...document.querySelectorAll('.top div:not(.top-lbl)')].map((d) => d.textContent + (d.classList.contains('new') ? '*' : '')) }));
     ok(r.st === 'gameover' && r.hs >= 50000 && r.over === 'GAME OVER', 'storage throwing: game still plays to game over and keeps the high score in memory');
+    ok(r.top.length === 1 && /^1Z9Q50,000\*$/.test(r.top[0]), 'game over shows the top-5 table with the new entry marked ' + JSON.stringify(r.top));
     ok(!page.errors.length, 'storage throwing: no errors ' + (page.errors[0] || ''));
     await ctx.close();
   }
@@ -280,6 +287,76 @@ const rectsOverlap = (page) => page.evaluate(() => {
       ok(px > 40, `raised drawbridge visibly covers the castle doorway (mean pixel difference ${px.toFixed(0)})`);
     }
     ok(!page.errors.length, `${width}px: no errors with the bridge states ` + (page.errors[0] || ''));
+    await ctx.close();
+  }
+
+  // ---------- 11. tutorial, modes, streak, top-5 migration, recorded effects ----------
+  {
+    // a returning player from before the update: one old high score, a 3-day streak that ended yesterday
+    const init = () => {
+      const d = new Date(); d.setDate(d.getDate() - 1); const y = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+      if (!localStorage.getItem('seeded')) {
+        localStorage.setItem('seeded', '1');
+        localStorage.setItem('pinball.hs.dragon-castle', '123456');
+        localStorage.setItem('pinball.streak.dragon-castle', JSON.stringify({ last: y, n: 3 }));
+      }
+    };
+    const { ctx, page } = await open(browser, { init });
+    const menu = await page.evaluate(() => ({ top: [...document.querySelectorAll('.top div:not(.top-lbl)')].map((d) => d.textContent), daily: document.querySelector('.daily-lbl')?.textContent,
+      coach: document.querySelector('[data-act=coach]')?.textContent, modes: [...document.querySelectorAll('.chip.mode')].map((c) => c.textContent + (c.classList.contains('on') ? '*' : '')) }));
+    ok(menu.top.length === 1 && menu.top[0] === '1---123,456', 'old single high score appears in the top-5 list ' + JSON.stringify(menu.top));
+    ok(/3-DAY STREAK/.test(menu.daily || ''), 'a streak that ended yesterday is still shown (3 days) ' + menu.daily);
+    ok(menu.coach === 'TUTORIAL: ON' && menu.modes.join() === 'CASUAL*,TOURNAMENT', 'menu: tutorial on for a first game, casual mode selected');
+    // tutorial: launch -> flip -> aim
+    await startGame(page);
+    const c1 = await page.evaluate(() => document.getElementById('coach').className);
+    ok(/show at-launch/.test(c1), 'first game: the tutorial points at LAUNCH');
+    await launch(page);
+    ok(/at-flip/.test(await page.evaluate(() => document.getElementById('coach').className)), 'after the launch: tap left / right');
+    await touch(page, '#stage', 'touchstart', [{ id: 1, x: 60, y: 600 }]); await touch(page, '#stage', 'touchend', [{ id: 1, x: 60, y: 600 }]);
+    await touch(page, '#stage', 'touchstart', [{ id: 2, x: 330, y: 600 }]); await touch(page, '#stage', 'touchend', [{ id: 2, x: 330, y: 600 }]);
+    ok(/at-top/.test(await page.evaluate(() => document.getElementById('coach').className)), 'both flippers used: shoot the glowing ramps');
+    const under = await page.evaluate(() => getComputedStyle(document.getElementById('coach')).pointerEvents);
+    ok(under === 'none', 'the tutorial never blocks touches');
+    await page.evaluate(() => window.__pinball.game.emit('ramp', { id: 'treasury', name: 'TREASURY' })); await wait(page, 100);
+    const done = await page.evaluate(() => ({ cls: document.getElementById('coach').className, ls: localStorage.getItem('pinball.coach') }));
+    ok(done.cls === 'hidden' && done.ls === 'off', 'first ramp shot finishes the tutorial (saved: it does not come back)');
+    // daily challenge done today extends the streak to 4
+    await page.evaluate(() => { const g = window.__pinball.game; g.rules.stats.loops = 9; g.rules.stats.skill = 3; g.rules.stats.mb = 2; g.rules.stats.jackpots = 3; g.rules.stats.slain = 1; g.rules.stats.comboMax = 5; g.rules.stats.multMax = 5; g.rules.stats.castles = 9; g.rules.stats.bumpers = 200; g.award(400000); });
+    await wait(page, 900);
+    const st = await page.evaluate(() => JSON.parse(localStorage.getItem('pinball.streak.dragon-castle')));
+    ok(st.n === 4, `completing a daily challenge extends the streak (${st.n})`);
+    // tournament mode: chip, HUD label, 8 s ball save message
+    await tap(page, '#btn-pause'); await wait(page, 200); await tap(page, '[data-act=menu]'); await wait(page, 450);
+    await tap(page, '[data-act=tournament]'); await wait(page, 450);
+    const t1 = await page.evaluate(() => ({ lbl: document.querySelector('.top-lbl, .hs')?.textContent, ls: localStorage.getItem('pinball.mode') }));
+    ok(/TOURNAMENT/.test(t1.lbl) && t1.ls === 'tournament', 'choosing TOURNAMENT shows its own high-score table');
+    await tap(page, '[data-act=start]'); await wait(page, 300);
+    const coachAgain = await page.evaluate(() => document.getElementById('coach').className);
+    ok(coachAgain === 'hidden', 'second game: no tutorial');
+    await launch(page);
+    const t2 = await page.evaluate(() => ({ lbl: document.getElementById('hud-score-lbl').textContent, msg: document.getElementById('message').textContent, save: window.__pinball.game.ballSave }));
+    ok(t2.lbl === 'TOURNAMENT' && /BALL SAVE 8s/.test(t2.msg) && t2.save <= 8, `tournament game: HUD label and 8 s ball save (${t2.lbl}, ${t2.msg})`);
+    // recorded effects: fetched and decoded once audio is unlocked
+    const fx = await page.evaluate(async () => { const { sfx } = window.__pinball; sfx.unlock(); for (let i = 0; i < 30 && !['roar', 'chain', 'thud', 'rumble', 'coins'].every((k) => sfx.hasClip('sfx:' + k)); i++) await new Promise((r) => setTimeout(r, 100));
+      return ['roar', 'chain', 'thud', 'rumble', 'coins'].filter((k) => sfx.hasClip('sfx:' + k)); });
+    ok(fx.length === 5, 'all 5 recorded effects load and decode ' + JSON.stringify(fx));
+    ok(!page.errors.length, 'no errors across tutorial / modes / streak ' + (page.errors[0] || ''));
+    await ctx.close();
+  }
+  // two players both making the top 5: initials asked best score first, both marked
+  {
+    const { ctx, page } = await open(browser);
+    await startGame(page, 2);
+    await page.evaluate(() => { const g = window.__pinball.game; g.players[0].score = 20000; g.players[1].score = 90000; g.players.forEach((p) => (p.ball = 4)); g._gameOver(); });
+    await wait(page, 900);
+    const a = await page.evaluate(() => document.querySelector('#overlay .players-lbl')?.textContent);
+    await page.evaluate(() => { document.getElementById('initials').value = 'BOB'; }); await tap(page, '[data-act=saveInitials]'); await wait(page, 450);
+    const b = await page.evaluate(() => document.querySelector('#overlay .players-lbl')?.textContent);
+    await page.evaluate(() => { document.getElementById('initials').value = 'AL'; }); await tap(page, '[data-act=saveInitials]'); await wait(page, 300);
+    const top = await page.evaluate(() => [...document.querySelectorAll('.top div:not(.top-lbl)')].map((d) => d.textContent + (d.classList.contains('new') ? '*' : '')));
+    ok(a === 'PLAYER 2' && b === 'PLAYER 1', 'pass & play: the higher score enters initials first');
+    ok(top.join() === '1BOB90,000*,2AL20,000*', 'both new entries are in the table and marked ' + JSON.stringify(top));
     await ctx.close();
   }
 

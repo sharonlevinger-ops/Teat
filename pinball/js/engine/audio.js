@@ -178,6 +178,16 @@ export class Sfx {
     }
   }
   hasClip(key) { return !!this.clips?.[key]; }
+  /** A recorded effect (preloaded as 'sfx:<name>'): unlike voice clips it never cuts the announcer or ducks the music. */
+  sample(name, vol = 0.8, delay = 0) {
+    const buf = this.clips?.['sfx:' + name];
+    if (!this.ctx || !this.enabled || !buf) return false;
+    const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    src.buffer = buf; g.gain.value = vol;
+    src.connect(g); g.connect(this.master);
+    src.start(this.ctx.currentTime + delay);
+    return true;
+  }
   playClip(key, vol = 1) {
     const buf = this.clips?.[key];
     if (!this.ctx || !this.enabled || !buf) return false;

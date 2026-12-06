@@ -26,7 +26,8 @@ export class Game {
     this._gen = 0;     // bumped when a game starts / ends: timers of an older game never fire
     this._ballSeq = 0;
     this.balls = [];
-    this.highScore = Number(this.store.get(`pinball.hs.${table.id}`) || 0);
+    this.mode = 'casual'; // casual | tournament (shorter ball save, kickbacks re-lit by the lanes, own high scores)
+    this.highScore = Number(this.store.get(this.hsKey) || 0);
     this._build();
     this.resetBall();
   }
@@ -38,6 +39,10 @@ export class Game {
   get ballNumber() { return this.player ? this.player.ball : 1; }
   get rules() { return this.player ? this.player.rules : null; }
   get playerCount() { return this.players ? this.players.length : 1; }
+  get tournament() { return this.mode === 'tournament'; }
+  get hsKey() { return `pinball.hs.${this.table.id}${this.tournament ? '.t' : ''}`; }
+  /** Ball save after the launch: the table's, or the shorter tournament one. */
+  get ballSaveSeconds() { return this.tournament ? (this.table.tournament?.ballSave ?? 8) : (this.table.ballSaveSeconds ?? 10); }
 
   // Balls (multiball): this.ball is the first one, for code that only needs one.
   get ball() { return this.balls[0]; }
@@ -131,12 +136,14 @@ export class Game {
   }
 
   // ---------- game flow ----------
-  start(playerCount = 1) {
+  start(playerCount = 1, { mode } = {}) {
+    if (mode) this.mode = mode === 'tournament' ? 'tournament' : 'casual';
+    this.highScore = Number(this.store.get(this.hsKey) || 0);
     this.state = 'playing';
     this.totalBalls = this.table.balls ?? 3;
     this._timers = []; this._gen++;
     this.players = Array.from({ length: Math.max(1, Math.min(4, playerCount)) }, (_, i) => ({
-      id: i + 1, score: 0, ball: 1, extraBalls: 0, rules: this.table.rules?.init ? this.table.rules.init(this) : {},
+      id: i + 1, score: 0, ball: 1, extraBalls: 0, kicks: null, rules: this.table.rules?.init ? this.table.rules.init(this) : {},
     }));
     this.current = 0;
     for (const b of this.dropBanks) this._resetBank(b);
@@ -163,7 +170,11 @@ export class Game {
     this.tilted = false;
     this.ballSaveArmed = true;
     this.ballSave = 0;
-    for (const k of this.kickbacks) k.lit = true; // a second chance on each side, every ball
+    // casual: a second chance on each side, every ball. Tournament: each player's kickbacks stay used
+    // until the top lanes are completed (remembered per player across turns)
+    const kicks = this.tournament ? this.player?.kicks : null;
+    this.kickbacks.forEach((k, i) => (k.lit = kicks ? kicks[i] : true));
+    this._saveKicks();
     for (const f of Object.values(this.flippers)) f.enabled = true;
     this.emit('newBall', { ball: this.ballNumber, player: this.current + 1, players: this.playerCount });
   }
@@ -298,7 +309,7 @@ export class Game {
     b.vy = -speed;
     b.auto = 0;
     this.plungerCharge = 0;
-    if (this.ballSaveArmed) { this.ballSave = this.table.ballSaveSeconds ?? 10; this.ballSaveArmed = false; }
+    if (this.ballSaveArmed) { this.ballSave = this.ballSaveSeconds; this.ballSaveArmed = false; }
     this.emit('launch', { power: c });
   }
 
@@ -469,7 +480,7 @@ export class Game {
     }
     for (const k of this.kickbacks) {
       if (this._enter(b, k, this._inside(k.def, b.x, b.y)) && b.vy > 0 && k.lit && !this.tilted) {
-        k.lit = false; k.flash = 0.8;
+        k.lit = false; k.flash = 0.8; this._saveKicks();
         b.vx = k.def.kick[0]; b.vy = k.def.kick[1];
         this.emit('kickback', { id: k.def.id });
       }
@@ -524,9 +535,15 @@ export class Game {
     const group = this.lanes.filter(x => x.def.group === l.def.group);
     if (group.every(x => x.lit)) {
       this.emit('lanesComplete', { group: l.def.group });
+      if (this.tournament && this.kickbacks.some(k => !k.lit)) {
+        this.kickbacks.forEach(k => (k.lit = true)); this._saveKicks();
+        this.emit('kickbackLit');
+      }
       this.after(0.6, () => group.forEach(x => (x.lit = false)));
     }
   }
+
+  _saveKicks() { if (this.player) this.player.kicks = this.kickbacks.map(k => k.lit); }
 
   /** Rotate lit state within a lane group (lane change on flipper press). */
   rotateLanes(group, dir = 1) {
@@ -693,7 +710,7 @@ export class Game {
     this._timers = []; this._gen++; // nothing from the finished game may fire later
     const best = Math.max(...this.players.map(p => p.score));
     const isNew = best > this.highScore;
-    if (isNew) { this.highScore = best; this.store.set(`pinball.hs.${this.table.id}`, String(best)); }
-    this.emit('gameOver', { score: best, scores: this.players.map(p => p.score), highScore: this.highScore, isNew });
+    if (isNew) { this.highScore = best; this.store.set(this.hsKey, String(best)); }
+    this.emit('gameOver', { mode: this.mode, score: best, scores: this.players.map(p => p.score), highScore: this.highScore, isNew });
   }
 }

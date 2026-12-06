@@ -26,9 +26,11 @@ export const rules = {
     treasureLit: false, side: null, sideUntil: 0, bumperHits: 0, skillLane: 1, skillUntil: 0, skillArmed: false,
     // quest
     level: 1, stage: 'gates', gates: 0, locks: 0, mb: false, jackpot: 25000, jackpots: 0, superLit: false,
-    dragonMax: 100, dragonHP: 100, extraLit: false, extraGiven: 0, wizardUntil: 0, wizardId: 0,
+    dragonMax: 80, dragonHP: 80, extraLit: false, extraGiven: 0, wizardUntil: 0, wizardId: 0,
     // castle drawbridge: raised for the siege until a DRAWBRIDGE shot lowers it
     bridgeUp: false, bridgeOpenUntil: 0, bridgeHits: 0, pendingMB: false, lastBumpSay: -99,
+    // multiball add-a-ball: complete the top lanes to light it, collect with a castle jackpot (once per multiball)
+    addLit: false, addUsed: false,
     // combos
     combo: 0, lastShot: -9,
     stats: newStats(), ball: newBallStats(),
@@ -90,7 +92,10 @@ export const rules = {
         break;
       case 'lanesComplete':
         g.addMultiplier(1); g.award(2000);
-        g.message(`FIRE! ${g.multiplier}X`, { big: true });
+        if (s.mb && s.stage !== 'wizard' && !s.addUsed && !s.addLit) {
+          s.addLit = true;
+          g.message('ADD-A-BALL LIT AT THE CASTLE', { big: true });
+        } else g.message(`FIRE! ${g.multiplier}X`, { big: true });
         if (s.stage === 'dragon') damage(g, s, 10);
         break;
       case 'kickback':
@@ -109,8 +114,8 @@ export const rules = {
         if (!s.mb) break;
         s.mb = false;
         g.message(s.jackpots ? `MULTIBALL OVER · ${s.jackpots} JACKPOT${s.jackpots > 1 ? 'S' : ''}` : 'MULTIBALL OVER');
-        s.stage = 'dragon'; s.dragonHP = s.dragonMax;
-        later(g, s, 1.8, () => g.message('THE DRAGON AWAKES!', { big: true, say: 'The dragon awakes!' }));
+        s.stage = 'dragon'; s.dragonHP = s.dragonMax; s.addLit = false;
+        later(g, s, 1.8, () => { g.emit('sfx', { name: 'roar' }); g.message('THE DRAGON AWAKES!', { big: true, say: 'The dragon awakes!' }); });
         break;
 
       case 'drain': {
@@ -145,8 +150,10 @@ function majorShot(g, s, d) {
   s.lastShot = g.time;
   s.stats.comboMax = Math.max(s.stats.comboMax, s.combo);
   if (s.combo >= 2) {
-    g.award(2500 * s.combo);
-    if (s.combo >= 3) g.message(`${s.combo}X COMBO!`, { big: s.combo >= 4, say: s.combo >= 4 ? 'Super combo!' : '' });
+    // grows with the square of the chain (2: 10k, 3: 22.5k, 4: 40k, 5: 62.5k, 6+: 90k): worth the risk
+    const c = Math.min(6, s.combo), v = 2500 * c * c;
+    g.award(v, 'COMBO');
+    if (s.combo >= 3) g.message(`${s.combo}X COMBO +${fmt(v * g.multiplier)}`, { big: s.combo >= 4, say: s.combo >= 4 ? 'Super combo!' : '' });
   }
 
   // wizard mode: every shot is a fortune
@@ -201,6 +208,7 @@ function majorShot(g, s, d) {
 
 function lowerBridge(g, s, text = 'DRAWBRIDGE DOWN! LOCK IS LIT') {
   s.bridgeUp = false; s.bridgeHits = 0; s.fx.bridge = g.time; s.fx.castle = g.time;
+  g.emit('sfx', { name: 'bridge' }); // chains, then the plank lands
   g.award(5000, 'DRAWBRIDGE');
   g.message(text, { big: true, say: 'The drawbridge is down. Lock is lit!' });
 }
@@ -227,7 +235,7 @@ function castleShot(g, s, d) {
     return;
   }
   // third castle shot: CASTLE SIEGE multiball
-  s.locks = 0; s.mb = true; s.jackpots = 0; s.superLit = false; s.jackpot = 25000 * s.level;
+  s.locks = 0; s.mb = true; s.jackpots = 0; s.superLit = false; s.jackpot = 25000 * s.level; s.addLit = false; s.addUsed = false;
   s.stats.mb++;
   g.message('CASTLE SIEGE MULTIBALL!', { big: true, say: 'Multiball!' });
   g.ballSave = Math.max(g.ballSave, 12);
@@ -239,6 +247,7 @@ function castleShot(g, s, d) {
 /** Multiball: the dungeon well throws the balls back out onto the castle walkway. */
 function erupt(g, s, ball) {
   s.pendingMB = false; s.fx.well = g.time; s.fx.castle = g.time;
+  g.emit('sfx', { name: 'rumble' });
   if (ball) { ball.vx = -40; ball.vy = 360; }
   for (const [t, vx] of [[0.35, -90], [0.75, 90]]) g.after(t, () => {
     if (s.mb && !g.tilted && g.rules === s) { s.fx.well = g.time; g.addBall(CASTLE_EXIT[0], CASTLE_EXIT[1], vx, 360); }
@@ -269,6 +278,18 @@ function multiballShot(g, s, d, loop) {
     s.jackpots++; s.stats.jackpots++; s.ball.jackpots++;
     g.award(s.jackpot, 'JACKPOT');
     g.message(`JACKPOT ${fmt(s.jackpot * g.multiplier)}`, { big: true, say: 'Jackpot!' });
+    g.emit('sfx', { name: 'coins' });
+    if (s.addLit) {
+      // add-a-ball: the well throws out one more
+      s.addLit = false; s.addUsed = true;
+      later(g, s, 1.2, () => {
+        if (!s.mb) return;
+        s.fx.well = g.time; g.emit('sfx', { name: 'rumble' });
+        g.addBall(CASTLE_EXIT[0], CASTLE_EXIT[1], -60, 360);
+        g.ballSave = Math.max(g.ballSave, 5);
+        g.message('ADD-A-BALL!', { big: true });
+      });
+    }
     s.jackpot += 5000 * s.level;
     s.fx.castle = g.time; s.fx.battle = g.time;
     if (s.jackpots % 3 === 0) { s.superLit = true; later(g, s, 1.4, () => g.message('SUPER JACKPOT LIT · DRAGON LOOP', { big: true, say: 'Super jackpot is lit' })); }
@@ -276,6 +297,7 @@ function multiballShot(g, s, d, loop) {
     s.superLit = false; s.ball.jackpots++; s.stats.jackpots++;
     const v = s.jackpot * 3;
     g.award(v, 'SUPER JACKPOT');
+    g.emit('sfx', { name: 'coins' }); g.emit('sfx', { name: 'roar' });
     g.message(`SUPER JACKPOT ${fmt(v * g.multiplier)}`, { big: true, say: 'Super jackpot!' });
     s.fx.dragon = s.fx.castle = s.fx.battle = g.time;
   } else {
@@ -295,15 +317,16 @@ function damage(g, s, n, quiet = false) {
   s.stats.slain++;
   const v = 100000 * s.level;
   g.award(v, 'DRAGON SLAIN');
+  g.emit('sfx', { name: 'roar' });
   g.message(`DRAGON SLAIN! +${fmt(v * g.multiplier)}`, { big: true, say: 'The dragon is slain!' });
   s.fx.battle = s.fx.castle = g.time;
   if (s.extraGiven < 2 && !s.extraLit) { s.extraLit = true; later(g, s, 2, () => g.message('EXTRA BALL LIT AT THE CASTLE', { big: true, say: 'Extra ball is lit' })); }
   s.level++;
-  s.dragonMax = 100 + 50 * (s.level - 1);
+  s.dragonMax = 80 + 40 * (s.level - 1);
   // the next dragon's HP is ready right away, so the HUD never shows 0/max
   s.dragonHP = s.dragonMax;
-  if (s.stats.slain % 2 === 0) {
-    // every second dragon opens the hoard: a short 'victory' beat (no damage, no quest) first
+  if (s.stats.slain >= 2) {
+    // from the second dragon on, every dragon opens the hoard: a short 'victory' beat (no damage, no quest) first
     s.stage = 'victory';
     g.after(3.6, () => startWizard(g, s));
   } else { s.stage = 'gates'; s.gates = 0; }
@@ -321,6 +344,7 @@ function startWizard(g, s) {
   s.wizardUntil = g.time + 30;
   const id = ++s.wizardId;
   g.message("DRAGON'S HOARD!", { big: true, say: "Wizard mode! The dragon's hoard!" });
+  g.emit('sfx', { name: 'coins' });
   g.ballSave = Math.max(g.ballSave, 10);
   s.fx.well = g.time;
   g.addBall(CASTLE_EXIT[0], CASTLE_EXIT[1], 0, 360);
@@ -338,6 +362,7 @@ export function status(g, s) {
   const combo = g.time - s.lastShot < 4 && s.combo >= 2 ? s.combo : 0;
   let text, hp = null, tone = '';
   if (s.stage === 'wizard') { text = `💰 DRAGON'S HOARD · ${Math.max(0, Math.ceil(s.wizardUntil - g.time))}s`; tone = 'gold'; }
+  else if (s.mb && s.addLit) { text = '➕ ADD-A-BALL · JACKPOT AT THE CASTLE'; tone = 'fire'; }
   else if (s.mb) { text = s.superLit ? '🔥 SUPER JACKPOT · DRAGON LOOP' : `🔥 JACKPOT AT THE CASTLE · ${fmt(s.jackpot * g.multiplier)}`; tone = 'fire'; }
   else if (s.stage === 'gates') text = `⚔ STORM THE GATES · SHOTS ${s.gates}/${2 + s.level}`;
   else if (s.stage === 'siege' && s.bridgeUp) text = `🌉 DRAWBRIDGE OR 2× TREASURY${s.bridgeHits ? ` (${s.bridgeHits}/2)` : ''}`;

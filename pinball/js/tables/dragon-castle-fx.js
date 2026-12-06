@@ -39,7 +39,29 @@ function swing(H, D, U, a) {
 }
 function quad(ctx, a, b, c, d) { ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineTo(...c); ctx.lineTo(...d); ctx.closePath(); }
 
-function drawBridge(ctx, g, t) {
+// The painted plank (H1, H2, D1 span it), copied once from the artwork into a small texture so the
+// raised bridge is the same painted wood, just swung up on its hinge.
+const TEX_W = 72, TEX_H = 48;
+let plankTex = null, plankSrc = null;
+function plankTexture(img) {
+  if (!img) return null;
+  if (plankSrc === img) return plankTex;
+  plankSrc = img; plankTex = null;
+  try {
+    const c = document.createElement('canvas'); c.width = TEX_W; c.height = TEX_H;
+    const x = c.getContext('2d');
+    // texture (u, v) -> artwork: P = H1 + u * (H2 - H1) / W + v * (D1 - H1) / H; draw with the inverse
+    const a = (H2[0] - H1[0]) / TEX_W, b = (H2[1] - H1[1]) / TEX_W, cc = (D1[0] - H1[0]) / TEX_H, d = (D1[1] - H1[1]) / TEX_H;
+    const det = a * d - b * cc;
+    const ia = d / det, ib = -b / det, ic = -cc / det, id = a / det;
+    x.setTransform(ia, ib, ic, id, -(ia * H1[0] + ic * H1[1]), -(ib * H1[0] + id * H1[1]));
+    x.drawImage(img, 0, 0);
+    plankTex = c;
+  } catch (e) { plankTex = null; }
+  return plankTex;
+}
+
+function drawBridge(ctx, g, t, img) {
   const k = bridgeK(g);
   if (k <= 0.001) return;
   const e = k * k * (3 - 2 * k), a = e * Math.PI / 2;
@@ -56,6 +78,22 @@ function drawBridge(ctx, g, t) {
   ctx.globalAlpha = 1;
   // the plank itself, swung up about its hinge
   const F1 = swing(H1, D1, U1, a), F2 = swing(H2, D2, U2, a);
+  const tex = plankTexture(img);
+  if (tex) {
+    // painted wood, mapped onto the swung plank (H1, H2, F1); the far edge darkens as it turns away
+    ctx.save();
+    quad(ctx, H1, H2, F2, F1); ctx.clip();
+    ctx.transform((H2[0] - H1[0]) / TEX_W, (H2[1] - H1[1]) / TEX_W, (F1[0] - H1[0]) / TEX_H, (F1[1] - H1[1]) / TEX_H, H1[0], H1[1]);
+    ctx.drawImage(tex, -1, -1, TEX_W + 2, TEX_H + 2);
+    ctx.restore();
+    const sh = ctx.createLinearGradient(H1[0], H1[1], F1[0], F1[1]);
+    sh.addColorStop(0, `rgba(0,0,0,${0.15 * e})`); sh.addColorStop(1, `rgba(0,0,0,${0.5 * e})`);
+    ctx.fillStyle = sh; quad(ctx, H1, H2, F2, F1); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,10,4,0.85)'; ctx.lineWidth = 1.4; quad(ctx, H1, H2, F2, F1); ctx.stroke();
+    drawChains(ctx, F1, F2, e);
+    ctx.restore();
+    return;
+  }
   const lightUp = 0.55 + 0.45 * (1 - e);                              // its underside faces away from the light
   const wood = ctx.createLinearGradient(H1[0], H1[1], F1[0], F1[1]);
   wood.addColorStop(0, `rgb(${Math.round(120 * lightUp)},${Math.round(72 * lightUp)},${Math.round(38 * lightUp)})`);
@@ -68,12 +106,15 @@ function drawBridge(ctx, g, t) {
   ctx.fillStyle = 'rgba(190,190,200,0.8)';
   for (const u of [0.22, 0.78]) for (const v of [0.08, 0.5, 0.92]) { const p = lerp(lerp(H1, F1, u), lerp(H2, F2, u), v); ctx.beginPath(); ctx.arc(p[0], p[1], 1.1, 0, 7); ctx.fill(); }
   ctx.strokeStyle = 'rgba(20,10,4,0.9)'; ctx.lineWidth = 1.5; quad(ctx, H1, H2, F2, F1); ctx.stroke();
-  // chains from the wall to the plank's free corners
+  drawChains(ctx, F1, F2, e);
+  ctx.restore();
+}
+// chains from the wall to the plank's free corners
+function drawChains(ctx, F1, F2, e) {
   ctx.strokeStyle = 'rgba(150,150,160,0.95)'; ctx.lineWidth = 1.6; ctx.setLineDash([2.5, 1.5]);
   for (const [A, F] of [[CH1, F1], [CH2, F2]]) { const sag = 6 * (1 - e);
     ctx.beginPath(); ctx.moveTo(...A); ctx.quadraticCurveTo((A[0] + F[0]) / 2, (A[1] + F[1]) / 2 + sag, F[0], F[1]); ctx.stroke(); }
   ctx.setLineDash([]);
-  ctx.restore();
 }
 
 // ---- Dungeon well -----------------------------------------------------------------------
@@ -97,10 +138,10 @@ function drawWell(ctx, g, t) {
 const TORCHES = [[80, 553], [623, 543], [66, 962], [589, 961], [47, 1477], [597, 1477]];
 const BUMPER_FLAMES = [[262, 662], [302, 720], [362, 666], [315, 630]];
 
-export function drawDynamicArt(ctx, T, g, t) {
+export function drawDynamicArt(ctx, T, g, t, renderer) {
   const fx = g.rules?.fx || { dragon: -9, castle: -9, battle: -9 };
   const age = (k) => g.time - fx[k];
-  drawBridge(ctx, g, t);
+  drawBridge(ctx, g, t, renderer?.skinImage);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   drawWell(ctx, g, t);
