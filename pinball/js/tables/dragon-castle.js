@@ -185,13 +185,15 @@ const table = {
       exitVelocity: [0, 380],
     },
     {
-      // up the plunger tube (always in view), round the bend at its top, across the wires under the
-      // castle and down the wire into the top lanes over the bumper pit
+      // up the plunger tube into the right tower, a moment inside the castle (the gate blazes),
+      // out of the gate, down the drawbridge plank and along the wire into the top lanes
       id: 'launch', name: '', minSpeed: 300, score: 0, silent: true,
       entry: { x1: 600, x2: 668, y1: 560, y2: 660 },
-      path: [[638, 660], [636, 630], [630, 604], [618, 586], [600, 574], [576, 568], [545, 566], [512, 567],
-        [480, 569], [452, 571], [428, 572], [408, 575], [390, 583], [374, 593], [360, 602]],
-      rise: 0.18, fall: 0.3,
+      path: [[638, 660], [636, 620], [633, 585], [630, 560], [624, 538], [606, 516], [580, 500], [552, 488],
+        [526, 480], [508, 478], [497, 484], ...PLANK, [449, 554], [436, 563], [420, 570], [403, 577], [387, 585], [372, 594], [360, 602]],
+      hide: [[499, 430, 650, 552]],   // inside the tower and behind the wall, up to the gate
+      stops: [{ at: [526, 480], t: 0.45, event: 'castleGate' }], // waits inside, behind the gate
+      profile: 'tunnel',
       // the plunger strength aims the skill shot: softer drops into R, medium I, harder F
       exitAt: (g) => {
         const k = Math.max(0, Math.min(1, (g.lastLaunchPower - 0.6) / 0.4));

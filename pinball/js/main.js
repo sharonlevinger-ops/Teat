@@ -271,6 +271,7 @@ game.on((type, d) => {
       break;
     case 'ramp': if (!d.silent) sfx.play('ramp'); sfx.play('land'); break;
     case 'rampEnter': sfx.play('clack'); break;
+    case 'rampStop': sfx.play('saucer'); break;
     case 'kickback': sfx.play('launch'); renderer.shake = 0.6; break;
     case 'saucer': sfx.play('saucer'); break;
     case 'wallHit': sfx.play('wall'); break;

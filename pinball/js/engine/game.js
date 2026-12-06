@@ -99,8 +99,14 @@ export class Game {
     this.lanes = (T.lanes || []).map(l => ({ def: l, lit: false, inside: false }));
     this.saucers = (T.saucers || []).map(s => ({ def: s, inside: false, flash: 0 }));
     this.ramps = (T.ramps || []).map(r => {
-      const pts = smoothPath(r.path, 10);
-      return { def: r, path: buildPath(pts), points: pts, inside: false, flash: 0 };
+      const pts = smoothPath(r.path, 10), path = buildPath(pts);
+      // optional stops along the ride: { at: [x, y], t: seconds, event } -> distance along the path
+      const stops = (r.stops || []).map(st => {
+        let best = Infinity, at = 0;
+        for (let d = 0; d <= path.length; d += 2) { const q = samplePath(path, d), dd = (q.x - st.at[0]) ** 2 + (q.y - st.at[1]) ** 2; if (dd < best) { best = dd; at = d; } }
+        return { ...st, s: at };
+      });
+      return { def: r, path, points: pts, stops, inside: false, flash: 0 };
     });
     this.orbits = (T.orbits || []).map(o => ({ def: o, inside: false }));
     this.kickbacks = (T.kickbacks || []).map(k => ({ def: k, inside: false, lit: true, flash: 0 }));
@@ -508,17 +514,27 @@ export class Game {
   _rampHeight(def, u) {
     const ss = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
     if (def.hold || def.profile === 'climb') return ss(u / 0.85);       // climbs all the way to a stop
+    if (def.profile === 'tunnel') return ss(u / 0.25) * Math.min(1, 0.35 + ss((1 - u) / 0.6) * 0.65); // up, then gently down
     const up = def.rise ?? 0.3, down = def.fall ?? 0.3;                  // arch: up, across, down
     return Math.min(ss(u / up), ss((1 - u) / down));
   }
 
   _rampTravel(b, dt) {
     const st = b.ramp, def = st.r.def, L = st.r.path.length;
+    if (st.pause > 0) { st.pause -= dt; b.rampSpeed = 0; if (st.pause <= 0) st.resumeT = 0; return; } // waiting at a stop
+    if (!st.back) for (const stop of st.r.stops) {
+      if (st.s < stop.s || st.stopped?.has(stop)) continue;
+      (st.stopped ||= new Set()).add(stop);
+      st.s = stop.s; st.pause = stop.t ?? 0.4; b.rampSpeed = 0;
+      this.emit('rampStop', { id: def.id, event: stop.event, ball: b });
+      return;
+    }
     // energy: slower near the top of the climb, faster on the way down
     const h = this._rampHeight(def, st.s / L);
     const vt = Math.max(380, st.v0 * (def.topSpeed ?? 0.5));
     st.speed = Math.sqrt(vt * vt + (st.v0 * st.v0 - vt * vt) * (1 - h));
     if (st.back) { st.backT = (st.backT || 0) + dt; st.speed *= Math.min(1, 0.25 + st.backT / 0.35); } // rolls out of a stop
+    else if (st.resumeT !== undefined) { st.resumeT += dt; st.speed *= Math.min(1, 0.3 + st.resumeT / 0.4); } // pushed out after a stop
     else if (def.hold) st.speed *= Math.min(1, 0.3 + (L - st.s) / 45);                                // eases into the stop
     b.z = h * (def.height ?? 1);
     b.rampSpeed = st.speed;

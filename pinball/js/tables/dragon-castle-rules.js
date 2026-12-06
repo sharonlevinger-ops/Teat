@@ -44,6 +44,10 @@ export const rules = {
         g.lanes.forEach((l) => (l.lit = false));
         break;
 
+      case 'rampStop':
+        if (d.event === 'castleGate') s.fx.castle = g.time; // the gate blazes as the castle lets the ball out
+        break;
+
       case 'launch':
         if (s.wizardPending) g.after(0.8, () => startWizard(g, s));
         break;
