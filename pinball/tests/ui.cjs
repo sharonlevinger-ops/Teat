@@ -234,6 +234,43 @@ const rectsOverlap = (page) => page.evaluate(() => {
     await ctx.close();
   }
 
+  // ---------- 10. drawbridge: banner fits on small phones, bridge is drawn raised / lowered ----------
+  for (const width of [320, 390]) {
+    const { ctx, page } = await open(browser, { width, height: width === 320 ? 568 : 844 });
+    await startGame(page); await launch(page); await wait(page, 600);
+    const cut = await page.evaluate(async () => {
+      const { game } = window.__pinball, s = game.rules, out = [];
+      const cases = [() => { s.stage = 'siege'; s.bridgeUp = true; s.locks = 0; }, () => { s.locks = 1; }, () => { s.extraLit = true; },
+        () => { s.bridgeUp = false; s.extraLit = false; }, () => { s.stage = 'dragon'; s.dragonHP = 150; s.dragonMax = 150; }];
+      for (const f of cases) {
+        f(); await new Promise((r) => setTimeout(r, 120));
+        const el = document.querySelector('#quest .q-text');
+        if (el.scrollWidth > el.clientWidth + 1 && !/EXTRA BALL/.test(el.textContent)) out.push(el.textContent);
+      }
+      return out;
+    });
+    ok(!cut.length, `${width}px: quest banners are not cut off ${cut.length ? JSON.stringify(cut) : ''}`);
+    if (width === 390) {
+      // pixels of the castle doorway with the bridge raised vs. lowered must differ (the plank covers the arch)
+      const px = await page.evaluate(async () => {
+        const { game, renderer } = window.__pinball, s = game.rules;
+        game.paused = true;
+        const grab = async (up) => {
+          s.stage = 'siege'; s.mb = false; s.bridgeUp = up; s.bridgeOpenUntil = 0;
+          for (let i = 0; i < 40; i++) { game.time += 0.02; renderer.render(0); }
+          const [x, y] = renderer.toScreen(492, 492), d = renderer.dpr, c = renderer.canvas.getContext('2d');
+          return [...c.getImageData(Math.round(x * d) - 6, Math.round(y * d) - 6, 12, 12).data];
+        };
+        const up = await grab(true), down = await grab(false);
+        let diff = 0; for (let i = 0; i < up.length; i += 4) diff += Math.abs(up[i] - down[i]) + Math.abs(up[i + 1] - down[i + 1]) + Math.abs(up[i + 2] - down[i + 2]);
+        return diff / (up.length / 4);
+      });
+      ok(px > 40, `raised drawbridge visibly covers the castle doorway (mean pixel difference ${px.toFixed(0)})`);
+    }
+    ok(!page.errors.length, `${width}px: no errors with the bridge states ` + (page.errors[0] || ''));
+    await ctx.close();
+  }
+
   await browser.close();
   console.log(`\n${passes} passed, ${fails} failed`);
   if (fails) process.exitCode = 1;

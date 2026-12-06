@@ -520,10 +520,12 @@ export class Renderer {
     for (const r of this.game.ramps) {
       if (r.flash <= 0 || r.def.silent) continue;
       ctx.save();
-      ctx.globalAlpha = Math.min(1, r.flash * 2);
-      ctx.shadowColor = '#ffb340'; ctx.shadowBlur = 20;
+      // a soft wide stroke under a bright thin one (shadowBlur on a long path is slow on iOS)
+      const a = Math.min(1, r.flash * 2);
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      this._stroke(ctx, r.points, 6, '#ffd27a');
+      ctx.globalAlpha = a * 0.25; this._stroke(ctx, r.points, 22, '#ffb340');
+      ctx.globalAlpha = a * 0.45; this._stroke(ctx, r.points, 12, '#ffc060');
+      ctx.globalAlpha = a; this._stroke(ctx, r.points, 6, '#ffd27a');
       ctx.restore();
     }
   }

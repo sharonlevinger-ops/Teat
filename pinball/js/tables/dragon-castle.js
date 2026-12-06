@@ -27,7 +27,8 @@ const deg = (d) => (d * Math.PI) / 180;
 
 // The castle drawbridge (rules state): raised while the siege needs it lowered by a DRAWBRIDGE shot.
 // It swings open for a moment to let a ball out of the gate (launch, TREASURY).
-const bridgeShut = (g) => { const s = g.rules; return !!s?.bridgeUp && s.stage === 'siege' && !s.mb && !(g.time < (s.bridgeOpenUntil ?? 0)); };
+const bridgeRaised = (g) => { const s = g.rules; return !!s?.bridgeUp && s.stage === 'siege' && !s.mb; };
+const bridgeShut = (g) => bridgeRaised(g) && !(g.time < (g.rules.bridgeOpenUntil ?? 0));
 
 // Guide rail ending flush on top of a flipper pivot (no bump between rail and flipper).
 function guideTo(top, pivot, r0, rRail = 4) {
@@ -186,12 +187,12 @@ const table = {
     },
     {
       // round the stone walkway, up the drawbridge plank and into the castle gate; then back out
-      id: 'castle', name: 'CASTLE', minSpeed: 220, score: 2500, hold: 1.1, topSpeed: 0.3,
+      id: 'castle', name: 'CASTLE', minSpeed: 220, score: 2500, hold: 1.1, topSpeed: 0.3, maxEntrySpeed: 950,
       entry: { x1: 458, x2: 526, y1: 600, y2: 664 },
       path: [[494, 650], [506, 628], [522, 606], [523, 582], [506, 566], [482, 557], [466, 548], [468, 532], [478, 512], [490, 494]],
       exitVelocity: [0, 380],
       // bridge up: the ball runs round the walkway, knocks on the raised bridge and rolls back
-      stops: [{ at: [468, 546], t: 0.12, event: 'bridgeBump', when: bridgeShut, reverse: true }],
+      stops: [{ at: [468, 546], t: 0.12, event: 'bridgeBump', when: bridgeRaised, reverse: true }],
     },
     {
       // ride-only (no entry): a locked ball rolls from the gate down the plank, round the walkway
@@ -268,7 +269,7 @@ const table = {
       dir: 'assets/voice',
       lines: ['Ball saved', 'Game over', 'Shoot again!', "Wizard mode! The dragon's hoard!", 'Dragon loop!', 'Extra ball is lit',
         'Extra ball!', 'Jackpot!', 'Multiball!', 'Skill shot!', 'Super jackpot is lit', 'Super jackpot!', 'The dragon awakes!',
-        'The dragon is slain!', 'The gates are broken. Lock is lit!', 'The gates are broken. Lower the drawbridge!',
+        'The dragon is slain!', 'The gates are broken. Lower the drawbridge!',
         'The drawbridge is down. Lock is lit!', 'The bridge is up!', 'Ball 1 locked', 'Ball 2 locked', 'Super combo!',
         'Tilt!', 'Danger!', 'Second chance!', 'Treasure!', 'Dragon combo!', 'Welcome to Dragon and Castle!', 'Voice on'],
     },

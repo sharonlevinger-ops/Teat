@@ -283,7 +283,7 @@ for (const n of [3, 4]) { const g = begin(n); const order = ['1:1']; let over = 
 // ---------- 22. Drawbridge & dungeon well (real rides through the ramp stops) ----------
 const siegeUp = () => { const g = begin(), s = g.rules; for (let i = 0; i < 3; i++) { shot(g, 'bumpers-ramp'); run(g, 0.2); } run(g, 1); return [g, s]; };
 { const [g, s] = siegeUp(); const ev = []; g.on((t, d) => ev.push([t, d?.id, d?.event]));
-  ok(s.bridgeUp && table.status(g, s).text.includes('BRIDGE IS UP'), 'siege starts with the bridge raised (status says so)');
+  ok(s.bridgeUp && table.status(g, s).text.includes('DRAWBRIDGE'), 'siege starts with the bridge raised (status says so)');
   g.rideRamp(g.ball, 'castle', { speed: 600 }); run(g, 3);
   ok(ev.some(e => e[2] === 'bridgeBump') && !ev.some(e => e[0] === 'ramp' && e[1] === 'castle') && s.locks === 0, 'castle ride with the bridge up bumps the bridge and rolls back (no lock)');
   ok(g.ball && g.ball.mode === 'free' && g.ballsInPlay === 1, 'the bounced ball is back in play');
@@ -306,5 +306,23 @@ const siegeUp = () => { const g = begin(), s = g.rules; for (let i = 0; i < 3; i
   ok(s.bridgeUp && g.ball.mode === 'free', 'treasury ride through the castle leaves the bridge raised (only opened momentarily)'); }
 { const [g, s] = siegeUp(); g.rideRamp(g.ball, 'castle', { speed: 600 }); for (let i = 0; i < 4; i++) g.nudge(1); run(g, 4);
   ok(g.tilted && s.locks === 0 && !g.balls.some(b => b.mode === 'held'), 'tilted: no lock and no ball left stuck at the bridge'); }
+// ---------- 23. Audit regressions ----------
+const park = (g) => Object.assign(g.ball, { mode: 'free', ramp: null, hold: null, x: 300, y: 1000, vx: 0, vy: 0 });
+{ const [g, s] = siegeUp(); shot(g, 'drawbridge'); s.locks = 2; park(g); shot(g, 'castle', g.ball); run(g, 0.5);
+  for (let i = 0; i < 4; i++) g.nudge(1); run(g, 3);
+  ok(!s.pendingMB && !s.mb && s.locks === 2, 'tilt on the way into the well: multiball is lost, the siege stays ready (no stuck pending eruption)');
+  ok(g.balls.length === 1 && g.ball.mode === 'free' && g.ball.y > 640, 'tilt on the way into the well: the ball rolls back out of the well');
+  drainAll(g, 8); s.stage = 'siege'; s.bridgeUp = false; s.locks = 0; park(g); shot(g, 'castle', g.ball); run(g, 3);
+  ok(s.locks === 1 && !g.balls.some(b => b.lockN), 'after that, the next castle shot locks normally (ball taken into the well)'); }
+{ const [g, s] = siegeUp(); shot(g, 'drawbridge'); park(g); shot(g, 'castle', g.ball); run(g, 0.5);
+  for (let i = 0; i < 4; i++) g.nudge(1); run(g, 0.9);
+  ok(s.locks === 0 && g.balls.length === 1 && g.ball.mode === 'free', 'tilt during a lock ride: the lock is not counted, the ball rolls out'); }
+{ const [g, s] = siegeUp(); g.emit('rampStop', { id: 'launch', event: 'castleGate' }); park(g); shot(g, 'castle', g.ball);
+  ok(s.locks === 0 && s.bridgeOpenUntil > g.time, 'the bridge opening briefly for a launch does not let a castle shot lock'); }
+{ const g = begin(); let fired = 0; g.player.ball = 3; g.ballSave = 0; park(g); g.ball.y = 1500; run(g, 0.05);
+  const at = g._timers[0].at; g._timers.push({ at, fn: () => fired++ });
+  for (let i = 0; i < 2000 && g.state === 'playing'; i++) g._tick(1 / 240);
+  ok(g.state === 'gameover' && fired === 0, 'a timer due in the same tick as game over does not fire into the finished game'); }
+{ const g = begin(); let fired = 0; g.after(0.5, () => fired++); g.start(1); run(g, 1); ok(fired === 0, 'restarting cancels the old game\'s timers'); }
 console.log(`\n${passes} passed, ${fails} failed`);
 if (fails) process.exitCode = 1;

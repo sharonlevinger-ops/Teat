@@ -18,7 +18,8 @@ export class Sfx {
     if (this._voiceSrc) { try { this._voiceSrc.stop(); } catch (e) { /* ignore */ } this._voiceSrc = null; }
   }
   unlock() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    // iOS reports 'interrupted' (not 'suspended') after a call, Siri or the app going to the background
+    if (this.ctx) { if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch?.(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try {
@@ -45,10 +46,16 @@ export class Sfx {
   }
   _noise(dur, vol = 0.2, freq = 1800) {
     if (!this.ctx || !this.enabled) return;
-    const n = Math.floor(this.ctx.sampleRate * dur);
-    const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    // noise bursts are cached per length (a bumper storm used to allocate a new buffer per hit)
+    const cache = this._noiseBufs || (this._noiseBufs = new Map()), key = Math.round(dur * 1000);
+    let buf = cache.get(key);
+    if (!buf) {
+      const n = Math.floor(this.ctx.sampleRate * dur);
+      buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      cache.set(key, buf);
+    }
     const src = this.ctx.createBufferSource(); src.buffer = buf;
     const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq;
     const g = this.ctx.createGain(); g.gain.value = vol;
@@ -197,8 +204,15 @@ export class Sfx {
       src.connect(f); f.connect(g); g.connect(this.master); src.start();
       this._roll = { f, g };
     }
-    const t = this.ctx.currentTime, on = speed > 0 && this.enabled;
-    this._roll.g.gain.setTargetAtTime(on ? Math.min(0.5, 0.15 + speed / 3000) : 0, t, on ? 0.03 : 0.08);
-    if (on) this._roll.f.frequency.setTargetAtTime(220 + speed * 0.55, t, 0.05);
+    // called every frame: only schedule automation when the target really changes (Safari keeps
+    // every scheduled event on the timeline, 60 a second added up)
+    const on = speed > 0 && this.enabled, gain = on ? Math.min(0.5, 0.15 + speed / 3000) : 0;
+    const last = this._rollLast;
+    if (last && Math.abs(last.gain - gain) < 0.01 && Math.abs(last.speed - speed) < 25) return;
+    this._rollLast = { gain, speed };
+    const t = this.ctx.currentTime;
+    this._roll.g.gain.cancelScheduledValues(t);
+    this._roll.g.gain.setTargetAtTime(gain, t, on ? 0.03 : 0.08);
+    if (on) { this._roll.f.frequency.cancelScheduledValues(t); this._roll.f.frequency.setTargetAtTime(220 + speed * 0.55, t, 0.05); }
   }
 }

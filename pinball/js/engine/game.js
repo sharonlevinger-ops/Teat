@@ -23,6 +23,7 @@ export class Game {
     this.time = 0;
     this._acc = 0;
     this._timers = [];
+    this._gen = 0;     // bumped when a game starts / ends: timers of an older game never fire
     this._ballSeq = 0;
     this.balls = [];
     this.highScore = Number(this.store.get(`pinball.hs.${table.id}`) || 0);
@@ -121,7 +122,7 @@ export class Game {
 
   /** Stop everything: pending timers, listeners, held inputs. The instance can't be used afterwards. */
   destroy() {
-    this._timers = [];
+    this._timers = []; this._gen++;
     this.listeners.clear();
     this.paused = true;
     this.plungerHeld = false;
@@ -133,7 +134,7 @@ export class Game {
   start(playerCount = 1) {
     this.state = 'playing';
     this.totalBalls = this.table.balls ?? 3;
-    this._timers = [];
+    this._timers = []; this._gen++;
     this.players = Array.from({ length: Math.max(1, Math.min(4, playerCount)) }, (_, i) => ({
       id: i + 1, score: 0, ball: 1, extraBalls: 0, rules: this.table.rules?.init ? this.table.rules.init(this) : {},
     }));
@@ -316,7 +317,8 @@ export class Game {
       const due = this._timers.filter(t => t.at <= this.time);
       if (due.length) {
         this._timers = this._timers.filter(t => t.at > this.time);
-        for (const t of due) t.fn();
+        const gen = this._gen;
+        for (const t of due) { if (this._gen !== gen) break; t.fn(); } // a timer ended / restarted the game
       }
     }
     const fade = (o) => { if (o.flash > 0) o.flash = Math.max(0, o.flash - dt); };
@@ -488,7 +490,7 @@ export class Game {
         if (sp >= (r.def.minSpeed ?? 800)) {
           b.ins.add(r);
           b.mode = 'ramp';
-          const v0 = Math.max(700, Math.min(1250, sp * 0.8));
+          const v0 = Math.max(700, Math.min(r.def.maxEntrySpeed ?? 1250, sp * 0.8)); // a short steep climb caps it (no hard braking)
           // pick up the ball where it actually is: nearest point of the first part of the path,
           // then ease the remaining offset away over the first 70 px (no jump onto the rail)
           let s0 = 0, best = Infinity;
@@ -685,7 +687,7 @@ export class Game {
 
   _gameOver() {
     this.state = 'gameover';
-    this._timers = []; // nothing from the finished game may fire later
+    this._timers = []; this._gen++; // nothing from the finished game may fire later
     const best = Math.max(...this.players.map(p => p.score));
     const isNew = best > this.highScore;
     if (isNew) { this.highScore = best; this.store.set(`pinball.hs.${this.table.id}`, String(best)); }

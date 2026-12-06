@@ -178,7 +178,7 @@ tapButton($('btn-pause'), once(() => { if (game.state === 'playing') pause(); })
 
 // ---------- HUD & messages ----------
 const fmt = (n) => n.toLocaleString('en-US');
-let shownScore = -1, shownMult = -1, shownBall = -1;
+let shownScore = -1, shownMult = -1, shownBall = -1, shownTilt = '';
 function updateHud() {
   if (game.score !== shownScore) { shownScore = game.score; hud.score.textContent = fmt(game.score); }
   if (game.multiplier !== shownMult) {
@@ -191,8 +191,8 @@ function updateHud() {
     hud.ball.textContent = `${Math.min(game.ballNumber, game.totalBalls)}/${game.totalBalls}`;
     hud.scoreLbl.textContent = game.playerCount > 1 ? `PLAYER ${game.current + 1}` : 'SCORE';
   }
-  const lvl = Math.min(1, game.tilt / (table.nudge?.tiltLimit ?? 3.2));
-  tiltEl.style.setProperty('--lvl', lvl.toFixed(3));
+  const lvl = Math.min(1, game.tilt / (table.nudge?.tiltLimit ?? 3.2)), lvlS = lvl.toFixed(2);
+  if (lvlS !== shownTilt) { shownTilt = lvlS; tiltEl.style.setProperty('--lvl', lvlS); } // no style write per frame
   tiltEl.classList.toggle('show', lvl > 0.05 || game.tilted);
   updateQuest();
   launchBtn.classList.toggle('ready', game.state === 'playing' && !!game.plungerBall && !game.plungerBall.auto);
@@ -315,7 +315,7 @@ const help = `
     <div><b>Nudge</b> — החלקה מהירה של אצבע כלפי מעלה. יותר מדי = TILT</div>
     <div><b>Pass &amp; Play</b> — עד 4 שחקנים על אותו אייפון, מתחלפים בכל כדור</div>
     <div><b>מצלמה</b> — כפתור המצלמה מחליף בין קלאסי, 3D ומעקב</div>
-    <div><b>המסע</b> — ⚔ פרצו את השערים (זריקות לרמפות) ← 🏰 נעלו 2 כדורים בטירה ← הזריקה השלישית מפעילה <b>Multiball</b> (Jackpot בטירה, Super Jackpot ב-Dragon Loop) ← 🐉 הביסו את הדרקון ← אחרי שני דרקונים: 💰 <b>Dragon's Hoard</b></div>
+    <div><b>המסע</b> — ⚔ פרצו את השערים (זריקות לרמפות) ← 🌉 ירו ל-DRAWBRIDGE כדי להוריד את הגשר ← 🏰 נעלו 2 כדורים בטירה (הם נופלים לבאר) ← הזריקה השלישית מפעילה <b>Multiball</b> (Jackpot בטירה, Super Jackpot ב-Dragon Loop) ← 🐉 הביסו את הדרקון ← אחרי שני דרקונים: 💰 <b>Dragon's Hoard</b></div>
     <div><b>קומבו</b> — זריקות רצופות תוך 4 שניות. <b>Extra Ball</b> נדלק בטירה אחרי ניצחון על הדרקון או 5 לולאות</div>
   </div>`;
 
