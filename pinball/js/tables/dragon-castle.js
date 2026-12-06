@@ -63,6 +63,13 @@ const table = {
     maxSpeed: 1950,
     chargeTime: 0.9,
     pull: 0,
+    // power marks on the launch meter: where the launch drops into each top lane (see launch exitAt);
+    // the skill-shot lane's mark lights up
+    marks: [
+      { at: 0.68, label: 'R', lit: (g, s) => s.skillArmed && s.skillLane === 2 },
+      { at: 0.80, label: 'I', lit: (g, s) => s.skillArmed && s.skillLane === 1 },
+      { at: 0.93, label: 'F', lit: (g, s) => s.skillArmed && s.skillLane === 0 },
+    ],
   },
 
   walls: [
@@ -226,11 +233,11 @@ const table = {
     // skill-shot target: the blinking lane to aim the plunge at
     ...[273, 313, 350].map((x, i) => ({ x, y: 648 + i, style: 'glow', color: '#7fd4ff', blink: true,
       lit: (g, s) => s.skillArmed && s.skillLane === i && (!!g.plungerBall || g.time < s.skillUntil || g.ball?.mode === 'ramp') })),
-    { x: 114, y: 905, style: 'glow', color: '#ffb340', lit: (g, s) => s.side === 'drawbridge' || !s.side, blink: true },
+    { x: 114, y: 905, style: 'glow', color: '#ffb340', lit: (g, s) => s.side === 'drawbridge' || !s.side || bridgeRaised(g), blink: true },
     { x: 172, y: 912, style: 'glow', color: '#ff8a1e', lit: () => true, blink: true },
     { x: 228, y: 818, style: 'glow', color: '#ffd76a', lit: () => true },
     { x: 491, y: 880, style: 'glow', color: '#ff5a2a', lit: (g, s) => s.treasureLit, blink: true },
-    { x: 560, y: 905, style: 'glow', color: '#ffb340', lit: (g, s) => s.side === 'treasury' || !s.side, blink: true },
+    { x: 560, y: 905, style: 'glow', color: '#ffb340', lit: (g, s) => s.side === 'treasury' || !s.side || bridgeRaised(g), blink: true },
     // castle gate: lock (blue), jackpot (red) or extra ball (green)
     { x: 492, y: 646, style: 'glow', color: '#5ab0ff', blink: true, lit: (g, s) => s.stage === 'siege' && !s.mb && !s.extraLit },
     { x: 492, y: 640, style: 'glow', color: '#ff3020', blink: true, lit: (g, s) => s.mb },

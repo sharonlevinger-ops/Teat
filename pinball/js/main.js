@@ -273,10 +273,11 @@ game.on((type, d) => {
     case 'rampEnter': sfx.play('clack'); break;
     case 'rampStop':
       if (d.event === 'bridgeBump') { sfx.play('wall'); sfx.play('standup'); }     // knocked on the raised bridge
-      else if (d.event === 'lowerBridge') { sfx.play('drop'); setTimeout(() => sfx.play('clack'), 450); } // chains, then the plank lands
+      else if (d.event === 'lowerBridge') { sfx.play('drop'); setTimeout(() => { if (!game.paused) sfx.play('clack'); }, 450); } // chains, then the plank lands
       else sfx.play('saucer');
       break;
     case 'kickback': sfx.play('launch'); renderer.shake = 0.6; break;
+    case 'score': if (/JACKPOT|DRAGON SLAIN/.test(d.label || '')) renderer.shake = Math.max(renderer.shake, /SUPER|SLAIN/.test(d.label) ? 1.3 : 0.8); break;
     case 'saucer': sfx.play('saucer'); break;
     case 'wallHit': sfx.play('wall'); break;
     case 'message': showMessage(d.text, d.big); if (d.big) sfx.play('big'); say(d.say); break;
@@ -320,10 +321,10 @@ const help = `
   </div>`;
 
 const actions = {
-  start: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.unlock(); game.start(playerCount); setTimeout(() => say('Welcome to Dragon and Castle!'), 300); },
+  start: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.unlock(); sfx.setMusicPaused(false); game.start(playerCount); setTimeout(() => say('Welcome to Dragon and Castle!'), 300); },
   p1: () => setPlayers(1), p2: () => setPlayers(2), p3: () => setPlayers(3), p4: () => setPlayers(4),
-  resume: () => { closeOverlay(); game.paused = false; },
-  restart: () => { closeOverlay(); stopAnnouncements(); clearMessages(); game.start(playerCount); },
+  resume: () => { closeOverlay(); game.paused = false; sfx.setMusicPaused(false); },
+  restart: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.setMusicPaused(false); game.start(playerCount); },
   menu: () => { stopAnnouncements(); clearMessages(); showStart(); },
   sound: () => {
     sfx.setEnabled(!sfx.enabled); storage.set('pinball.sound', sfx.enabled ? 'on' : 'off');
@@ -377,7 +378,7 @@ function showStart() {
     </div>`);
 }
 function pause() {
-  game.paused = true;
+  game.paused = true; sfx.setMusicPaused(true);
   openOverlay(`
     <div class="card scroll">
       <h2>PAUSED</h2>

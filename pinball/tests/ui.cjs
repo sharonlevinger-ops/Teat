@@ -86,6 +86,16 @@ const rectsOverlap = (page) => page.evaluate(() => {
       el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], changedTouches: T(530) }));
     }));
     ok(nudges === 1, 'quick upward swipe nudges once');
+    const flick = await page.evaluate(() => new Promise((res) => {
+      let n = 0; const off = window.__pinball.game.on((t) => { if (t === 'nudge') n++; }); setTimeout(() => { off(); res(n); }, 300);
+      const el = document.getElementById('stage');
+      const T = (x, y) => [new Touch({ identifier: 6, target: el, clientX: x, clientY: y })];
+      // a hard thumb flick on a flip: 50 px up and sideways, not a nudge
+      el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: T(100, 600), changedTouches: T(100, 600) }));
+      el.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: T(150, 550), changedTouches: T(150, 550) }));
+      el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], changedTouches: T(150, 550) }));
+    }));
+    ok(flick === 0, 'a short sideways thumb flick does not nudge');
     await page.evaluate(() => window.__pinball.game.award(12345));
     await wait(page, 100);
     const hud = await page.evaluate(() => ({ score: document.getElementById('hud-score').textContent, game: window.__pinball.game.score.toLocaleString('en-US'), ball: document.getElementById('hud-ball').textContent }));
@@ -97,6 +107,7 @@ const rectsOverlap = (page) => page.evaluate(() => {
     await touch(page, '#stage', 'touchstart', [{ id: 3, x: 60, y: 600 }]); await wait(page, 50);
     await tap(page, '#btn-pause'); await wait(page, 150);
     s = await state(page); ok(s.paused && s.overlay && !s.L, 'pause opens the menu and drops a held flipper');
+    ok(await page.evaluate(() => window.__pinball.sfx.musicPaused === true), 'pause menu pauses the music');
     const p0 = await page.evaluate(() => window.__pinball.game.balls.map((b) => [b.x, b.y]).join());
     await touch(page, '#stage', 'touchend', [{ id: 3, x: 60, y: 600 }]);
     await touch(page, '#stage', 'touchstart', [{ id: 4, x: 60, y: 600 }]); await wait(page, 400);
@@ -105,6 +116,7 @@ const rectsOverlap = (page) => page.evaluate(() => {
     await touch(page, '#stage', 'touchend', [{ id: 4, x: 60, y: 600 }]);
     await tap(page, '[data-act=resume]'); await wait(page, 200);
     s = await state(page); ok(!s.paused && !s.overlay && !s.L && !s.R, 'resume returns to play with nothing stuck pressed');
+    ok(await page.evaluate(() => window.__pinball.sfx.musicPaused === false), 'resume brings the music back');
 
     // ---------- 3. visibility + orientation auto-pause ----------
     await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
@@ -240,7 +252,7 @@ const rectsOverlap = (page) => page.evaluate(() => {
     await startGame(page); await launch(page); await wait(page, 600);
     const cut = await page.evaluate(async () => {
       const { game } = window.__pinball, s = game.rules, out = [];
-      const cases = [() => { s.stage = 'siege'; s.bridgeUp = true; s.locks = 0; }, () => { s.locks = 1; }, () => { s.extraLit = true; },
+      const cases = [() => { s.stage = 'siege'; s.bridgeUp = true; s.locks = 0; }, () => { s.bridgeHits = 1; }, () => { s.bridgeUp = false; s.locks = 1; }, () => { s.extraLit = true; },
         () => { s.bridgeUp = false; s.extraLit = false; }, () => { s.stage = 'dragon'; s.dragonHP = 150; s.dragonMax = 150; }];
       for (const f of cases) {
         f(); await new Promise((r) => setTimeout(r, 120));

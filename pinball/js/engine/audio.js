@@ -101,9 +101,16 @@ export class Sfx {
     if (this.musicBus) { try { this.musicBus.disconnect(); } catch (e) { /* ignore */ } this.musicBus = null; }
   }
   setIntensity(n) { this.intensity = n; }
+  /** Pause menu: the music fades out and stops scheduling notes, then picks up again on resume. */
+  setMusicPaused(p) {
+    p = !!p; if (p === !!this.musicPaused) return;
+    this.musicPaused = p;
+    if (!p && this.ctx) this._next = this.ctx.currentTime + 0.1;
+    this._fadeMusic();
+  }
   _fadeMusic() {
     if (!this.musicBus) return;
-    const v = this.musicOn && this.enabled ? 0.55 : 0, t = this.ctx.currentTime;
+    const v = this.musicOn && this.enabled && !this.musicPaused ? 0.55 : 0, t = this.ctx.currentTime;
     this.musicBus.gain.cancelScheduledValues(t); // drop a pending un-duck that would bring it back
     this.musicBus.gain.setTargetAtTime(v, t, v ? 0.4 : 0.08);
   }
@@ -131,7 +138,7 @@ export class Sfx {
     src.connect(f); f.connect(g); g.connect(this.musicBus); src.start(t);
   }
   _schedule() {
-    if (!this.musicBus || this.ctx.state !== 'running') return;
+    if (!this.musicBus || this.ctx.state !== 'running' || this.musicPaused) return;
     const I = this.intensity || 0;
     const bpm = [92, 124, 140][I], step = 60 / bpm / 2; // eighth notes
     // D minor: Dm - Bb - C - A
@@ -182,7 +189,7 @@ export class Sfx {
     this._voiceSrc = src;
     src.onended = () => { if (this._voiceSrc === src) this._voiceSrc = null; };
     // duck the music under the announcer
-    if (this.musicBus && this.musicOn) {
+    if (this.musicBus && this.musicOn && !this.musicPaused) {
       const t = this.ctx.currentTime;
       this.musicBus.gain.cancelScheduledValues(t);
       this.musicBus.gain.setTargetAtTime(0.18, t, 0.05);

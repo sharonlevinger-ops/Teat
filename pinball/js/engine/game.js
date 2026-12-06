@@ -156,6 +156,8 @@ export class Game {
 
   newBall() {
     this.resetBall();
+    this.ballSerial = (this.ballSerial || 0) + 1; // identifies this ball (rules drop delayed messages of an ended one)
+    this.ballOver = false;
     this.multiplier = 1;
     this.tilt = 0;
     this.tilted = false;
@@ -664,6 +666,7 @@ export class Game {
       });
       return;
     }
+    this.ballOver = true; // drained for good: nothing more happens on this ball
     const info = { ball: this.ballNumber, delay: 1.6 };
     this.emit('drain', info); // listeners/rules may lengthen info.delay (end-of-ball bonus)
     for (const f of Object.values(this.flippers)) f.pressed = false;

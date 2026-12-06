@@ -442,11 +442,18 @@ export class Renderer {
       ctx.fillStyle = '#c0262a';
       ctx.fillRect(x - 12, top, 24, 7);
     }
-    if (pb && g.plungerCharge > 0) {
+    if (pb && (g.plungerCharge > 0 || (P.marks && !pb.auto))) {
       // power meter beside the plunger lane
       const mx = x + R + 14, H = 160, bottom = y + R;
       ctx.fillStyle = 'rgba(0,0,0,0.65)';
       ctx.fillRect(mx, bottom - H, 8, H);
+      for (const m of P.marks || []) {       // e.g. skill-shot lanes: hold until the bar reaches the lit mark
+        const my = bottom - H * m.at, on = m.lit?.(g, g.rules || {});
+        ctx.fillStyle = on ? '#7fd4ff' : 'rgba(255,240,210,0.75)';
+        ctx.fillRect(mx - 3, my - 1, 14, 2);
+        ctx.font = `900 ${on ? 12 : 10}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(m.label, mx + 12, my);
+      }
       const h = H * g.plungerCharge;
       const gr = ctx.createLinearGradient(0, bottom, 0, bottom - H);
       gr.addColorStop(0, '#ffd34a'); gr.addColorStop(1, '#ff3a1a');

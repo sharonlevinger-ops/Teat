@@ -62,7 +62,7 @@ export class Input {
       const s = this.touches.get(t.identifier);
       if (!s || s.nudged) continue;
       const dy = s.y0 - t.clientY, dx = t.clientX - s.x0, dt = performance.now() - s.t0;
-      if (dy > 45 && dt < 300) {
+      if (dy > 60 && dt < 250 && dy > Math.abs(dx)) { // fast, long and mostly upward
         s.nudged = true;
         // Bumping from the left side shoves the ball right, and vice versa.
         const dirX = Math.abs(dx) > 20 ? Math.sign(dx) : (s.side === 'left' ? 1 : -1);

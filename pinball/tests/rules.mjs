@@ -324,5 +324,19 @@ const park = (g) => Object.assign(g.ball, { mode: 'free', ramp: null, hold: null
   for (let i = 0; i < 2000 && g.state === 'playing'; i++) g._tick(1 / 240);
   ok(g.state === 'gameover' && fired === 0, 'a timer due in the same tick as game over does not fire into the finished game'); }
 { const g = begin(); let fired = 0; g.after(0.5, () => fired++); g.start(1); run(g, 1); ok(fired === 0, 'restarting cancels the old game\'s timers'); }
+// ---------- 24. Playtest quick wins ----------
+{ const [g, s] = siegeUp(); shot(g, 'treasury'); ok(s.bridgeUp && s.bridgeHits === 1 && /1\/2/.test(table.status(g, s).text), 'one TREASURY shot cracks the bridge chains (1/2 in the status)');
+  shot(g, 'treasury'); ok(!s.bridgeUp && s.bridgeHits === 0, 'a second TREASURY shot lowers the bridge');
+  park(g); shot(g, 'castle', g.ball); run(g, 3); ok(s.locks === 1, 'and the castle then locks'); }
+{ const [g, s] = siegeUp(); shot(g, 'treasury'); drainAll(g, 6); ok(s.bridgeUp && s.bridgeHits === 1, 'chain progress is kept across balls');
+  for (let i = 0; i < 2; i++) { shot(g, 'bumpers-ramp'); } ok(s.bridgeHits === 1, 'other shots do not count toward the chains'); }
+{ const g = begin(), s = g.rules; const msgs = []; g.on((t, d) => { if (t === 'message') msgs.push(d.text); });
+  s.stage = 'dragon'; s.dragonHP = 5; s.extraGiven = 0; shot(g, 'loop-l');      // slay: "EXTRA BALL LIT" is due 2 s later
+  ok(s.extraLit, 'slaying lights the extra ball');
+  drainAll(g, 6);
+  ok(!msgs.includes('EXTRA BALL LIT AT THE CASTLE'), 'a delayed message of a ball that drained is dropped (not shown during the drain / next ball)');
+  ok(s.extraLit, '...but the extra ball stays lit'); }
+{ const g = begin(), s = g.rules; const msgs = []; g.on((t, d) => { if (t === 'message') msgs.push(d.text); });
+  for (let i = 0; i < 3; i++) shot(g, 'bumpers-ramp'); run(g, 1.2); ok(msgs.some(m => m.startsWith('GATES BROKEN')), 'delayed messages still show while the ball is in play'); }
 console.log(`\n${passes} passed, ${fails} failed`);
 if (fails) process.exitCode = 1;
