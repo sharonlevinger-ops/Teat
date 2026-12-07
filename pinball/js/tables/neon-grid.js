@@ -224,19 +224,19 @@ const table = {
     ...[234, 265, 296].map((x, i) => ({ x, y: 300, style: 'glow', color: '#7ff6ff', blink: true,
       lit: (g, s) => s.skillArmed && s.skillLane === i && (!!g.plungerBall || g.time < s.skillUntil || g.ball?.mode === 'ramp') })),
     // left lip arrows (UPLINK): lock lit / jackpot / the combo shot
-    { x: 160, y: 523, style: 'glow', color: '#ff4fd8', blink: true, lit: (g, s) => s.side === 'loop-l' || lockLit(g) || s.mb },
-    { x: 172, y: 557, style: 'glow', color: '#5ff3ff', blink: true, lit: (g, s) => lockLit(g) },
-    { x: 183, y: 592, style: 'glow', color: '#5ff3ff', blink: true, lit: (g, s) => s.mb },
+    { x: 186, y: 526, style: 'glow', color: '#ff4fd8', blink: true, lit: (g, s) => s.side === 'loop-l' || lockLit(g) || s.mb },
+    { x: 199, y: 556, style: 'glow', color: '#5ff3ff', blink: true, lit: (g, s) => lockLit(g) },
+    { x: 212, y: 587, style: 'glow', color: '#5ff3ff', blink: true, lit: (g, s) => s.mb },
     // right lip arrow (DOWNLINK)
-    { x: 373, y: 555, style: 'glow', color: '#ff4fd8', blink: true, lit: (g, s) => s.side === 'loop-r' || wireOpen(g) || s.mb },
-    { x: 343, y: 580, style: 'glow', color: '#5ff3ff', blink: true, lit: (g, s) => wireOpen(g) },
+    { x: 385, y: 556, style: 'glow', color: '#ff4fd8', blink: true, lit: (g, s) => s.side === 'loop-r' || wireOpen(g) || s.mb },
+    { x: 372, y: 586, style: 'glow', color: '#5ff3ff', blink: true, lit: (g, s) => wireOpen(g) },
     // mainframe target: packet / boss
     { x: 384, y: 452, style: 'glow', color: '#4dffa0', blink: true, lit: (g, s) => s.packetLit || s.stage === 'boss' },
     // the three arrows under the console: the firewall still standing
-    { x: 300, y: 545, style: 'glow', color: '#5ff3ff', lit: (g, s) => s.stage === 'firewall', blink: true },
+    { x: 335, y: 551, style: 'glow', color: '#5ff3ff', lit: (g, s) => s.stage === 'firewall', blink: true },
     // lower inserts: kickback-style ambience
-    { x: 141, y: 646, style: 'glow', color: '#5ff3ff', lit: (g, s) => s.stage === 'hack' },
-    { x: 418, y: 656, style: 'glow', color: '#5ff3ff', lit: (g, s) => s.stage === 'hack' },
+    { x: 134, y: 647, style: 'glow', color: '#5ff3ff', lit: (g, s) => s.stage === 'hack' },
+    { x: 418, y: 652, style: 'glow', color: '#5ff3ff', lit: (g, s) => s.stage === 'hack' },
   ],
 
   rules,
