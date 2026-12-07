@@ -580,16 +580,30 @@ export class Game {
       this.emit('rampStop', { id: def.id, event: stop.event, ball: b });
       return;
     }
-    // energy: slower near the top of the climb, faster on the way down
-    const h = this._rampHeight(def, st.s / L);
-    const vt = Math.max(380, st.v0 * (def.topSpeed ?? 0.5));
-    st.speed = Math.sqrt(vt * vt + (st.v0 * st.v0 - vt * vt) * (1 - h));
-    if (st.back) { st.backT = (st.backT || 0) + dt; st.speed *= Math.min(1, 0.25 + st.backT / 0.35); } // rolls out of a stop
-    else if (st.resumeT !== undefined) { st.resumeT += dt; st.speed *= Math.min(1, 0.3 + st.resumeT / 0.4); } // pushed out after a stop
-    else if (def.hold) st.speed *= Math.min(1, 0.3 + (L - st.s) / 45);                                // eases into the stop
-    b.z = h * (def.height ?? 1);
+    const E = this.table.physics.rampEnergy;
+    if (E && !st.back && !def.hold) {
+      // real rolling: the ball keeps its speed from one rail to the next and the speed follows the
+      // track: it slows climbing (up the table or up the ramp), speeds up coming down, loses a little
+      // to rolling friction on the way
+      if (st.resumeT !== undefined) { st.speed = Math.max(st.speed || 0, def.kickOut ?? E.min); st.resumeT = undefined; } // pushed out after a stop
+      const v = st.speed ?? st.v0, y0 = samplePath(st.r.path, st.s).y, z0 = this._rampHeight(def, st.s / L) * (def.height ?? 1);
+      st.s += v * dt;
+      const q = samplePath(st.r.path, st.s), z1 = this._rampHeight(def, Math.min(1, st.s / L)) * (def.height ?? 1);
+      const v2 = v * v + 2 * this.table.physics.gravity * (q.y - y0) - 2 * E.lift * (z1 - z0) - 2 * (def.friction ?? E.friction) * v * dt;
+      st.speed = Math.min(def.maxSpeed ?? E.max, Math.sqrt(Math.max(v2, E.min * E.min)));
+      b.z = z1;
+    } else {
+      // energy: slower near the top of the climb, faster on the way down
+      const h = this._rampHeight(def, st.s / L);
+      const vt = Math.max(380, st.v0 * (def.topSpeed ?? 0.5));
+      st.speed = Math.sqrt(vt * vt + (st.v0 * st.v0 - vt * vt) * (1 - h));
+      if (st.back) { st.backT = (st.backT || 0) + dt; st.speed *= Math.min(1, 0.25 + st.backT / 0.35); } // rolls out of a stop
+      else if (st.resumeT !== undefined) { st.resumeT += dt; st.speed *= Math.min(1, 0.3 + st.resumeT / 0.4); } // pushed out after a stop
+      else if (def.hold) st.speed *= Math.min(1, 0.3 + (L - st.s) / 45);                                // eases into the stop
+      b.z = h * (def.height ?? 1);
+      st.s += (st.back ? -1 : 1) * st.speed * dt;
+    }
     b.rampSpeed = st.speed;
-    st.s += (st.back ? -1 : 1) * st.speed * dt;
     const p = samplePath(st.r.path, st.s);
     b.x = p.x; b.y = p.y;
     if (st.off && !st.back) {
@@ -605,6 +619,8 @@ export class Game {
     }
     // hidden while it passes behind painted art (castle, dragon's head)
     b.hidden = !!def.hide && def.hide.some(([x1, y1, x2, y2]) => b.x > x1 && b.x < x2 && b.y > y1 && b.y < y2);
+    // passing under something raised (a wireform, a building): drawn beneath the table's overlay art
+    b.under = !!def.under && def.under.some(([x1, y1, x2, y2]) => b.x > x1 && b.x < x2 && b.y > y1 && b.y < y2);
     if (!st.back && def.hold && st.s >= st.r.path.length) {
       st.s = st.r.path.length;
       b.mode = 'held';
@@ -622,12 +638,18 @@ export class Game {
       return;
     }
     if (!st.back && st.s >= st.r.path.length) {
-      const ex = typeof def.exitVelocity === 'function' ? def.exitVelocity(this) : def.exitVelocity;
+      let ex = typeof def.exitVelocity === 'function' ? def.exitVelocity(this) : def.exitVelocity;
+      if (def.exitCarry !== undefined) {
+        // leaves the rail the way it was rolling, keeping part of its speed
+        const a = samplePath(st.r.path, L - 12), z = samplePath(st.r.path, L), d = Math.hypot(z.x - a.x, z.y - a.y) || 1;
+        const v = Math.min(def.exitMax ?? Infinity, st.speed * def.exitCarry);
+        ex = [(z.x - a.x) / d * v, (z.y - a.y) / d * v];
+      }
       const at = st.target || (typeof def.exitAt === 'function' ? def.exitAt(this) : def.exitAt);
       if (at) { b.x = at[0]; b.y = at[1]; }
       b.mode = 'free';
       b.vx = ex[0]; b.vy = ex[1];
-      b.z = 0; b.rampSpeed = 0; b.hidden = false;
+      b.z = 0; b.rampSpeed = 0; b.hidden = false; b.under = false;
       st.r.flash = 0.6;
       b.ins.delete(st.r);
       b.ramp = null;

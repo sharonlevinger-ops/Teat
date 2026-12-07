@@ -49,11 +49,11 @@ export const rules = {
       case 'rampStop':
         if (d.event === 'coreBoot') { s.fx.core = g.time; g.emit('sfx', { name: 'boot' }); break; }
         if (g.tilted) break; // tilted: no diverter, the ball rides on round the horseshoe
-        if (d.event === 'coreDivert' && d.ball) g.rideRamp(d.ball, 'core', { speed: Math.max(500, d.ball.ramp?.speed ?? 700) });
+        if (d.event === 'coreDivert' && d.ball) g.rideRamp(d.ball, 'core', { speed: Math.max(300, d.ball.ramp?.speed ?? 600) });
         else if (d.event === 'wireDivert' && d.ball) {
           const hyper = s.mb && s.superLit;
           d.ball.superRide = hyper; // the super jackpot is paid at the end even if the multiball ends meanwhile
-          g.rideRamp(d.ball, hyper ? 'wire-x' : 'wire-l', { speed: Math.max(560, d.ball.ramp?.speed ?? 700) });
+          g.rideRamp(d.ball, hyper ? 'wire-x' : 'wire-l', { speed: Math.max(300, d.ball.ramp?.speed ?? 600) });
           s.fx.wire = g.time;
           g.emit('sfx', { name: 'wire' });
         }

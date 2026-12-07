@@ -51,7 +51,10 @@ export class Renderer {
       if (this.skinImage) ctx.drawImage(this.skinImage, 0, 0, T.width, T.height);
       // a skinned table may still paint things that pass over the ball (e.g. a ramp cover)
       if (th.drawOverlay) th.drawOverlay(over.ctx, T, this.game);
-      this.layers = { k, under: under.c, over: th.drawOverlay ? over.c : null };
+      // cut-outs of the art that stand above the playfield (wireforms, buildings): drawn over the balls below them
+      const ovs = (th.skin.overlays || []).filter((o, i) => this.overlayImages?.[i]);
+      for (const o of ovs) over.ctx.drawImage(this.overlayImages[th.skin.overlays.indexOf(o)], o.x, o.y, o.w, o.h);
+      this.layers = { k, under: under.c, over: th.drawOverlay || ovs.length ? over.c : null };
       return;
     }
 
@@ -235,9 +238,11 @@ export class Renderer {
     for (const x of g.balls) if (x.mode === 'free' || x.mode === 'plunger') this._drawBall(ctx, x.x, x.y, 1, 0);
     // balls up on a ramp (or stopped in the castle): their shadow falls on the playfield below the ramp art
     for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden && (x.z || 0) >= 0) this._drawShadow(ctx, x.x, x.y, x.z || 0);
+    const raisedBall = (x) => this._drawBall(ctx, x.x, x.y, Math.max(0.35, 1 + 0.26 * (x.z || 0)), Math.max(0, x.z || 0), true);
+    for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden && x.under) raisedBall(x); // passing under the overlay art
     if (this.layers.over) ctx.drawImage(this.layers.over, 0, 0, T.width, T.height);
     this._drawRampFlash(ctx);
-    for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden) this._drawBall(ctx, x.x, x.y, Math.max(0.35, 1 + 0.26 * (x.z || 0)), Math.max(0, x.z || 0), true); // z < 0: sinking into a hole
+    for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden && !x.under) this._drawBall(ctx, x.x, x.y, Math.max(0.35, 1 + 0.26 * (x.z || 0)), Math.max(0, x.z || 0), true); // z < 0: sinking into a hole
   }
 
   _glow(ctx, x, y, r, color, alpha = 1) {

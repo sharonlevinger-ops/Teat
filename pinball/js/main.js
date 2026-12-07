@@ -595,6 +595,12 @@ async function boot() {
       img.onerror = () => res(null);
       img.src = skin.image;
     });
+    renderer.overlayImages = await Promise.all((skin.overlays || []).map((o) => new Promise((res) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = () => res(null);
+      img.src = o.image;
+    })));
   }
   resize();
   // Wait (briefly) for the display font so table labels use it.

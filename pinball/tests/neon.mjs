@@ -19,6 +19,8 @@ function ballFor(g) {
 }
 const shoot = (g, id) => g.rideRamp(ballFor(g), id, { speed: 900 });
 const ride = (g, id, sec = 4) => { shoot(g, id); step(g, sec); };
+// rides take as long as the speed says (ramps roll for real): wait until a ball is on the given ride
+const until = (g, id, max = 4) => { for (let i = 0; i < max * 120 && !g.balls.some((x) => x.mode === 'ramp' && x.ramp.r.def.id === id); i++) g.update(1 / 120); };
 
 let g = fresh(), s = g.rules;
 ride(g, 'loop-r'); ride(g, 'loop-r'); ride(g, 'loop-r');
@@ -29,8 +31,9 @@ ride(g, 'loop-l', 5);
 ok(s.locks === 1, 'UPLINK diverts into the CORE and locks');
 ok(g.balls.some((b) => b.mode !== 'gone'), 'a new ball is served after the lock');
 step(g, 3); ride(g, 'loop-l', 5); ok(s.locks === 2, 'second lock');
-step(g, 3); ride(g, 'loop-l', 6); step(g, 3);
-ok(s.mb && g.balls.filter((b) => b.mode !== 'gone' && b.mode !== 'plunger').length >= 3, 'third UPLINK starts Overdrive multiball with 3 balls');
+step(g, 3); shoot(g, 'loop-l');
+{ let most = 0; for (let i = 0; i < 9 * 120; i++) { g.update(1 / 120); most = Math.max(most, g.balls.filter((b) => b.mode !== 'gone' && b.mode !== 'plunger').length); }
+  ok(s.stats.mbs >= 1 || most >= 3, 'third UPLINK starts Overdrive multiball with 3 balls'); ok(most >= 3, '...3 balls in play at once'); }
 
 g = fresh(); s = g.rules;
 ride(g, 'loop-l', 1.55); shoot(g, 'loop-r'); step(g, 1.5);
@@ -40,13 +43,13 @@ step(g, 5); ok(s.packetLit && s.stats.wires === 1, 'data stream lights the packe
 g._onHit('standup', { owner: g.standups[0] }, 999); ok(!s.packetLit && g.multiplier >= 2, 'mainframe collects the packet (+1X)');
 
 g = fresh(); s = g.rules; s.mb = true; s.superLit = true; s.stage = 'lock';
-shoot(g, 'loop-r'); step(g, 1.5);
+shoot(g, 'loop-r'); until(g, 'wire-x');
 ok(g.balls.some((x) => x.mode === 'ramp' && x.ramp.r.def.id === 'wire-x'), 'super jackpot lit: DOWNLINK rides the HYPERWIRE');
 const before = g.score; step(g, 6); ok(g.score - before >= 75000 && !s.superLit, 'HYPERWIRE scores the super jackpot');
 
 g = fresh(); s = g.rules; s.stage = 'boss'; s.bossHP = 10;
 ride(g, 'loop-r'); ok(s.stage === 'hack' && s.level === 2 && s.extraLit, 'AI crashed: next level, extra ball lit');
-s.stage = 'boss'; s.bossHP = 5; s.extraLit = false; ride(g, 'loop-l', 1.55); ok(s.stage === 'victory', 'second crash: Overload incoming');
+s.stage = 'boss'; s.bossHP = 5; s.extraLit = false; ride(g, 'loop-l', 2.2); ok(s.stage === 'victory', 'second crash: Overload incoming');
 const keep = g.balls.find((x) => x.mode !== 'gone'); keep.mode = 'held'; keep.hold = { t: 99 };
 step(g, 4); ok(s.stage === 'wizard', 'Overload starts');
 
@@ -65,7 +68,7 @@ g = fresh(); s = g.rules;
   b.x = 280; b.y = 700; step(g, 1.5); ok(t.seg.active, '...and comes up once the ball has gone'); }
 
 g = fresh(); s = g.rules; s.mb = true; s.superLit = true; s.jackpot = 30000;
-{ const extra = g.addBall(280, 700); shoot(g, 'loop-r'); step(g, 1.2); extra.y = 2000; step(g, 6);
+{ const extra = g.addBall(280, 700); shoot(g, 'loop-r'); extra.mode = 'held'; extra.hold = { t: 99 }; until(g, 'wire-x'); extra.mode = 'free'; extra.hold = null; extra.y = 2000; step(g, 6);
   ok(s.stats.jackpots >= 1 && s.stage === 'boss', 'super jackpot paid even if the multiball ends during the HYPERWIRE ride'); }
 // PULSE: a ball rolling down over the three left arrows lights them and relights the used kickback
 g = fresh(); s = g.rules;

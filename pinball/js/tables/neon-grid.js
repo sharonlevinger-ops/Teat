@@ -14,14 +14,16 @@ const OUTER_DOWN = [[418, 275], [440, 273], [462, 283], [478, 305], [487, 345], 
 // the wire curl at the top of the horseshoe, then the wireform round the left side
 const CURL = [[305, 247], [299, 232], [293, 217], [281, 208], [263, 212], [246, 223], [215, 235], [186, 253], [156, 276],
   [124, 304], [101, 339], [88, 380], [74, 418]];
-const WIRE_LEFT = [[66, 448], [62, 490], [62, 540], [62, 590], [70, 630], [88, 668], [94, 704], [99, 735], [101, 758]];
+const WIRE_LEFT = [[66, 448], [62, 490], [62, 540], [62, 590], [70, 630], [88, 668], [94, 704], [99, 735], [101, 754], [101, 770]];
 // the long diagonal wire across the playfield to the right inlane (HYPERWIRE)
 const WIRE_DIAG = [[81, 437], [98, 459], [150, 477], [202, 499], [249, 525], [296, 547], [347, 580], [398, 607], [438, 622],
-  [453, 642], [454, 680], [448, 714], [450, 742]];
+  [453, 642], [454, 680], [448, 714], [447, 744], [442, 758], [440, 770]];
 // out of the bottom of the CORE and down the S-shaped wires to the right inlane
-const S_WIRE = [[493, 520], [493, 556], [484, 574], [476, 598], [465, 625], [451, 649], [452, 680], [447, 705], [449, 730], [446, 752]];
+const S_WIRE = [[493, 520], [493, 556], [484, 574], [476, 598], [465, 625], [451, 649], [452, 680], [447, 705], [448, 730], [443, 752], [440, 770]];
 
 const HIDE_CORE = [468, 468, 530, 596];   // inside the CORE machine
+// raised art the horseshoe passes beneath (drawn over the ball by the skin overlays)
+const UNDER_LOOP = [[128, 436, 210, 532], [340, 228, 406, 300]];
 
 const deg = (d) => (d * Math.PI) / 180;
 
@@ -53,7 +55,11 @@ const table = {
   drainY: 1004,
 
   // a smaller table than Dragon & Castle (same feel): lengths and speeds scaled by ~0.78
-  physics: { gravity: 1040, ballRadius: 9.5, maxSpeed: 2250, rollingFriction: 0.05, wallFriction: 0.08 },
+  physics: {
+    gravity: 1040, ballRadius: 9.5, maxSpeed: 2250, rollingFriction: 0.05, wallFriction: 0.08,
+    // ramps and wires roll for real: speed carries over between rails, climbs cost speed, descents add it
+    rampEnergy: { lift: 120000, friction: 70, min: 300, max: 1300 },
+  },
   nudge: { side: 120, up: 145, tiltLimit: 3.2, decay: 0.55 },
 
   plunger: {
@@ -75,7 +81,8 @@ const table = {
     { points: [[150, 498], [138, 530], [120, 580], [103, 626], [92, 664], [80, 694], [55, 720], [52, 790], [51, 864]], r: 4 },
     { points: [[51, 864], [206, 984]], r: 4 },
     // left inlane/outlane separator and the guide onto the flipper; underside of the guide band
-    { points: [guideTo([85, 838], pivotL, FL.r0), [85, 838], [86, 758]], r: 4 },
+    // inlane guides: rounded at the corner like the bent chrome rail, so a ball dropping off a wire rolls on round
+    { points: [guideTo([105, 851.5], pivotL, FL.r0), [105, 851.5], [97, 847], [91, 840], [87, 830], [86, 815], [86, 758]], r: 4 },
     { points: [[85, 838], [80, 848], [166, 910]], r: 4 },
     // left ramp mouth: back wall
     { points: [[147, 448], [150, 498]], r: 4 },
@@ -85,8 +92,8 @@ const table = {
     // top lanes: frame and posts
     { points: [[221, 285], [311, 285]], r: 4 },
     { points: [[221, 285], [221, 342]], r: 3.5 },
-    { points: [[249, 306], [249, 334]], r: 3.5, e: 0.5 },
-    { points: [[280, 306], [280, 334]], r: 3.5, e: 0.5 },
+    { points: [[249, 317], [249, 342]], r: 3.5, e: 0.5 }, // a ball always fits above the posts (no wedging under the frame)
+    { points: [[280, 317], [280, 342]], r: 3.5, e: 0.5 },
     { points: [[311, 285], [311, 342]], r: 3.5 },
     // mainframe tower base (the MAINFRAME target is its front face) down to the right ramp lip
     { points: [[311, 342], [313, 372], [319, 394], [328, 409], [352, 412], [366, 426]], r: 4 },
@@ -103,7 +110,7 @@ const table = {
     { points: [[498, 952], [533, 952]], r: 2 },
     // right apron, separator and guide, guide underside
     { points: [[498, 872], [344, 982]], r: 4 },
-    { points: [guideTo([458, 838], pivotR, FL.r0), [458, 838], [457, 758]], r: 4 },
+    { points: [guideTo([438, 851.5], pivotR, FL.r0), [438, 851.5], [446, 847], [452, 840], [456, 830], [457, 815], [457, 758]], r: 4 },
     { points: [[458, 838], [463, 848], [377, 910]], r: 4 },
   ],
 
@@ -170,38 +177,38 @@ const table = {
       // CORE lock lit: at the top right it switches to the outer lane and drops into the CORE.
       id: 'loop-l', name: 'UPLINK', minSpeed: 430, score: 5000, height: 0.9,
       entry: { x1: 150, x2: 198, y1: 452, y2: 498 },
-      path: LOOP, rise: 0.16, fall: 0.14,
+      path: LOOP, rise: 0.16, fall: 0.14, under: UNDER_LOOP,
       stops: [{ at: [418, 275], t: 0.01, event: 'coreDivert', when: lockLit }],
-      exitVelocity: [-130, 210],
+      exitVelocity: [-130, 210], exitCarry: 0.55, exitMax: 560,
     },
     {
       // right lip: the same horseshoe the other way round. HYPERWIRE lit: at the top it switches
       // onto the wire curl and rides the wireform (left inlane, or the long diagonal for a super jackpot).
       id: 'loop-r', name: 'DOWNLINK', minSpeed: 430, score: 5000, height: 0.9,
       entry: { x1: 376, x2: 430, y1: 495, y2: 540 },
-      path: [...LOOP].reverse(), rise: 0.16, fall: 0.14,
+      path: [...LOOP].reverse(), rise: 0.16, fall: 0.14, under: UNDER_LOOP,
       stops: [{ at: [305, 247], t: 0.01, event: 'wireDivert', when: wireOpen }],
-      exitVelocity: [-60, 180],
+      exitVelocity: [-60, 180], exitCarry: 0.5, exitMax: 480,
     },
     {
       // ride-only: from the horseshoe down the outer lane into the CORE (lock, or extra ball)
-      id: 'core', name: 'CORE', score: 0, silent: true, profile: 'down', startZ: 0.9, fall: 0.45, height: 0.9,
+      id: 'core', name: 'CORE', score: 0, silent: true, profile: 'down', startZ: 1, fall: 0.45, height: 0.9,
       path: OUTER_DOWN, hide: [HIDE_CORE], exitVelocity: [0, 0],
     },
     {
       // ride-only: the CORE lets a ball out of its bottom, down the S-wire to the right inlane
       id: 'release', name: '', score: 0, silent: true, profile: 'down', startZ: 0.55, fall: 0.2,
-      path: S_WIRE, hide: [HIDE_CORE], exitAt: [437, 770], exitVelocity: [-10, 150],
+      path: S_WIRE, hide: [HIDE_CORE], exitVelocity: [-10, 150], exitCarry: 0.85, friction: 200, maxSpeed: 950,
     },
     {
       // ride-only: wire curl -> left wireform -> left inlane
-      id: 'wire-l', name: 'DATA STREAM', score: 2500, silent: false, profile: 'down', startZ: 0.9, fall: 0.12, height: 0.9,
-      path: [...CURL, ...WIRE_LEFT], exitAt: [104, 770], exitVelocity: [0, 150],
+      id: 'wire-l', name: 'DATA STREAM', score: 2500, silent: false, profile: 'down', startZ: 1, fall: 0.12, height: 0.9,
+      path: [...CURL, ...WIRE_LEFT], exitVelocity: [0, 150], exitCarry: 0.85, friction: 220, maxSpeed: 1000,
     },
     {
       // ride-only: wire curl -> HYPERWIRE (the diagonal across the playfield) -> right inlane
-      id: 'wire-x', name: 'HYPERWIRE', score: 5000, silent: false, profile: 'down', startZ: 0.9, fall: 0.1, height: 0.9,
-      path: [...CURL, ...WIRE_DIAG], exitAt: [437, 770], exitVelocity: [0, 150],
+      id: 'wire-x', name: 'HYPERWIRE', score: 5000, silent: false, profile: 'down', startZ: 1, fall: 0.1, height: 0.9,
+      path: [...CURL, ...WIRE_DIAG], exitVelocity: [0, 150], exitCarry: 0.85, friction: 220, maxSpeed: 1000,
     },
     {
       // the plunge: up the glass tube into the CORE (it boots up), up the outer lane, across the top
@@ -210,8 +217,8 @@ const table = {
       entry: { x1: 500, x2: 532, y1: 600, y2: 664 },
       path: [[515, 650], [515, 615], [510, 588], [501, 566], [494, 540], [492, 505], [491, 460], [491, 410], [489, 360], [484, 315],
         [472, 280], [452, 258], [420, 242], [380, 234], [340, 232], [305, 236], [282, 247], [268, 262]],
-      hide: [HIDE_CORE],
-      stops: [{ at: [494, 540], t: 0.35, event: 'coreBoot' }],
+      hide: [HIDE_CORE], under: [[340, 224, 406, 300]],
+      stops: [{ at: [494, 540], t: 0.35, event: 'coreBoot' }], kickOut: 1150, // the CORE fires it on up the lane
       profile: 'tunnel', height: 0.9,
       exitAt: (g) => {
         const k = Math.max(0, Math.min(1, (g.lastLaunchPower - 0.6) / 0.4));
@@ -252,6 +259,11 @@ const table = {
       image: 'assets/neon-grid.jpg',
       hide: ['walls', 'slings', 'bumpers', 'ramps', 'lanes', 'standups', 'saucerHole', 'plunger', 'labels', 'posts', 'drops'],
       anchors: { launch: [499, 890, 534, 975] },
+      // cut-outs of raised art: the diagonal wireform over the playfield, the tower roof over the horseshoe
+      overlays: [
+        { image: 'assets/neon/over-wires.png', x: 78, y: 436, w: 368, h: 204 },
+        { image: 'assets/neon/over-tower.png', x: 342, y: 232, w: 62, h: 82 },
+      ],
     },
     ball: { light: '#ffffff', mid: '#b9c4d6', dark: '#2a2f45', tint: 'rgba(255,80,220,0.28)' },
     flipper: { body: '#e8ecf6', rubber: '#ff2fb4', trim: '#5ff3ff' },
