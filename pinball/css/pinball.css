@@ -302,3 +302,9 @@ button:disabled, button[aria-disabled="true"] { cursor: default; opacity: 0.45; 
 #coach.at-top { left: 50%; top: 92px; transform: translateX(-50%); }
 @keyframes coachIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes coachPulse { from { box-shadow: 0 0 6px rgba(255,200,90,0.4); } to { box-shadow: 0 0 20px rgba(255,200,90,0.9); } }
+
+/* empty high-score list, rules toggle (pause), initials hint */
+.hs b.hs-empty { font-size: 13px; letter-spacing: 2px; opacity: 0.75; margin-top: 4px; }
+.rules-btn { margin-top: 12px; }
+.rules-box[hidden] { display: none; }
+.initials::placeholder { color: rgba(255,243,207,0.25); }

@@ -125,4 +125,6 @@ html, body { background: radial-gradient(ellipse at 50% 0%, #1a1240 0%, #0a0820 
 .help .steps { margin: 4px 0 0; padding-inline-start: 22px; }
 .help .steps li { margin: 4px 0; }
 .help .steps li::marker { color: var(--pink); font-weight: 700; }
-.help bdi { unicode-bidi: isolate; }
+.help bdi { unicode-bidi: isolate; white-space: nowrap; } /* an English term never splits across lines */
+.initials::placeholder { color: rgba(232,251,255,0.22); }
+.hs b.hs-empty { color: var(--pink); text-shadow: 0 0 8px rgba(255,79,216,0.5); }

@@ -112,7 +112,7 @@ function addTop(m, n, sc) {
 function topHtml(m, marks = []) {
   const l = topList(m);
   const title = `${m === 'tournament' ? 'TOURNAMENT · ' : ''}HIGH SCORES`;
-  if (!l.length) return `<div class="hs">${title}<b>—</b></div>`;
+  if (!l.length) return `<div class="hs">${title}<b class="hs-empty">PLAY TO SET ONE</b></div>`;
   return `<div class="top"><div class="top-lbl">${title}</div>${l.map((e, i) => `<div class="${marks.includes(i) ? 'new' : ''}"><i>${i + 1}</i><span>${e.n}</span><b>${fmt(e.s)}</b></div>`).join('')}</div>`;
 }
 
@@ -254,13 +254,15 @@ function updateHud() {
 }
 
 let shownQuest = '', shownCombo = -1, shownHp = -1, intensity = -1;
+// a wrapped quest line breaks only after a " · ", never inside a counter ("RAMPS 0/3") or before a separator
+const questLine = (t) => t.replace(/ (\d+\/\d+)/g, '\u00a0$1').replace(/ · /g, '\u00a0· ');
 function updateQuest() {
   const st = game.state === 'playing' && table.status ? table.status(game, game.rules) : null;
   const key = st ? st.text + '|' + st.tone : '';
   if (key !== shownQuest) {
     shownQuest = key;
     questEl.className = st ? st.tone : 'hidden';
-    if (st) quest.text.textContent = st.text;
+    if (st) quest.text.textContent = questLine(st.text);
   }
   const combo = st?.combo || 0;
   if (combo !== shownCombo) {
@@ -425,6 +427,14 @@ const actions = {
   casual: () => setMode('casual'), tournament: () => setMode('tournament'),
   coach: () => { coachOn = !coachOn; storage.set(coachKey, coachOn ? 'on' : 'off'); setToggle('coach', 'TUTORIAL', coachOn); },
   menu: () => { stopAnnouncements(); clearMessages(); showStart(); },
+  rules: () => {
+    const box = overlay.querySelector('#pause-rules'), btn = overlay.querySelector('[data-act=rules]');
+    if (!box || !btn) return;
+    box.hidden = !box.hidden;
+    btn.setAttribute('aria-expanded', String(!box.hidden));
+    btn.textContent = box.hidden ? 'RULES' : 'HIDE RULES';
+    if (!box.hidden) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  },
   sound: () => {
     sfx.setEnabled(!sfx.enabled); storage.set('pinball.sound', sfx.enabled ? 'on' : 'off');
     if (!sfx.enabled) window.speechSynthesis?.cancel();
@@ -504,7 +514,8 @@ function pause() {
         ${toggleHtml('voice', 'VOICE', voiceOn)}
       </div>
       ${dailyHtml()}
-      ${help}
+      <button type="button" class="btn rules-btn" data-act="rules" aria-expanded="false" aria-controls="pause-rules">RULES</button>
+      <div id="pause-rules" class="rules-box" hidden>${help}</div>
     </div>`);
 }
 // Game over: every player whose score makes the top 5 enters initials (best score first), then the table.
@@ -540,7 +551,7 @@ function promptInitials(q, multi, done) {
       <div class="final">${fmt(q.sc)}</div>
       <div class="players-lbl">ENTER YOUR INITIALS</div>
       <input id="initials" class="initials" maxlength="3" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
-        enterkeyhint="done" aria-label="Initials" value="${cleanName(storage.get('pinball.initials'))}">
+        enterkeyhint="done" aria-label="Initials" placeholder="AAA" value="${cleanName(storage.get('pinball.initials'))}">
       <button type="button" class="big-btn" data-act="saveInitials">SAVE</button>
     </div>`);
   const el = overlay.querySelector('#initials');
