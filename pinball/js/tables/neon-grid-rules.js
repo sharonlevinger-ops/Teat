@@ -52,6 +52,7 @@ export const rules = {
         if (d.event === 'coreDivert' && d.ball) g.rideRamp(d.ball, 'core', { speed: Math.max(500, d.ball.ramp?.speed ?? 700) });
         else if (d.event === 'wireDivert' && d.ball) {
           const hyper = s.mb && s.superLit;
+          d.ball.superRide = hyper; // the super jackpot is paid at the end even if the multiball ends meanwhile
           g.rideRamp(d.ball, hyper ? 'wire-x' : 'wire-l', { speed: Math.max(560, d.ball.ramp?.speed ?? 700) });
           s.fx.wire = g.time;
           g.emit('sfx', { name: 'wire' });
@@ -64,6 +65,7 @@ export const rules = {
 
       case 'ramp':
         if (d.id === 'launch') { s.skillUntil = g.time + 1.6; break; }
+        if (g.tilted) break; // tilted: a ramp still rides (the ball is dead), but scores and advances nothing
         if (d.id === 'release') break;
         if (d.id === 'core') { ballInCore(g, s, d.ball); break; }
         if (d.id === 'wire-l' || d.id === 'wire-x') { wireRide(g, s, d); break; }
@@ -183,7 +185,8 @@ function majorShot(g, s, id, name, { quiet = false, super: sup = false } = {}) {
     s.fx.grid = g.time;
     if (s.hacks >= 2 + s.level) {
       s.hacks = 0; s.stage = 'firewall';
-      g.dropBanks.forEach((b) => g._resetBank?.(b));
+      // targets come back up only once no ball is on them (else one pops up under a ball and fires it off)
+      g.dropBanks.forEach((b) => g._tryResetBank(b));
       g.award(10000 * s.level);
       later(g, s, 0.9, () => g.message('GRID HACKED! FIREWALL ONLINE', { big: true, say: 'Grid hacked. Firewall online!' }));
     }
@@ -277,10 +280,12 @@ function coreTilted(g, s, ball) {
 function wireRide(g, s, d) {
   s.fx.wire = g.time;
   s.ball.wires++; s.stats.wires++;
-  majorShot(g, s, 'loop-r', 'DOWNLINK', { quiet: true, super: d.id === 'wire-x' && s.mb && s.superLit });
+  const sup = d.id === 'wire-x' && !!d.ball?.superRide;
+  if (d.ball) d.ball.superRide = false;
+  majorShot(g, s, 'loop-r', 'DOWNLINK', { quiet: true, super: sup });
   if (d.id === 'wire-x') {
     s.stats.hyper++;
-    if (s.mb && s.superLit) {
+    if (sup) {
       s.superLit = false; s.ball.jackpots++; s.stats.jackpots++;
       const v = s.jackpot * 3;
       g.award(v, 'SUPER JACKPOT');

@@ -269,6 +269,8 @@ const table = {
       release: 'assets/neon/sfx/release.mp3', glitch: 'assets/neon/sfx/glitch.mp3', crash: 'assets/neon/sfx/crash.mp3',
       wire: 'assets/neon/sfx/wire.mp3',
     },
+    // synth stand-ins while a sample is still loading
+    sampleFallback: { boot: 'launch', zap: 'ramp', lock: 'saucer', release: 'launch', glitch: 'drop', crash: 'drain', wire: 'clack' },
     voice: {
       dir: 'assets/neon/voice',
       lines: ['Welcome to Neon Grid', 'Ball saved', 'Game over', 'Shoot again!', 'Skill shot!', 'Grid hacked. Firewall online!',

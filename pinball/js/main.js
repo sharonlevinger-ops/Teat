@@ -340,7 +340,10 @@ game.on((type, d) => {
       if (d.name === 'bridge') {
         if (!sfx.sample('chain', 0.8)) sfx.play('drop');
         if (!sfx.sample('thud', 0.9, 0.55)) setTimeout(() => { if (!game.paused) sfx.play('clack'); }, 450);
-      } else sfx.sample(d.name, d.name === 'roar' ? 0.9 : 0.75);
+      } else if (!sfx.sample(d.name, d.name === 'roar' ? 0.9 : 0.75)) {
+        const fb = table.theme.sampleFallback?.[d.name]; // not decoded yet (first seconds, slow network): a synth stand-in
+        if (fb) sfx.play(fb);
+      }
       break;
     case 'score': if (/JACKPOT|SLAIN|CRASHED/.test(d.label || '')) renderer.shake = Math.max(renderer.shake, /SUPER|SLAIN|CRASHED/.test(d.label) ? 1.3 : 0.8); break;
     case 'saucer': sfx.play('saucer'); break;
@@ -365,7 +368,9 @@ game.on((type, d) => {
 const coachEl = document.createElement('div');
 coachEl.id = 'coach'; coachEl.className = 'hidden'; coachEl.setAttribute('aria-live', 'polite');
 stage.appendChild(coachEl);
-let coachOn = storage.get('pinball.coach') !== 'off';
+// each game has its own tutorial (Dragon & Castle keeps the key it always had)
+const coachKey = table.id === 'dragon-castle' ? 'pinball.coach' : `pinball.coach.${table.id}`;
+let coachOn = storage.get(coachKey) !== 'off';
 let coach = null; // { step, t, seen }
 const COACH = {
   launch: { he: 'החזיקו את LAUNCH ושחררו. ככל שמחזיקים יותר, השיגור חזק יותר', en: 'HOLD LAUNCH · RELEASE', at: 'at-launch', max: 0 },
@@ -379,7 +384,7 @@ function coachShow(step) {
   coachEl.className = 'show ' + c.at;
   coachEl.innerHTML = `<b dir="rtl" lang="he">${c.he}</b><small>${c.en}</small>`;
 }
-function coachDone() { coachShow(null); coachOn = false; storage.set('pinball.coach', 'off'); }
+function coachDone() { coachShow(null); coachOn = false; storage.set(coachKey, 'off'); }
 function coachTick(dt) {
   if (!coach) return;
   coach.t += dt;
@@ -418,7 +423,7 @@ const actions = {
   resume: () => { closeOverlay(); game.paused = false; sfx.setMusicPaused(false); },
   restart: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.setMusicPaused(false); game.start(playerCount, { mode }); },
   casual: () => setMode('casual'), tournament: () => setMode('tournament'),
-  coach: () => { coachOn = !coachOn; storage.set('pinball.coach', coachOn ? 'on' : 'off'); setToggle('coach', 'TUTORIAL', coachOn); },
+  coach: () => { coachOn = !coachOn; storage.set(coachKey, coachOn ? 'on' : 'off'); setToggle('coach', 'TUTORIAL', coachOn); },
   menu: () => { stopAnnouncements(); clearMessages(); showStart(); },
   sound: () => {
     sfx.setEnabled(!sfx.enabled); storage.set('pinball.sound', sfx.enabled ? 'on' : 'off');

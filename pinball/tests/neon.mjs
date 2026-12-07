@@ -52,4 +52,19 @@ step(g, 4); ok(s.stage === 'wizard', 'Overload starts');
 
 g = fresh(); s = g.rules; s.stage = 'lock'; s.lockLit = true; g.tilted = true;
 ride(g, 'loop-l', 6); ok(s.locks === 0, 'tilted: nothing locks');
+
+// ---- QA regressions ----
+g = fresh(); s = g.rules; g.tilted = true;
+ride(g, 'loop-r', 1.6); ok(s.hacks === 0 && s.stats.ramps === 0, 'tilted: a ramp ride advances nothing');
+
+g = fresh(); s = g.rules;
+{ const t = g.dropBanks[0].targets[1]; g.dropBanks[0].targets.forEach((x) => g._onHit('drop', x.seg, 999));
+  const b = g.balls[0]; b.mode = 'held'; b.hold = { t: 99 }; b.x = (t.def.a[0] + t.def.b[0]) / 2; b.y = (t.def.a[1] + t.def.b[1]) / 2;
+  s.hacks = 2; g.emit('ramp', { id: 'loop-r', name: 'DOWNLINK', ball: g.addBall(280, 600) });
+  ok(s.stage === 'firewall' && !t.seg.active, 'firewall stage: a target with a ball on it stays down');
+  b.x = 280; b.y = 700; step(g, 1.5); ok(t.seg.active, '...and comes up once the ball has gone'); }
+
+g = fresh(); s = g.rules; s.mb = true; s.superLit = true; s.jackpot = 30000;
+{ const extra = g.addBall(280, 700); shoot(g, 'loop-r'); step(g, 1.2); extra.y = 2000; step(g, 6);
+  ok(s.stats.jackpots >= 1 && s.stage === 'boss', 'super jackpot paid even if the multiball ends during the HYPERWIRE ride'); }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -139,9 +139,11 @@ function drawTrails(ctx, g) {
     if (!tr) { tr = []; trails.set(b, tr); }
     if (b.mode !== 'free' && b.mode !== 'ramp') { tr.length = 0; continue; }
     if (b.hidden) { tr.length = 0; continue; }
+    // the trail covers the last 70 ms of travel (same length at 60 and 120 Hz)
     const last = tr[tr.length - 1];
-    if (!last || Math.hypot(b.x - last[0], b.y - last[1]) > 1.5) tr.push([b.x, b.y]);
-    if (tr.length > 9) tr.shift();
+    if (!last || Math.hypot(b.x - last[0], b.y - last[1]) > 1.5) tr.push([b.x, b.y, g.time]);
+    while (tr.length && g.time - tr[0][2] > 0.07) tr.shift();
+    if (tr.length > 16) tr.shift();
     const sp = b.mode === 'ramp' ? (b.rampSpeed || 0) : Math.hypot(b.vx, b.vy);
     const a = Math.min(1, Math.max(0, (sp - 700) / 900));
     if (a <= 0 || tr.length < 3) continue;
