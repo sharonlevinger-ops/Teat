@@ -298,15 +298,23 @@ const table = {
       title: ['NEON', 'GRID'], joiner: '', sub: 'PINBALL', welcome: 'Welcome to Neon Grid', font: 'Orbitron',
       coachAim: { he: 'כוונו לשתי הרמפות (השמאלית והימנית). השורה למעלה אומרת מה המטרה הבאה', en: 'SHOOT THE GLOWING RAMPS' },
       help: `
-        <div><b>פליפר שמאל/ימין</b> — נגיעה בחצי השמאלי/הימני של המסך (אפשר את שניהם יחד)</div>
-        <div><b>שיגור</b> — החזקה על LAUNCH (או על הצד הימני) ושחרור. הכדור עולה בצינור, עובר ב-CORE וחוצה את החלק העליון. כוח השיגור בוחר מסלול: הנתיב המהבהב = Skill Shot</div>
-        <div><b>Nudge</b> — החלקה מהירה של אצבע כלפי מעלה. יותר מדי = TILT</div>
-        <div><b>הרמפות</b> — הפרסה הכרומית: <b>UPLINK</b> מהפתח השמאלי ו-<b>DOWNLINK</b> מהפתח הימני. החליפו צד תוך 7 שניות כדי לפתוח את המסילה (<b>DATA STREAM</b>)</div>
-        <div><b>המסע</b> — 💻 פרצו את הרשת (זריקות לרמפות) ← 🧱 הפילו את 3 מטרות ה-FIREWALL ← 🔒 UPLINK נועל כדור ב-CORE (פעמיים) ← השלישית: <b>Overdrive Multiball</b> (Jackpot בכל רמפה, Super Jackpot דרך ה-<b>HYPERWIRE</b> האלכסוני) ← 🤖 הפילו את ה-AI (מכות ב-MAINFRAME, ברמפות ובמטרות) ← מה-AI השני: ⚡ <b>Overload</b></div>
-        <div><b>N-E-O</b> — שלושת הנתיבים למעלה: מכפיל, ובמולטיבול מדליקים Add-a-Ball ב-UPLINK. הפליפרים מזיזים את הנתיב הדולק</div>
-        <div><b>PULSE</b> — שלושת החצים הכחולים משמאל: הכדור שעובר עליהם מדליק אותם. כל השלושה = Kickback נדלק מחדש (שמאלי קודם), ואם שניהם כבר דולקים: בונוס SURGE</div>
-        <div><b>Tournament</b> — Ball save של 8 שניות, ה-Kickbacks נדלקים מחדש רק בהשלמת N-E-O, וטבלת שיאים נפרדת</div>
-        <div><b>קומבו</b> — זריקות רצופות תוך 4 שניות, הפרס גדל בריבוע. <b>Extra Ball</b> נדלק ב-UPLINK אחרי הפלת ה-AI או 15 רמפות</div>`,
+        <div><b>פליפרים</b> נגיעה בחצי השמאלי או הימני של המסך (אפשר את שניהם יחד)</div>
+        <div><b>שיגור</b> החזקה על <bdi>LAUNCH</bdi> (או על הצד הימני) ושחרור. הכדור עולה בצינור, עובר ב-<bdi>CORE</bdi> וחוצה את החלק העליון. כוח השיגור בוחר נתיב, והנתיב המהבהב הוא <bdi>Skill Shot</bdi></div>
+        <div><b><bdi>Nudge</bdi></b> החלקה מהירה של אצבע כלפי מעלה. יותר מדי מוביל ל-<bdi>TILT</bdi></div>
+        <div><b>הרמפות</b> הפרסה הכרומית: <bdi><b>UPLINK</b></bdi> מהפתח השמאלי ו-<bdi><b>DOWNLINK</b></bdi> מהפתח הימני. החליפו צד תוך 7 שניות כדי לפתוח את המסילה (<bdi><b>DATA STREAM</b></bdi>)</div>
+        <div><b>המסע</b>
+          <ol class="steps">
+            <li>💻 פרצו את הרשת (זריקות לרמפות)</li>
+            <li>🧱 הפילו את 3 מטרות ה-<bdi>FIREWALL</bdi></li>
+            <li>🔒 <bdi>UPLINK</bdi> נועל כדור ב-<bdi>CORE</bdi> (פעמיים). השלישית מפעילה <bdi><b>Overdrive Multiball</b></bdi>: <bdi>Jackpot</bdi> בכל רמפה, <bdi>Super Jackpot</bdi> דרך ה-<bdi><b>HYPERWIRE</b></bdi> האלכסוני</li>
+            <li>🤖 הפילו את ה-<bdi>AI</bdi> (מכות ב-<bdi>MAINFRAME</bdi>, ברמפות ובמטרות)</li>
+            <li>⚡ מה-<bdi>AI</bdi> השני: <bdi><b>Overload</b></bdi></li>
+          </ol>
+        </div>
+        <div><b><bdi>N-E-O</bdi></b> שלושת הנתיבים למעלה: מכפיל, ובמולטיבול מדליקים <bdi>Add-a-Ball</bdi> ב-<bdi>UPLINK</bdi>. הפליפרים מזיזים את הנתיב הדולק</div>
+        <div><b><bdi>PULSE</bdi></b> שלושת החצים הכחולים משמאל: הכדור שעובר עליהם מדליק אותם. כל השלושה מדליקים מחדש <bdi>Kickback</bdi> (השמאלי קודם), ואם שניהם כבר דולקים מקבלים בונוס <bdi>SURGE</bdi></div>
+        <div><b><bdi>Tournament</bdi></b> <bdi>Ball save</bdi> של 8 שניות, ה-<bdi>Kickbacks</bdi> נדלקים מחדש רק בהשלמת <bdi>N-E-O</bdi>, וטבלת שיאים נפרדת</div>
+        <div><b>קומבו</b> זריקות רצופות תוך 4 שניות, והפרס גדל בריבוע. <bdi><b>Extra Ball</b></bdi> נדלק ב-<bdi>UPLINK</bdi> אחרי הפלת ה-<bdi>AI</bdi> או 15 רמפות</div>`,
     },
   },
 };

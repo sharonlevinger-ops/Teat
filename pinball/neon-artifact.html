@@ -1,5 +1,6 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>Neon Grid Pinball</title>
+<meta name="app-version" content="neon-ui 1.1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
@@ -27,7 +28,7 @@
     <div id="quest"><div class="q-row"><span class="q-text"></span><b class="q-combo"></b></div><div class="q-hp"><i></i></div></div>
     <div id="bonus"></div>
   </main>
-  <div id="overlay" class="hidden"></div>
+  <div id="overlay" class="hidden" role="dialog" aria-modal="true" aria-label="Neon Grid menu"></div>
   <div id="rotate" dir="rtl" lang="he"><div>⟲</div><p>סובבו את האייפון לאורך כדי לשחק</p></div>
 </div>
 <script>document.documentElement.dataset.table = 'neon-grid';</script>

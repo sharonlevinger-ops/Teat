@@ -103,3 +103,26 @@ html, body { background: radial-gradient(ellipse at 50% 0%, #1a1240 0%, #0a0820 
 #coach.at-launch::after { border-top-color: var(--cyan); }
 @keyframes coachPulse { from { box-shadow: 0 0 6px rgba(95,243,255,0.4); } to { box-shadow: 0 0 20px rgba(255,79,216,0.9); } }
 #rotate { background: #05060f; color: var(--cyan); }
+
+/* ---------- UI polish (v1.1) ---------- */
+/* settings toggles: one line on every iPhone width ("SOUND: ON" used to wrap at 375-390px) */
+.toggles .btn { white-space: nowrap; font-size: 11px; letter-spacing: 0.5px; padding: 11px 2px; }
+.toggles.one .btn { font-size: 13px; letter-spacing: 1.5px; } /* the single TUTORIAL toggle has room */
+
+/* menu sections: a quiet divider between the play controls, the daily challenges and the rules */
+.daily, .help { border-top: 1px solid rgba(95,243,255,0.16); padding-top: 12px; }
+.daily { margin-top: 16px; }
+
+/* rules: one scannable block per topic instead of a dense paragraph */
+.help { font-size: 14px; line-height: 1.55; }
+.help > div {
+  margin: 8px 0; padding: 8px 10px;
+  background: rgba(95,243,255,0.05);
+  border-inline-start: 2px solid rgba(95,243,255,0.55);
+  border-radius: 6px;
+}
+.help > div > b:first-child { display: block; margin-bottom: 2px; font-size: 13px; color: var(--cyan); }
+.help .steps { margin: 4px 0 0; padding-inline-start: 22px; }
+.help .steps li { margin: 4px 0; }
+.help .steps li::marker { color: var(--pink); font-weight: 700; }
+.help bdi { unicode-bidi: isolate; }
