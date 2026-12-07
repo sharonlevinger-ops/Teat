@@ -67,4 +67,13 @@ g = fresh(); s = g.rules;
 g = fresh(); s = g.rules; s.mb = true; s.superLit = true; s.jackpot = 30000;
 { const extra = g.addBall(280, 700); shoot(g, 'loop-r'); step(g, 1.2); extra.y = 2000; step(g, 6);
   ok(s.stats.jackpots >= 1 && s.stage === 'boss', 'super jackpot paid even if the multiball ends during the HYPERWIRE ride'); }
+// PULSE: a ball rolling down over the three left arrows lights them and relights the used kickback
+g = fresh(); s = g.rules;
+{ const kL = g.kickbacks.find((k) => k.def.id === 'kickL'); kL.lit = false;
+  const b = ballFor(g); b.x = 163; b.y = 572; b.vx = -95; b.vy = 230;
+  let lit = 0; for (let i = 0; i < 60; i++) { g.update(1 / 120); lit = Math.max(lit, g.lanes.filter((l) => l.def.group === 'pulse' && l.lit).length); }
+  ok(lit === 3 && kL.lit, 'PULSE: rolling over all three arrows relights the left kickback');
+  ok(!s.skillArmed || g.lanes.filter((l) => l.def.group === 'top').every((l) => !l.lit), 'PULSE rollovers do not touch N-E-O');
+  const sc = g.score; for (const l of g.lanes.filter((l) => l.def.group === 'pulse')) g._laneRollover(l);
+  ok(g.score - sc >= 5000, 'PULSE with both kickbacks lit pays the SURGE bonus'); }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

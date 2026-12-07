@@ -294,7 +294,7 @@ export class Renderer {
     const th = this.T.theme;
     for (const l of this.game.lanes) {
       const { x, y, label } = l.def;
-      if (this.hide.has('lanes')) { if (l.lit) this._glow(ctx, x, y, 22, th.lane.on, 0.8); continue; }
+      if (this.hide.has('lanes')) { if (l.lit) this._glow(ctx, x, y, l.def.glow ?? 22, l.def.color || th.lane.on, 0.8); continue; }
       ctx.save();
       if (l.lit) { ctx.shadowColor = th.lane.on; ctx.shadowBlur = 18; }
       ctx.fillStyle = l.lit ? th.lane.on : th.lane.off;

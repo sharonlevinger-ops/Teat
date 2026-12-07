@@ -73,6 +73,7 @@ export const rules = {
         break;
 
       case 'lane':
+        if (d.group !== 'top') break;
         if (g.time < s.skillUntil && s.skillArmed) {
           s.skillUntil = 0; s.skillArmed = false;
           const idx = g.lanes.findIndex((l) => l.def.id === d.id);
@@ -83,6 +84,7 @@ export const rules = {
         g.rotateLanes('top', d.side === 'right' ? 1 : -1);
         break;
       case 'lanesComplete':
+        if (d.group === 'pulse') { pulseComplete(g, s); break; }
         g.addMultiplier(1); g.award(2000); s.fx.grid = g.time;
         if (s.mb && s.stage !== 'wizard' && !s.addUsed && !s.addLit) {
           s.addLit = true;
@@ -322,6 +324,22 @@ function jackpot(g, s) {
     s.superLit = true;
     later(g, s, 1.4, () => g.message('SUPER JACKPOT LIT · DOWNLINK', { big: true, say: 'Super jackpot is lit' }));
   }
+}
+
+/** PULSE complete: relight a used kickback (left first), else a SURGE bonus. */
+function pulseComplete(g, s) {
+  s.fx.pulse = g.time;
+  const k = g.kickbacks.find((x) => !x.lit);
+  if (k) {
+    k.lit = true; k.flash = 0.8; g._saveKicks?.();
+    g.award(2500);
+    g.message(`KICKBACK ${k.def.id === 'kickL' ? 'LEFT' : 'RIGHT'} RELIT`, { big: true, say: 'Kickback relit' });
+  } else {
+    g.award(5000 * s.level, 'SURGE');
+    g.message(`PULSE SURGE +${fmt(5000 * s.level * g.multiplier)}`, { big: true });
+  }
+  g.emit('sfx', { name: 'zap' });
+  if (s.stage === 'boss') damage(g, s, 8);
 }
 
 function damage(g, s, n, quiet = false) {

@@ -155,6 +155,10 @@ const table = {
     { id: 'N', group: 'top', x: 234, y: 324, r: 10, score: 300, label: 'N' },
     { id: 'E', group: 'top', x: 265, y: 324, r: 10, score: 300, label: 'E' },
     { id: 'O', group: 'top', x: 296, y: 324, r: 10, score: 300, label: 'O' },
+    // PULSE: the three painted arrows on the left (rollovers): all three relight a kickback
+    { id: 'P1', group: 'pulse', x: 156, y: 593, r: 12, score: 500, color: '#7ff8ff', glow: 24 },
+    { id: 'P2', group: 'pulse', x: 145, y: 618, r: 12, score: 500, color: '#7ff8ff', glow: 24 },
+    { id: 'P3', group: 'pulse', x: 134, y: 646, r: 12, score: 500, color: '#7ff8ff', glow: 24 },
   ],
 
   saucers: [],
@@ -235,7 +239,6 @@ const table = {
     // the three arrows under the console: the firewall still standing
     { x: 335, y: 551, style: 'glow', color: '#5ff3ff', lit: (g, s) => s.stage === 'firewall', blink: true },
     // lower inserts: kickback-style ambience
-    { x: 134, y: 647, style: 'glow', color: '#5ff3ff', lit: (g, s) => s.stage === 'hack' },
     { x: 418, y: 652, style: 'glow', color: '#5ff3ff', lit: (g, s) => s.stage === 'hack' },
   ],
 
@@ -276,7 +279,7 @@ const table = {
       lines: ['Welcome to Neon Grid', 'Ball saved', 'Game over', 'Shoot again!', 'Skill shot!', 'Grid hacked. Firewall online!',
         'Firewall down. Lock is lit!', 'Core locked', 'Overdrive multiball!', 'Jackpot!', 'Super jackpot is lit', 'Super jackpot!',
         'Hyperwire!', 'Data stream!', 'Warning. The AI is awake!', 'System crashed!', 'Overload!', 'Extra ball is lit', 'Extra ball!',
-        'Super combo!', 'Tilt!', 'Danger!', 'Second chance!', 'Packet captured!', 'Voice on'],
+        'Super combo!', 'Tilt!', 'Danger!', 'Second chance!', 'Packet captured!', 'Voice on', 'Kickback relit'],
     },
     // what the start menu, help and announcer say for this table
     ui: {
@@ -289,6 +292,7 @@ const table = {
         <div><b>הרמפות</b> — הפרסה הכרומית: <b>UPLINK</b> מהפתח השמאלי ו-<b>DOWNLINK</b> מהפתח הימני. החליפו צד תוך 7 שניות כדי לפתוח את המסילה (<b>DATA STREAM</b>)</div>
         <div><b>המסע</b> — 💻 פרצו את הרשת (זריקות לרמפות) ← 🧱 הפילו את 3 מטרות ה-FIREWALL ← 🔒 UPLINK נועל כדור ב-CORE (פעמיים) ← השלישית: <b>Overdrive Multiball</b> (Jackpot בכל רמפה, Super Jackpot דרך ה-<b>HYPERWIRE</b> האלכסוני) ← 🤖 הפילו את ה-AI (מכות ב-MAINFRAME, ברמפות ובמטרות) ← מה-AI השני: ⚡ <b>Overload</b></div>
         <div><b>N-E-O</b> — שלושת הנתיבים למעלה: מכפיל, ובמולטיבול מדליקים Add-a-Ball ב-UPLINK. הפליפרים מזיזים את הנתיב הדולק</div>
+        <div><b>PULSE</b> — שלושת החצים הכחולים משמאל: הכדור שעובר עליהם מדליק אותם. כל השלושה = Kickback נדלק מחדש (שמאלי קודם), ואם שניהם כבר דולקים: בונוס SURGE</div>
         <div><b>Tournament</b> — Ball save של 8 שניות, ה-Kickbacks נדלקים מחדש רק בהשלמת N-E-O, וטבלת שיאים נפרדת</div>
         <div><b>קומבו</b> — זריקות רצופות תוך 4 שניות, הפרס גדל בריבוע. <b>Extra Ball</b> נדלק ב-UPLINK אחרי הפלת ה-AI או 15 רמפות</div>`,
     },
