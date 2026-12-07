@@ -6,9 +6,17 @@ import { Sfx } from './engine/audio.js';
 import { storage } from './engine/storage.js';
 import dragonCastle from './tables/dragon-castle.js';
 import dragonCastleClassic from './tables/dragon-castle-classic.js';
+import neonGrid from './tables/neon-grid.js';
 
-const TABLES = { [dragonCastle.id]: dragonCastle, [dragonCastleClassic.id]: dragonCastleClassic };
-const table = TABLES[new URLSearchParams(location.search).get('table')] || dragonCastle;
+const TABLES = { [dragonCastle.id]: dragonCastle, [dragonCastleClassic.id]: dragonCastleClassic, [neonGrid.id]: neonGrid };
+// ?table=<id>, or the page's own <html data-table="..."> (each game has its own page)
+const table = TABLES[new URLSearchParams(location.search).get('table')] || TABLES[document.documentElement.dataset.table] || dragonCastle;
+// what the menus and the announcer say for this table (Dragon & Castle's words by default)
+const UI = {
+  titleHtml: 'DRAGON<span>&amp;</span>CASTLE', sub: 'PINBALL', welcome: 'Welcome to Dragon and Castle!', font: 'Cinzel',
+  coachAim: null, help: null, ...(table.theme.ui || {}),
+};
+if (table.theme.ui?.title) UI.titleHtml = `${table.theme.ui.title[0]}<span>${table.theme.ui.joiner ?? ''}</span>${table.theme.ui.title[1]}`;
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('table'), wrap = $('tablewrap');
@@ -20,6 +28,7 @@ const quest = { text: questEl.querySelector('.q-text'), combo: questEl.querySele
 const game = new Game(table);
 const renderer = new Renderer(canvas, game);
 const sfx = new Sfx();
+sfx.profile = table.theme.audio || 'classic';
 sfx.setEnabled(storage.get('pinball.sound') !== 'off');
 sfx.musicEnabled = storage.get('pinball.music') !== 'off';
 let voiceOn = storage.get('pinball.voice') !== 'off';
@@ -323,7 +332,7 @@ game.on((type, d) => {
     case 'rampEnter': sfx.play('clack'); break;
     case 'rampStop':
       if (d.event === 'bridgeBump') { if (!sfx.sample('thud', 0.55)) { sfx.play('wall'); sfx.play('standup'); } } // knocked on the raised bridge
-      else if (d.event !== 'lowerBridge') sfx.play('saucer'); // (lowering plays the 'bridge' effect from the rules)
+      else if (d.event !== 'lowerBridge' && !table.theme.quietStops) sfx.play('saucer'); // (lowering plays the 'bridge' effect from the rules)
       break;
     case 'kickback': sfx.play('launch'); renderer.shake = 0.6; break;
     case 'kickbackLit': showMessage('KICKBACKS LIT'); sfx.play('lane'); break;
@@ -333,7 +342,7 @@ game.on((type, d) => {
         if (!sfx.sample('thud', 0.9, 0.55)) setTimeout(() => { if (!game.paused) sfx.play('clack'); }, 450);
       } else sfx.sample(d.name, d.name === 'roar' ? 0.9 : 0.75);
       break;
-    case 'score': if (/JACKPOT|DRAGON SLAIN/.test(d.label || '')) renderer.shake = Math.max(renderer.shake, /SUPER|SLAIN/.test(d.label) ? 1.3 : 0.8); break;
+    case 'score': if (/JACKPOT|SLAIN|CRASHED/.test(d.label || '')) renderer.shake = Math.max(renderer.shake, /SUPER|SLAIN|CRASHED/.test(d.label) ? 1.3 : 0.8); break;
     case 'saucer': sfx.play('saucer'); break;
     case 'wallHit': sfx.play('wall'); break;
     case 'message': showMessage(d.text, d.big); if (d.big) sfx.play('big'); say(d.say); break;
@@ -361,7 +370,7 @@ let coach = null; // { step, t, seen }
 const COACH = {
   launch: { he: 'החזיקו את LAUNCH ושחררו. ככל שמחזיקים יותר, השיגור חזק יותר', en: 'HOLD LAUNCH · RELEASE', at: 'at-launch', max: 0 },
   flip: { he: 'נגיעה בצד שמאל או ימין של המסך מפעילה את הפליפר. אפשר את שניהם יחד', en: '◀ TAP LEFT · TAP RIGHT ▶', at: 'at-flip', max: 9 },
-  aim: { he: 'כוונו לרמפות שמהבהבות. השורה למעלה אומרת מה המטרה הבאה', en: 'SHOOT THE GLOWING RAMPS', at: 'at-top', max: 8 },
+  aim: { he: UI.coachAim?.he || 'כוונו לרמפות שמהבהבות. השורה למעלה אומרת מה המטרה הבאה', en: UI.coachAim?.en || 'SHOOT THE GLOWING RAMPS', at: 'at-top', max: 8 },
 };
 function coachShow(step) {
   coach = step ? { step, t: 0, seen: new Set() } : null;
@@ -391,7 +400,7 @@ function closeOverlay() {
   if (overlay.contains(document.activeElement)) document.activeElement.blur(); // hidden focus would eat keys
 }
 
-const help = `
+const help = UI.help ? `<div class="help" dir="rtl" lang="he">${UI.help}</div>` : `
   <div class="help" dir="rtl" lang="he">
     <div><b>פליפר שמאל/ימין</b> — נגיעה בחצי השמאלי/הימני של המסך (אפשר את שניהם יחד)</div>
     <div><b>שיגור</b> — החזקה על LAUNCH (או על הצד הימני) ושחרור. ככל שמחזיקים יותר, השיגור חזק יותר</div>
@@ -404,7 +413,7 @@ const help = `
   </div>`;
 
 const actions = {
-  start: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.unlock(); sfx.setMusicPaused(false); game.start(playerCount, { mode }); setTimeout(() => say('Welcome to Dragon and Castle!'), 300); },
+  start: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.unlock(); sfx.setMusicPaused(false); game.start(playerCount, { mode }); setTimeout(() => say(UI.welcome), 300); },
   p1: () => setPlayers(1), p2: () => setPlayers(2), p3: () => setPlayers(3), p4: () => setPlayers(4),
   resume: () => { closeOverlay(); game.paused = false; sfx.setMusicPaused(false); },
   restart: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.setMusicPaused(false); game.start(playerCount, { mode }); },
@@ -464,8 +473,8 @@ const playerChips = () => `
 function showStart() {
   openOverlay(`
     <div class="card scroll">
-      <h1>DRAGON<span>&amp;</span>CASTLE</h1>
-      <div class="sub">PINBALL</div>
+      <h1>${UI.titleHtml}</h1>
+      <div class="sub">${UI.sub}</div>
       ${topHtml(mode)}
       ${playerChips()}
       ${modeChips()}
@@ -585,8 +594,8 @@ async function boot() {
   resize();
   // Wait (briefly) for the display font so table labels use it.
   try {
-    await Promise.race([document.fonts.load('900 20px Cinzel'), new Promise((r) => setTimeout(r, 1500))]);
-    if (document.fonts.check('900 20px Cinzel')) renderer.rebuild();
+    await Promise.race([document.fonts.load(`900 20px ${UI.font}`), new Promise((r) => setTimeout(r, 1500))]);
+    if (document.fonts.check(`900 20px ${UI.font}`)) renderer.rebuild();
   } catch (e) { /* ignore */ }
   showStart();
   requestAnimationFrame(frame);

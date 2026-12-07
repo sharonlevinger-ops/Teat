@@ -1,4 +1,5 @@
 // Tiny synthesized sound effects (no audio files). Unlocked on first touch.
+// profile: 'classic' (Dragon & Castle) or 'cyber' (Neon Grid) picks the effect set and the music.
 export class Sfx {
   constructor() { this.ctx = null; this.enabled = true; this.musicOn = true; }
 
@@ -63,6 +64,7 @@ export class Sfx {
     src.start();
   }
   play(name) {
+    if (this.profile === 'cyber') { this._playCyber(name); return; }
     switch (name) {
       case 'flipper': this._noise(0.05, 0.35, 900); this._tone('square', 120, 60, 0.05, 0.08); break;
       case 'bumper': this._tone('triangle', 520, 180, 0.12, 0.35); this._noise(0.04, 0.2, 2500); break;
@@ -80,6 +82,28 @@ export class Sfx {
       case 'wall': this._noise(0.03, 0.08, 1200); break;
       case 'clack': this._noise(0.04, 0.25, 3200); this._tone('square', 900, 500, 0.03, 0.06); break; // ball onto a ramp
       case 'land': this._tone('sine', 120, 60, 0.12, 0.3, 0.02); this._noise(0.05, 0.18, 700); break;  // ball drops back onto the playfield
+    }
+  }
+
+  // Futuristic set (Neon Grid): electric clicks, zaps, lasers and power-downs.
+  _playCyber(name) {
+    switch (name) {
+      case 'flipper': this._noise(0.035, 0.3, 1600); this._tone('sine', 190, 80, 0.06, 0.14); break;
+      case 'bumper': this._tone('square', 900, 220, 0.09, 0.16); this._tone('triangle', 1800, 450, 0.07, 0.12); this._noise(0.03, 0.12, 4000); break;
+      case 'sling': this._tone('sawtooth', 1300, 280, 0.07, 0.12); break;
+      case 'drop': this._tone('square', 620, 140, 0.13, 0.14); this._noise(0.05, 0.12, 900); break;
+      case 'standup': this._tone('square', 1320, 1320, 0.05, 0.1); this._tone('square', 1760, 1760, 0.06, 0.1, 0.05); break;
+      case 'lane': this._tone('sine', 1046, 1046, 0.05, 0.14); this._tone('sine', 1568, 1568, 0.07, 0.14, 0.05); break;
+      case 'launch': this._tone('sawtooth', 110, 880, 0.28, 0.12); this._noise(0.2, 0.22, 1400); break;
+      case 'ramp': [0, 0.06, 0.12].forEach((d, i) => this._tone('square', [1046, 1318, 1568][i], [1046, 1318, 1568][i] * 1.02, 0.08, 0.1, d)); break;
+      case 'saucer': this._tone('sine', 110, 45, 0.35, 0.35); break;
+      case 'big': [0, 0.08, 0.16, 0.24].forEach((d, i) => { const f = [440, 554, 659, 880][i]; this._tone('sawtooth', f, f, 0.14, 0.08, d); this._tone('square', f * 2, f * 2, 0.1, 0.05, d); }); break;
+      case 'drain': this._tone('sawtooth', 900, 50, 0.9, 0.18); this._tone('square', 450, 30, 0.9, 0.06); break;
+      case 'nudge': this._noise(0.08, 0.3, 180); break;
+      case 'tilt': this._tone('square', 92, 88, 0.9, 0.22); this._tone('square', 138, 130, 0.9, 0.12); break;
+      case 'wall': this._noise(0.025, 0.07, 2600); break;
+      case 'clack': this._noise(0.03, 0.22, 5000); this._tone('square', 2400, 1200, 0.03, 0.05); break;
+      case 'land': this._tone('sine', 140, 50, 0.12, 0.3, 0.02); this._noise(0.04, 0.14, 1200); break;
     }
   }
 
@@ -137,8 +161,59 @@ export class Sfx {
     const g = this.ctx.createGain(); g.gain.value = vol;
     src.connect(f); f.connect(g); g.connect(this.musicBus); src.start(t);
   }
+  // a note through a low-pass filter (synth bass / arps)
+  _synth(type, f, t, dur, vol, cutoff = 1200, q = 4) {
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain(), fl = this.ctx.createBiquadFilter();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    fl.type = 'lowpass'; fl.Q.value = q;
+    fl.frequency.setValueAtTime(cutoff * 2.2, t); fl.frequency.exponentialRampToValueAtTime(cutoff * 0.5, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(fl); fl.connect(g); g.connect(this.musicBus);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  _kick(t, vol) {
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    o.connect(g); g.connect(this.musicBus); o.start(t); o.stop(t + 0.3);
+  }
+  _snare(t, vol) {
+    if (!this._snareBuf) {
+      const n = Math.floor(this.ctx.sampleRate * 0.18);
+      this._snareBuf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
+      const d = this._snareBuf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.2);
+    }
+    const src = this.ctx.createBufferSource(); src.buffer = this._snareBuf;
+    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.8;
+    const g = this.ctx.createGain(); g.gain.value = vol;
+    src.connect(f); f.connect(g); g.connect(this.musicBus); src.start(t);
+  }
+  // Synthwave loop in A minor (Am - F - C - G): pulsing bass, drums from intensity 1, arpeggios, a pad.
+  _scheduleCyber() {
+    const I = this.intensity || 0;
+    const bpm = [100, 118, 132][I], step = 60 / bpm / 4; // sixteenth notes
+    const roots = [55.0, 43.65, 65.41, 49.0];
+    const chords = [[220, 261.6, 329.6], [174.6, 220, 261.6], [261.6, 329.6, 392], [196, 246.9, 293.7]];
+    while (this._next < this.ctx.currentTime + 0.15) {
+      const t = this._next, i = this._step % 16, bar = Math.floor(this._step / 16) % 4;
+      if (i % 2 === 0) this._synth('sawtooth', roots[bar] * (i % 4 === 2 ? 2 : 1), t, step * 1.8, 0.11, 380 + I * 160, 6);
+      if (i % 4 === 0) this._kick(t, I > 0 ? 0.42 : (i === 0 ? 0.3 : 0));
+      if (I > 0 && (i === 4 || i === 12)) this._snare(t, 0.16);
+      if (I > 0 && i % 2 === 1) this._hat(t, 0.07);
+      if (I === 0 && i % 4 === 2) this._hat(t, 0.04);
+      if (i === 0) for (const f of chords[bar]) this._synth('sawtooth', f, t, step * 15.5, 0.022, 900, 1);
+      if (I > 0) { const c = chords[bar]; this._synth('square', c[[0, 1, 2, 1][i % 4]] * (I === 2 ? 4 : 2), t, step * 0.9, I === 2 ? 0.035 : 0.025, 2400, 2); }
+      else if (i % 4 === 0) { const c = chords[bar]; this._synth('triangle', c[(i >> 2) % 3] * 2, t, step * 3, 0.03, 2000, 1); }
+      this._next += step;
+      this._step++;
+    }
+  }
   _schedule() {
     if (!this.musicBus || this.ctx.state !== 'running' || this.musicPaused) return;
+    if (this.profile === 'cyber') { this._scheduleCyber(); return; }
     const I = this.intensity || 0;
     const bpm = [92, 124, 140][I], step = 60 / bpm / 2; // eighth notes
     // D minor: Dm - Bb - C - A

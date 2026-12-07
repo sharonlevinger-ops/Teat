@@ -559,6 +559,7 @@ export class Game {
     if (def.hold || def.profile === 'climb') return ss(u / 0.85);       // climbs all the way to a stop
     if (def.profile === 'sink') return (def.startZ ?? 0.6) * (1 - u) - (def.sinkZ ?? 1.6) * Math.max(0, (u - 0.8) / 0.2) ** 2; // rolls down, drops into a hole
     if (def.profile === 'tunnel') return ss(u / 0.25) * Math.min(1, 0.35 + ss((1 - u) / 0.6) * 0.65); // up, then gently down
+    if (def.profile === 'down') return (def.startZ ?? 1) * ss((1 - u) / (def.fall ?? 0.3));          // starts up high (a diverter), rides, comes down
     const up = def.rise ?? 0.3, down = def.fall ?? 0.3;                  // arch: up, across, down
     return Math.min(ss(u / up), ss((1 - u) / down));
   }

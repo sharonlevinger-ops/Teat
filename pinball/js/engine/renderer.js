@@ -323,6 +323,7 @@ export class Renderer {
 
   _drawDropTargets(ctx) {
     const th = this.T.theme.drop;
+    if (this.hide.has('drops')) return; // the table's own art draws them
     for (const bank of this.game.dropBanks) {
       for (const t of bank.targets) {
         const [ax, ay] = t.def.a, [bx, by] = t.def.b;
@@ -369,7 +370,7 @@ export class Renderer {
       const p = s.def.points, i = s.def.kickEdge;
       const a = p[i], b = p[(i + 1) % p.length];
       if (this.hide.has('slings')) {
-        if (s.flash > 0) { ctx.save(); ctx.globalAlpha = s.flash / 0.12; ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 18; ctx.lineCap = 'round'; this._stroke(ctx, [a, b], 5, '#fff3d0'); ctx.restore(); }
+        if (s.flash > 0) { ctx.save(); ctx.globalAlpha = s.flash / 0.12; ctx.shadowColor = th.flash?.[0] ?? '#ffd27a'; ctx.shadowBlur = 18; ctx.lineCap = 'round'; this._stroke(ctx, [a, b], 5, th.flash?.[1] ?? '#fff3d0'); ctx.restore(); }
         continue;
       }
       ctx.save();
@@ -394,7 +395,7 @@ export class Renderer {
       const { x, y, r } = st.def;
       const f = st.flash > 0 ? st.flash / 0.14 : 0;
       if (this.hide.has('bumpers')) {
-        if (f > 0) { this._glow(ctx, x, y - 6, r * 2.6, '#ffb040', 0.9 * f); this._glow(ctx, x, y - 10, r, '#fff4c0', 0.8 * f); }
+        if (f > 0) { this._glow(ctx, x, y - 6, r * 2.6, (st.def.flash || th.flash)?.[0] ?? '#ffb040', 0.9 * f); this._glow(ctx, x, y - 10, r, (st.def.flash || th.flash)?.[1] ?? '#fff4c0', 0.8 * f); }
         continue;
       }
       ctx.save();
@@ -519,7 +520,7 @@ export class Renderer {
     g.addColorStop(0, th.light); g.addColorStop(0.45, th.mid); g.addColorStop(1, th.dark);
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,170,80,0.25)'; // warm torch reflection
+    ctx.fillStyle = th.tint ?? 'rgba(255,170,80,0.25)'; // reflection of the table's light (warm torches by default)
     ctx.beginPath(); ctx.arc(x + r * 0.35, y + r * 0.4, r * 0.35, 0, Math.PI * 2); ctx.fill();
   }
 
@@ -530,9 +531,10 @@ export class Renderer {
       // a soft wide stroke under a bright thin one (shadowBlur on a long path is slow on iOS)
       const a = Math.min(1, r.flash * 2);
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.globalAlpha = a * 0.25; this._stroke(ctx, r.points, 22, '#ffb340');
-      ctx.globalAlpha = a * 0.45; this._stroke(ctx, r.points, 12, '#ffc060');
-      ctx.globalAlpha = a; this._stroke(ctx, r.points, 6, '#ffd27a');
+      const c = this.T.theme.rampFlash || ['#ffb340', '#ffc060', '#ffd27a'];
+      ctx.globalAlpha = a * 0.25; this._stroke(ctx, r.points, 22, c[0]);
+      ctx.globalAlpha = a * 0.45; this._stroke(ctx, r.points, 12, c[1]);
+      ctx.globalAlpha = a; this._stroke(ctx, r.points, 6, c[2]);
       ctx.restore();
     }
   }

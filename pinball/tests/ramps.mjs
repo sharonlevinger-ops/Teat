@@ -1,7 +1,7 @@
 // Ramp QA: entry continuity, ride smoothness, hidden sections, exit landing, outcome after exit.
 import { Game } from '../js/engine/game.js';
 import { samplePath } from '../js/engine/geometry.js';
-const table = (await import('../js/tables/dragon-castle.js')).default;
+const table = (await import(`../js/tables/${process.argv[2] || 'dragon-castle'}.js`)).default;
 let rngS = 11; Math.random = () => ((rngS = (rngS * 16807) % 2147483647) / 2147483647);
 const R = {};
 const rec = (id) => (R[id] ||= { entries: 0, entryGap: [], entryAngle: [], kinkMax: 0, kinkAt: null, rideT: [], hiddenSegs: 0, popMax: 0,
