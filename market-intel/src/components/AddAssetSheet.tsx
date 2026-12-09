@@ -69,7 +69,7 @@ export function AddAssetSheet({ open, onClose, list, onAdd, onReset }: Props) {
             dir="ltr"
             className="min-h-12 flex-1 rounded-xl border border-line bg-card px-3 text-left uppercase outline-none focus:border-accent"
           />
-          <button disabled={status.kind === "loading"} className="flex min-h-12 items-center gap-1 rounded-xl bg-accent px-4 font-medium text-white disabled:opacity-50">
+          <button disabled={status.kind === "loading"} className="flex min-h-12 items-center gap-1 rounded-xl bg-accent-strong px-4 font-medium text-white disabled:opacity-50">
             <Plus className="size-4" /> {status.kind === "loading" ? "בודק…" : "הוספה"}
           </button>
         </form>

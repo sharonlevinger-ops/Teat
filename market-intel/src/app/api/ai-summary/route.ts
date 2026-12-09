@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { AssetType } from "@/types/assetIntel";
 import { getSectorMeta, sanitizeTicker } from "@/lib/assets";
 import { buildAiSummary } from "@/lib/buildIntel";
-import { allowAction } from "@/lib/cache";
-import { llmAvailable } from "@/lib/summarize";
+import { allowShared } from "@/lib/rateLimit";
+import { llmUsable } from "@/lib/summarize";
 
 export const maxDuration = 60;
 
@@ -17,14 +17,21 @@ export async function GET(req: NextRequest) {
   if (!ticker) return NextResponse.json({ error: "missing ticker" }, { status: 400 });
   if (type === "sector" && !getSectorMeta(ticker)) return NextResponse.json({ error: "unknown sector" }, { status: 404 });
   if (cg && !/^[a-z0-9-]{1,80}$/.test(cg)) return NextResponse.json({ error: "bad coingecko id" }, { status: 400 });
-  if (!llmAvailable()) {
-    return NextResponse.json({ error: "no llm", message_he: "סיכום AI לא מוגדר בשרת." }, { status: 503 });
-  }
-  if (!allowAction(`ai:${type}:${ticker}:${cg ?? ""}`, 30_000)) {
+  const llm = await llmUsable();
+  if (!llm.usable) return NextResponse.json({ error: "llm_unavailable", message_he: llm.reason_he }, { status: 503 });
+  if (!(await allowShared(`ai:${type}:${ticker}:${cg ?? ""}`, 30_000))) {
     return NextResponse.json({ error: "too soon", message_he: "ביקשת סיכום לפני רגע. נסה שוב בעוד חצי דקה." }, { status: 429 });
   }
   try {
     const payload = await buildAiSummary(ticker, type, cg);
+    if (payload.news_origin !== "llm" && Object.keys(payload.youtube_takeaways).length === 0) {
+      // Claude produced nothing: say why instead of returning the rule-based text as a "success".
+      const after = await llmUsable();
+      return NextResponse.json(
+        { error: "llm_failed", message_he: after.reason_he ?? "ה-AI לא החזיר סיכום כרגע. נסה שוב בעוד חצי דקה." },
+        { status: after.usable ? 502 : 503 },
+      );
+    }
     return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return NextResponse.json(

@@ -182,7 +182,7 @@ export async function getAllChannelVideos(force = false): Promise<{ videos: RawV
       videos.sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? ""));
       return { videos, failed };
     },
-    { force },
+    { force, persist: true },
   );
   return { ...r.value, stale: r.status === "stale" };
 }

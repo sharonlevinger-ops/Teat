@@ -51,7 +51,7 @@ export function SourceHealthBar() {
         className="flex w-full items-center gap-2 px-3 py-2 text-xs"
       >
         <Activity className="size-3.5 shrink-0 text-muted" />
-        <div className="no-scrollbar flex flex-1 items-center gap-3 overflow-x-auto">
+        <div className="no-scrollbar flex flex-1 items-center gap-3 overflow-x-auto" tabIndex={0} role="group" aria-label="מצב מקורות הנתונים">
           {items.map((s) => (
             <span key={s.source} className="flex shrink-0 items-center gap-1.5">
               <span className={`size-2 rounded-full ${STATE_STYLE[s.state].dot} ${s.state === "live" ? "animate-pulse" : ""}`} />
@@ -79,7 +79,7 @@ export function SourceHealthBar() {
               </p>
             </div>
           ))}
-          <ul className="space-y-1 border-t border-line pt-2 text-[11px] leading-relaxed text-muted">
+          <ul className="space-y-1 border-t border-line pt-2 text-xs leading-relaxed text-muted">
             {(Object.keys(STATE_EXPLAIN_HE) as SourceState[]).map((k) => (
               <li key={k}>{STATE_EXPLAIN_HE[k]}</li>
             ))}

@@ -97,7 +97,7 @@ export default function WatchlistPage() {
           <RefreshCw className={`size-5 text-emerald-300 ${refreshing ? "animate-spin" : ""}`} /> רענן נתונים עכשיו
         </button>
       </div>
-      <p className="mt-1.5 text-center text-[11px] text-muted">
+      <p className="mt-1.5 text-center text-xs text-muted">
         {refreshMsg ?? `חדשות, ניתוחים ותרחישים מתעדכנים אוטומטית ב-08:00 וב-17:00. העדכון הבא: ${nextSlotLabelHe()}`}
       </p>
 
@@ -116,7 +116,7 @@ export default function WatchlistPage() {
         >
           <Pencil className="size-4" />
         </button>
-        <button onClick={() => setAddOpen(true)} aria-label="הוספת נכס" className="flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-accent text-white">
+        <button onClick={() => setAddOpen(true)} aria-label="הוספת נכס" className="flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-accent-strong text-white">
           <Plus className="size-5" />
         </button>
       </div>
@@ -125,7 +125,7 @@ export default function WatchlistPage() {
         <section className="mt-5">
           <h2 className="mb-2 flex items-center justify-between text-sm font-semibold text-muted">
             <span>קריפטו</span>
-            <span className="text-[11px] font-normal">{summariesLoading ? "מחשב ציונים…" : "מחירים חיים"}</span>
+            <span className="text-xs font-normal">{summariesLoading ? "מחשב ציונים…" : "מחירים חיים"}</span>
           </h2>
           {renderRows(crypto)}
         </section>
@@ -135,7 +135,7 @@ export default function WatchlistPage() {
         <section className="mt-5">
           <h2 className="mb-2 flex items-center justify-between text-sm font-semibold text-muted">
             <span>מניות</span>
-            <span className="text-[11px] font-normal">{SESSION_LABEL_HE[session]}</span>
+            <span className="text-xs font-normal">{SESSION_LABEL_HE[session]}</span>
           </h2>
           {renderRows(equities)}
         </section>
@@ -150,7 +150,7 @@ export default function WatchlistPage() {
 
       {filtered.length === 0 ? <p className="mt-10 text-center text-sm text-muted">לא נמצאו נכסים. אפשר להוסיף נכס בכפתור +</p> : null}
 
-      <p className="mt-8 text-center text-[11px] leading-relaxed text-muted">
+      <p className="mt-8 text-center text-xs leading-relaxed text-muted">
         העיגול בצד ימין הוא ציון המומנטום (1–100): ירוק חזק, צהוב בינוני, אדום חלש. המידע באפליקציה הוא לצורכי מעקב ולמידה בלבד, ולא המלצת השקעה.
       </p>
 

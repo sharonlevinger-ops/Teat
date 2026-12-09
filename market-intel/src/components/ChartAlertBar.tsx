@@ -50,7 +50,7 @@ export function ChartAlertBar({ data, price }: { data: AssetIntelPayload; price:
 
   return (
     <div className="mt-2">
-      <p className="mb-1 text-[11px] text-muted">התראה בלחיצה (לחיצה נוספת מבטלת):</p>
+      <p className="mb-1 text-xs text-muted">התראה בלחיצה (לחיצה נוספת מבטלת):</p>
       <div className="flex flex-wrap gap-1.5">
         {levels.map((l) => {
           const on = !!existing(l);

@@ -18,7 +18,7 @@ import type {
 import { HISTORY_RANGES } from "@/types/assetIntel";
 import { computeExecutionPlan, computeScenarios, computeScore, computeTechnicals } from "./analysis";
 import { BENCHMARKS, getSectorMeta, resolveMeta, type AssetMeta } from "./assets";
-import { cached, invalidatePrefix, peekCache } from "./cache";
+import { cached, invalidateKey, invalidatePrefix, peekCache } from "./cache";
 import { formatDateHe } from "./format";
 import { pctChangeOver, toWeekly } from "./indicators";
 import {
@@ -60,7 +60,7 @@ export async function getNewsDigest(
         const s = await summarizeNewsHe(label, headlines);
         return { headlines, summary_he: s.bullets, summary_origin: s.origin, generated_at: new Date().toISOString() };
       },
-      { force },
+      { force, persist: true },
     );
     const origin: DataOrigin = isMockMode() ? "demo" : r.status === "live" ? "live" : "cached";
     recordHealth("news_and_youtube", r.status === "stale" ? "stale" : r.status);
@@ -92,7 +92,7 @@ export async function getYoutubeDigest(
         const takeaways = await youtubeTakeawaysHe(picked);
         return { briefs: toBriefs(picked, takeaways), failed: all.failed };
       },
-      { force },
+      { force, persist: true },
     );
     if (r.value.failed.length) {
       recordHealth("news_and_youtube", "fallback", undefined, `חלק מערוצי היוטיוב לא זמינים כרגע (${r.value.failed.join(", ")}). מוצגים הערוצים האחרים.`);
@@ -515,9 +515,9 @@ export async function buildAiSummary(ticker: string, assetType: AssetType, coing
       youtube_takeaways: Object.fromEntries(takeaways),
       generated_at: new Date().toISOString(),
     };
-  });
+  }, { persist: true });
   // Do not keep a result where Claude produced nothing: the next tap should try again.
-  if (r.value.news_origin !== "llm" && Object.keys(r.value.youtube_takeaways).length === 0) invalidatePrefix(key);
+  if (r.value.news_origin !== "llm" && Object.keys(r.value.youtube_takeaways).length === 0) await invalidateKey(key);
   return r.value;
 }
 
@@ -558,7 +558,7 @@ export async function buildAssetIntel(ticker: string, assetType: AssetType, opts
       const meta = resolveMeta(ticker, assetType, opts.coingeckoId);
       return assetType === "crypto" ? buildCrypto(meta, !!opts.force, lite) : buildEquity(meta, !!opts.force, lite);
     },
-    { force: opts.force },
+    { force: opts.force, persist: true },
   );
   return r.value;
 }

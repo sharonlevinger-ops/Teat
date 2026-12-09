@@ -14,8 +14,8 @@ import { STORAGE_KEYS } from "./storageKeys";
 import { isoDate, zonedParts } from "./timeZones";
 
 /**
- * Server-side jobs behind push notifications. Triggered by Netlify Scheduled Functions
- * (netlify/functions/cron-*.mts) through /api/cron/tick. Input per user = their latest backup.
+ * Server-side jobs behind push notifications. Triggered by GitHub Actions cron
+ * (.github/workflows/market-intel-cron.yml) through /api/cron/tick. Input per user = their latest backup.
  */
 
 interface UserCtx {
@@ -44,10 +44,21 @@ async function loadUsers(pref: keyof PushPrefs): Promise<UserCtx[]> {
   const store = kv();
   const uids = userIdsFromKeys(await store.list(userKeys.prefix));
   const out: UserCtx[] = [];
-  for (const uid of uids) {
-    const push = await store.get<PushRecord>(userKeys.push(uid));
-    if (!push || !push.prefs[pref]) continue;
-    out.push({ uid, push, backup: await store.get<BackupPayload>(userKeys.backup(uid)) });
+  // A few users at a time: bounded parallelism keeps the run short without flooding storage.
+  const CONCURRENCY = 8;
+  for (let i = 0; i < uids.length; i += CONCURRENCY) {
+    const batch = await Promise.all(
+      uids.slice(i, i + CONCURRENCY).map(async (uid): Promise<UserCtx | null> => {
+        try {
+          const push = await store.get<PushRecord>(userKeys.push(uid));
+          if (!push || !push.prefs[pref]) return null;
+          return { uid, push, backup: await store.get<BackupPayload>(userKeys.backup(uid)) };
+        } catch {
+          return null; // one unreadable user must not stop the run for everyone else
+        }
+      }),
+    );
+    for (const u of batch) if (u) out.push(u);
   }
   return out;
 }
@@ -224,16 +235,21 @@ async function weeklyReview(): Promise<number> {
 }
 
 /**
- * Hourly trigger. Acts only at the right Israel local time:
- *  08:xx → morning brief, earnings-tomorrow and journal reminders; Friday 17:xx → weekly review.
+ * Hourly trigger. Acts only inside Israel local-time windows, so one delayed or skipped scheduler run
+ * does not lose the day; the per-user "sent today" guard prevents duplicates within a window.
+ *  08:00–10:59 → morning brief, earnings-tomorrow and journal reminders; Friday 17:00–19:59 → weekly review.
  */
+export const MORNING_HOURS = [8, 9, 10];
+export const WEEKLY_HOURS = [17, 18, 19];
+
 export async function runHourly(force?: "morning" | "earnings" | "journal" | "weekly"): Promise<Record<string, number | string>> {
   if (!pushConfigured()) return { skipped: "push not configured" };
   const t = nowIsrael();
   const out: Record<string, number | string> = { local_hour: t.hour, weekday: t.weekday };
-  if (force === "morning" || (!force && t.hour === 8)) out.morning = await morningBrief();
-  if (force === "earnings" || (!force && t.hour === 8)) out.earnings = await earningsTomorrow();
-  if (force === "journal" || (!force && t.hour === 8)) out.journal = await journalDue();
-  if (force === "weekly" || (!force && t.weekday === 5 && t.hour === 17)) out.weekly = await weeklyReview();
+  const morning = MORNING_HOURS.includes(t.hour);
+  if (force === "morning" || (!force && morning)) out.morning = await morningBrief();
+  if (force === "earnings" || (!force && morning)) out.earnings = await earningsTomorrow();
+  if (force === "journal" || (!force && morning)) out.journal = await journalDue();
+  if (force === "weekly" || (!force && t.weekday === 5 && WEEKLY_HOURS.includes(t.hour))) out.weekly = await weeklyReview();
   return out;
 }

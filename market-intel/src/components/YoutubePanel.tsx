@@ -52,7 +52,7 @@ export function YoutubePanel({ data, ai }: { data: AssetIntelPayload; ai: Return
           )}
         </div>
       ) : null}
-      <p className="mt-2 text-[11px] text-muted">ערוצים: Coin Bureau, Benjamin Cowen, Altcoin Daily, DataDash, Nanalyze, Chip Stock Investor</p>
+      <p className="mt-2 text-xs text-muted">ערוצים: Coin Bureau, Benjamin Cowen, Altcoin Daily, DataDash, Nanalyze, Chip Stock Investor</p>
     </Card>
   );
 }

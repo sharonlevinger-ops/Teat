@@ -48,7 +48,7 @@ export function ScenariosPanel({ data }: { data: AssetIntelPayload }) {
           );
         })}
       </div>
-      <p className="mt-3 text-[11px] leading-relaxed text-muted">{data.scenarios.method_he}</p>
+      <p className="mt-3 text-xs leading-relaxed text-muted">{data.scenarios.method_he}</p>
     </Card>
   );
 }

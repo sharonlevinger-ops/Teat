@@ -172,7 +172,7 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
             ) : (
               <p className="py-16 text-center text-sm text-muted">אין נתוני היסטוריה לטווח הזה.</p>
             )}
-            <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-muted">
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
               <span className="flex items-center gap-1">
                 <span className="h-0 w-4 border-t border-dashed border-emerald-400" /> רצפה: אזור שבו קונים נכנסו בעבר
               </span>
@@ -181,18 +181,18 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
               </span>
             </div>
             <ChartAlertBar data={data} price={price} />
-            {mode === "candle" ? <p className="mt-1 text-[11px] text-muted">כל נר הוא {range === "3Y" || range === "5Y" ? "שבוע" : "יום"}. ירוק: נסגר גבוה ממה שנפתח. אדום: נסגר נמוך ממה שנפתח.</p> : null}
-            {data.history_note_he ? <p className="mt-1 text-[11px] text-amber-200/80">{data.history_note_he}</p> : null}
+            {mode === "candle" ? <p className="mt-1 text-xs text-muted">כל נר הוא {range === "3Y" || range === "5Y" ? "שבוע" : "יום"}. ירוק: נסגר גבוה ממה שנפתח. אדום: נסגר נמוך ממה שנפתח.</p> : null}
+            {data.history_note_he ? <p className="mt-1 text-xs text-amber-200/80">{data.history_note_he}</p> : null}
           </Card>
 
           {data.benchmark && benchSeries.length > 1 && benchAsset.length > 1 ? (
             <Card className="!p-3">
               <div className="mb-1 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">השוואה מול {data.benchmark.label_he}</h2>
-                <span className="text-[11px] text-muted">{RANGE_LABEL[range]}</span>
+                <span className="text-xs text-muted">{RANGE_LABEL[range]}</span>
               </div>
               <BenchmarkChart asset={benchAsset} benchmark={benchSeries} />
-              <div className="mt-1 flex gap-4 text-[11px] text-muted">
+              <div className="mt-1 flex gap-4 text-xs text-muted">
                 <span className="flex items-center gap-1">
                   <span className="h-0.5 w-4 bg-[#5b8cff]" /> {displayName}
                 </span>
@@ -200,7 +200,7 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
                   <span className="h-0 w-4 border-t-2 border-dashed border-[#f5b942]" /> {data.benchmark.label_he}
                 </span>
               </div>
-              <p className="mt-1 text-[11px] text-muted">כמה אחוזים כל אחד עלה או ירד מתחילת התקופה. ככה רואים אם הנכס עשה יותר טוב מהשוק.</p>
+              <p className="mt-1 text-xs text-muted">כמה אחוזים כל אחד עלה או ירד מתחילת התקופה. ככה רואים אם הנכס עשה יותר טוב מהשוק.</p>
             </Card>
           ) : null}
 
@@ -219,7 +219,7 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
             <OriginNote label={`ניתוח עודכן ${relativeTimeHe(data.last_updated)}`} />
             <OriginNote label={`היסטוריה: ${data.data_sources.history}`} />
           </div>
-          <p className="text-center text-[11px] leading-relaxed text-muted">
+          <p className="text-center text-xs leading-relaxed text-muted">
             הנתונים העובדתיים (מחירים, היסטוריה, חדשות) מוצגים בנפרד מהפרשנות (ניתוח, ציון, תרחישים). הפרשנות היא הערכה אוטומטית ולא המלצת השקעה.
           </p>
         </div>

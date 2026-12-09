@@ -1,4 +1,5 @@
 import "server-only";
+import { logThrottled } from "./logThrottle";
 import type {
   Candle,
   CryptoSnapshotItem,
@@ -354,7 +355,7 @@ export async function fetchEquityQuote(symbol: string, session: MarketSession): 
   try {
     return await fetchNasdaqQuote(symbol, session);
   } catch (err) {
-    console.error(`[quotes] nasdaq failed for ${symbol}: ${(err as Error).message}; trying Yahoo`);
+    logThrottled(`quotes:nasdaq:${symbol}`, `[quotes] nasdaq failed for ${symbol}: ${(err as Error).message}; trying Yahoo`);
     const q = await fetchYahooQuote(symbol, session);
     return { ...q, origin: "fallback" };
   }
@@ -452,7 +453,7 @@ export async function fetchEquityHistory(symbol: string): Promise<RawHistory> {
     try {
       return await viaYahoo("live");
     } catch (err) {
-      console.error(`[history] yahoo failed for ${symbol}: ${(err as Error).message}; using SPY via Nasdaq`);
+      logThrottled(`history:yahoo:${symbol}`, `[history] yahoo failed for ${symbol}: ${(err as Error).message}; using SPY via Nasdaq`);
       if (symbol === "^GSPC") return viaNasdaq("SPY", "fallback");
       throw err;
     }
@@ -460,7 +461,7 @@ export async function fetchEquityHistory(symbol: string): Promise<RawHistory> {
   try {
     return await viaNasdaq(symbol, "live");
   } catch (err) {
-    console.error(`[history] nasdaq failed for ${symbol}: ${(err as Error).message}; trying Yahoo`);
+    logThrottled(`history:nasdaq:${symbol}`, `[history] nasdaq failed for ${symbol}: ${(err as Error).message}; trying Yahoo`);
     return viaYahoo("fallback");
   }
 }

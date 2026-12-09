@@ -84,7 +84,7 @@ export function PortfolioView() {
       {rows.length === 0 ? (
         <Card>
           <p className="text-sm leading-relaxed">עוד אין נכסים בתיק. מוסיפים כל נכס שמחזיקים בפועל, עם הכמות ומחיר הקנייה הממוצע, ומקבלים שווי ורווח בזמן אמת, בשקלים ובדולרים.</p>
-          <button onClick={() => setAddOpen(true)} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent text-sm font-medium text-white">
+          <button onClick={() => setAddOpen(true)} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent-strong text-sm font-medium text-white">
             <Plus className="size-4" /> הוספת נכס לתיק
           </button>
         </Card>
@@ -104,7 +104,7 @@ export function PortfolioView() {
                 </span>
               </span>
             </div>
-            <p className="mt-2 text-[11px] text-muted">
+            <p className="mt-2 text-xs text-muted">
               {fx
                 ? `שער: ${fx.rate.toFixed(3)} ₪ לדולר (${fx.provider}, ${fx.as_of}). השקלים מחושבים לפי השער של היום.`
                 : currency === "ILS"
@@ -161,7 +161,7 @@ export function PortfolioView() {
               מס אם מוכרים הכל היום
             </SectionTitle>
             <div className="num text-2xl font-bold">{money(totals.tax_estimate)}</div>
-            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+            <p className="mt-1 text-xs leading-relaxed text-muted">
               {Math.round(CAPITAL_GAINS_TAX_RATE * 100)}% מהרווח נטו (הפסדים מקזזים רווחים), לפי השער של היום. החישוב הרשמי שונה: מס על ניירות ערך זרים מחושב לפי השער ביום הקנייה ומתואם לאינפלציה, ויש
               מקרים של שיעור גבוה יותר (למשל מס יסף). זה לא ייעוץ מס.
             </p>
@@ -175,18 +175,18 @@ export function PortfolioView() {
                   <Link href={`/asset/${encodeURIComponent(r.ticker)}?type=${r.asset_type}`} className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-1.5">
                       <span className="truncate font-medium">{r.name}</span>
-                      <span className="num text-[11px] text-muted">{r.ticker}</span>
+                      <span className="num text-xs text-muted">{r.ticker}</span>
                     </div>
-                    <div className="num text-[11px] text-muted">
+                    <div className="num text-xs text-muted">
                       {r.units.toLocaleString("en-US", { maximumFractionDigits: 6 })} יח׳ · קנייה {formatPrice(r.avg_cost)}
                     </div>
                   </Link>
                   <div className="text-end">
                     <div className="num text-sm font-semibold">{money(r.value)}</div>
-                    <div className={`num text-[11px] ${deltaClass(r.pnl)}`}>
+                    <div className={`num text-xs ${deltaClass(r.pnl)}`}>
                       {r.pnl === null ? "—" : signed(r.pnl, (n) => money(n))} <bdi>({formatPct(r.pnl_pct, 1)})</bdi>
                     </div>
-                    <div className="text-[11px]">
+                    <div className="text-xs">
                       היום <Delta value={r.day_change_pct} />
                     </div>
                   </div>
@@ -200,7 +200,7 @@ export function PortfolioView() {
               <Plus className="size-4" /> הוספת נכס
             </button>
           </Card>
-          <p className="text-center text-[11px] text-muted">הנתונים נשמרים במכשיר (ובגיבוי, אם הפעלתם אותו בהגדרות). מחירים: Binance / CoinGecko / Nasdaq.</p>
+          <p className="text-center text-xs text-muted">הנתונים נשמרים במכשיר (ובגיבוי, אם הפעלתם אותו בהגדרות). מחירים: Binance / CoinGecko / Nasdaq.</p>
         </div>
       )}
 
@@ -303,8 +303,8 @@ function PositionForm({
           <input type="number" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} className={inputCls} />
         </label>
       </div>
-      <p className="text-[11px] text-muted">נכס שלא מופיע ברשימה? מוסיפים אותו קודם לרשימת המעקב בכפתור + במסך הראשי.</p>
-      <button onClick={submit} disabled={!valid} className="min-h-11 w-full rounded-xl bg-accent text-sm font-medium text-white disabled:opacity-50">
+      <p className="text-xs text-muted">נכס שלא מופיע ברשימה? מוסיפים אותו קודם לרשימת המעקב בכפתור + במסך הראשי.</p>
+      <button onClick={submit} disabled={!valid} className="min-h-11 w-full rounded-xl bg-accent-strong text-sm font-medium text-white disabled:opacity-50">
         שמירה
       </button>
       {editKey ? (

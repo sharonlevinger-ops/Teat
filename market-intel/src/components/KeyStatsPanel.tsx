@@ -10,7 +10,7 @@ function Row({ label, value, hint }: { label: string; value: string; hint?: stri
     <div className="flex items-start justify-between gap-3 py-2">
       <div>
         <div className="text-sm">{label}</div>
-        {hint ? <div className="text-[11px] leading-tight text-muted">{hint}</div> : null}
+        {hint ? <div className="text-xs leading-tight text-muted">{hint}</div> : null}
       </div>
       <div className="num shrink-0 text-sm font-medium">{value}</div>
     </div>
@@ -86,7 +86,7 @@ export function KeyStatsPanel({ data }: { data: AssetIntelPayload }) {
         ) : null}
       </div>
       {f && data.data_sources.fundamentals === "unavailable" ? (
-        <p className="mt-2 text-[11px] text-muted">נתוני יסוד מלאים (מכפילים, רווחיות) יופיעו אחרי שמגדירים מפתח FINNHUB_API_KEY בשרת.</p>
+        <p className="mt-2 text-xs text-muted">נתוני יסוד מלאים (מכפילים, רווחיות) יופיעו אחרי שמגדירים מפתח FINNHUB_API_KEY בשרת.</p>
       ) : null}
     </Card>
   );

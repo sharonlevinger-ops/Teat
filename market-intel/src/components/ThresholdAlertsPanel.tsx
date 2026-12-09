@@ -104,11 +104,11 @@ export function ThresholdAlertsPanel({ data, livePrice }: { data: AssetIntelPayl
             />
           </label>
         ) : null}
-        <button className="min-h-11 rounded-xl bg-accent px-4 text-sm font-medium text-white">הוספה</button>
+        <button className="min-h-11 rounded-xl bg-accent-strong px-4 text-sm font-medium text-white">הוספה</button>
       </form>
-      {perm === "denied" ? <p className="mt-2 text-[11px] text-amber-300">ההתראות של המערכת חסומות. תראו את ההתראות בתוך האפליקציה בלבד.</p> : null}
+      {perm === "denied" ? <p className="mt-2 text-xs text-amber-300">ההתראות של המערכת חסומות. תראו את ההתראות בתוך האפליקציה בלבד.</p> : null}
       {perm === "unsupported" ? (
-        <p className="mt-2 text-[11px] text-muted">באייפון, התראות מערכת עובדות רק כשהאפליקציה מותקנת במסך הבית. בינתיים ההתראות יוצגו בתוך האפליקציה.</p>
+        <p className="mt-2 text-xs text-muted">באייפון, התראות מערכת עובדות רק כשהאפליקציה מותקנת במסך הבית. בינתיים ההתראות יוצגו בתוך האפליקציה.</p>
       ) : null}
 
       {mine.length ? (

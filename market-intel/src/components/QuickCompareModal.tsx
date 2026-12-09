@@ -183,7 +183,7 @@ export function QuickCompareModal({ open, onClose, list, initialA }: Props) {
               <p className="mb-1 font-medium">בקצרה</p>
               {buildSummaryHe(a, b)}
             </div>
-            <p className="text-[11px] text-muted">* תרחישים הם הערכה אוטומטית לפי תנודתיות העבר, ולא תחזית או המלצה.</p>
+            <p className="text-xs text-muted">* תרחישים הם הערכה אוטומטית לפי תנודתיות העבר, ולא תחזית או המלצה.</p>
           </>
         ) : null}
       </div>

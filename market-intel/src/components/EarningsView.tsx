@@ -69,11 +69,11 @@ export function EarningsView() {
             ) : null,
           )}
           {notApplicable.length ? (
-            <p className="text-[11px] text-muted">
+            <p className="text-xs text-muted">
               אין דוחות לקרנות סל: <bdi className="num">{notApplicable.map((i) => i.ticker).join(", ")}</bdi>
             </p>
           ) : null}
-          <p className="text-[11px] leading-relaxed text-muted">
+          <p className="text-xs leading-relaxed text-muted">
             מקור: Nasdaq (נתוני Zacks). &quot;תאריך משוער&quot; הוא הערכה של ספק הנתונים, ו&quot;הערכה שלנו&quot; היא הדוח הקודם ועוד כ-3 חודשים. החברה עשויה לשנות את התאריך. רוצים תזכורת יום לפני? מפעילים
             התראות בהגדרות.
           </p>
@@ -96,13 +96,13 @@ function EarningsRow({ e, held }: { e: EarningsInfo; held: boolean }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-1.5">
             <span className="font-medium">{e.name ?? e.ticker}</span>
-            <span className="num text-[11px] text-muted">{e.ticker}</span>
-            {held ? <span className="rounded-full bg-accent/20 px-1.5 text-[10px] text-accent">בתיק</span> : null}
+            <span className="num text-xs text-muted">{e.ticker}</span>
+            {held ? <span className="rounded-full bg-accent/20 px-1.5 text-xs text-accent">בתיק</span> : null}
           </div>
           <div className="text-xs text-muted">
             {dateHe(e.next_date!)} · {TIME_HE[e.time]}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
             {basis.label ? <span className={`rounded-full px-1.5 py-0.5 ${basis.cls}`}>{basis.label}</span> : null}
             {e.eps_forecast !== null ? (
               <span className="text-muted">
@@ -111,7 +111,7 @@ function EarningsRow({ e, held }: { e: EarningsInfo; held: boolean }) {
             ) : null}
           </div>
           {last && last.surprise_pct !== null ? (
-            <p className="mt-1 text-[11px] text-muted">
+            <p className="mt-1 text-xs text-muted">
               בדוח הקודם ({dateHe(last.date)}):{" "}
               {Math.abs(last.surprise_pct) < 0.05 ? (
                 "עמדה בדיוק בצפי"

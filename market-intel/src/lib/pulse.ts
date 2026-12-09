@@ -1,7 +1,7 @@
 import "server-only";
 import type { MorningPulsePayload, NewsItem } from "@/types/assetIntel";
 import { CRYPTO_ASSETS, SECTORS, getAssetMeta } from "./assets";
-import { cached, invalidatePrefix } from "./cache";
+import { cached, invalidateKey } from "./cache";
 import { fetchFearGreed, getCryptoSnapshot, getEquityQuotes } from "./marketData";
 import { isMockMode } from "./mock";
 import { fetchNewsHeadlines, getAllChannelVideos } from "./news";
@@ -76,7 +76,7 @@ async function buildPulse(useLlm: boolean): Promise<MorningPulsePayload> {
  */
 export async function getMorningPulse(force = false, ai = false): Promise<MorningPulsePayload> {
   const key = `${ai ? "pulse-ai" : "pulse"}:${currentSlotId()}`;
-  const r = await cached(key, 13 * 3600_000, () => buildPulse(ai), { force });
-  if (ai && r.value.summary_origin !== "llm") invalidatePrefix(key);
+  const r = await cached(key, 13 * 3600_000, () => buildPulse(ai), { force, persist: true });
+  if (ai && r.value.summary_origin !== "llm") await invalidateKey(key);
   return { ...r.value, greeting_he: greetingHe(), sources: getHealthSnapshot() };
 }
