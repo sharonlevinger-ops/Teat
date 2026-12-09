@@ -27,7 +27,7 @@ export function getHistory(): AlertEvent[] {
   return readStore<AlertEvent[]>(STORAGE_KEYS.alertHistory, []);
 }
 
-export function addRule(input: Pick<ThresholdRule, "ticker" | "asset_name" | "kind" | "value" | "label_he">): ThresholdRule {
+export function addRule(input: Pick<ThresholdRule, "ticker" | "asset_name" | "kind" | "value" | "label_he"> & { vol_daily_pct?: number | null }): ThresholdRule {
   const rule: ThresholdRule = {
     ...input,
     id: uid(),
@@ -39,6 +39,18 @@ export function addRule(input: Pick<ThresholdRule, "ticker" | "asset_name" | "ki
   };
   writeStore(STORAGE_KEYS.alertRules, [...getRules(), rule]);
   return rule;
+}
+
+/** Keeps move_vol rules of one asset in step with its current daily volatility. */
+export function refreshVolatility(ticker: string, volDailyPct: number | null): void {
+  if (!volDailyPct) return;
+  const rules = getRules();
+  const v = Number(volDailyPct.toFixed(3));
+  if (!rules.some((r) => r.ticker === ticker && r.kind === "move_vol" && r.vol_daily_pct !== v)) return;
+  writeStore(
+    STORAGE_KEYS.alertRules,
+    rules.map((r) => (r.ticker === ticker && r.kind === "move_vol" ? { ...r, vol_daily_pct: v } : r)),
+  );
 }
 
 export function removeRule(id: string): void {
@@ -59,6 +71,10 @@ export function clearHistory(ticker?: string): void {
 export function describeRule(r: ThresholdRule): string {
   if (r.kind === "news") return ALERT_KIND_LABEL_HE.news;
   if (r.kind === "move_pct") return `${ALERT_KIND_LABEL_HE.move_pct} ${r.value ?? 0}%`;
+  if (r.kind === "move_vol") {
+    const pct = r.vol_daily_pct && r.value ? ` (כרגע \u2066±${(r.value * r.vol_daily_pct).toFixed(1)}%\u2069)` : "";
+    return `${ALERT_KIND_LABEL_HE.move_vol} ${r.value ?? 0}${pct}`;
+  }
   const lvl = formatPrice(r.value);
   return `${ALERT_KIND_LABEL_HE[r.kind]} ${lvl}${r.label_he ? ` (${r.label_he})` : ""}`;
 }

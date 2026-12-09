@@ -26,7 +26,11 @@ const STATE_EXPLAIN_HE: Record<SourceState, string> = {
   stale: "לא מעודכן: אין חיבור כרגע, ומוצגים הנתונים האחרונים שנשמרו.",
 };
 
+/** A source needs attention only when it was tried and has no fresh data (a fallback provider still gives fresh prices). */
+const isProblem = (s: SourceHealthStatus) => s.state === "stale" && s.last_updated !== null;
+
 /**
+ * Shown only when a source has a real problem, or in demo mode; hidden while everything works.
  * Source Health Indicator: compact status chips for crypto_live, equities_quotes and
  * news_and_youtube, expandable into a short Hebrew explanation with timestamps.
  */
@@ -41,6 +45,7 @@ export function SourceHealthBar() {
   }, []);
 
   const items: SourceHealthStatus[] = [health.crypto_live, health.equities_quotes, health.news_and_youtube];
+  if (!isDemo && !items.some(isProblem)) return null;
 
   return (
     <div className="rounded-2xl border border-line bg-card/70">

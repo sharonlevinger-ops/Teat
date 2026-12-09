@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, Bot, Cloud, Copy, Info, Settings } from "lucide-react";
+import { Bell, Bot, Cloud, Copy, Info, RefreshCw, Settings } from "lucide-react";
 import type { PushPrefs } from "@/types/assetIntel";
+import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { relativeTimeHe } from "@/lib/format";
+import { nextSlotLabelHe } from "@/lib/schedule";
 import { DEFAULT_PUSH_STATE, PREF_LABEL_HE, disablePush, enablePush, pushSupport, sendTestPush, updatePushPrefs, type PushClientState } from "@/lib/pushClient";
-import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
+import { STORAGE_KEYS, useStoredState, writeStore } from "@/lib/storage";
 import {
   DEFAULT_SYNC_STATE,
   backupNow,
@@ -32,6 +34,7 @@ export function SettingsView() {
         <PushSection />
         <BackupSection />
         <UsageSection />
+        <DataSection />
         <Card>
           <SectionTitle icon={<Info className="size-4 text-accent" />}>על האפליקציה</SectionTitle>
           <p className="text-sm">
@@ -41,6 +44,45 @@ export function SettingsView() {
         </Card>
       </div>
     </main>
+  );
+}
+
+/** Manual refresh (moved here from the home screen: data refreshes on its own at 08:00 and 17:00). */
+function DataSection() {
+  const { refreshNow } = useLiveMarket();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const refresh = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/refresh", { method: "POST" });
+      const body = (await res.json().catch(() => ({}))) as { message_he?: string };
+      refreshNow();
+      // Drop the stored watchlist scores so the home screen loads fresh ones.
+      writeStore(STORAGE_KEYS.summaries, { slot_id: "", items: {} });
+      setMsg(res.status === 429 ? (body.message_he ?? "רוענן ממש עכשיו.") : res.ok ? "הנתונים רועננו." : "הרענון נכשל. נסו שוב בעוד רגע.");
+    } catch {
+      setMsg("הרענון נכשל. בדקו את החיבור לאינטרנט.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <SectionTitle icon={<RefreshCw className="size-4 text-accent" />}>נתונים</SectionTitle>
+      <p className="text-sm leading-relaxed text-muted">
+        חדשות, ניתוחים ותרחישים מתעדכנים לבד ב-08:00 וב-17:00 (העדכון הבא: {nextSlotLabelHe()}). המחירים מתעדכנים כל הזמן. צריך לרענן ידנית רק אם משהו נראה לא עדכני.
+      </p>
+      <button
+        onClick={() => void refresh()}
+        disabled={busy}
+        className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-line bg-card-2 text-sm disabled:opacity-60"
+      >
+        <RefreshCw className={`size-4 ${busy ? "animate-spin" : ""}`} /> רענן נתונים עכשיו
+      </button>
+      {msg ? <p className="mt-2 text-xs text-muted" role="status">{msg}</p> : null}
+    </Card>
   );
 }
 

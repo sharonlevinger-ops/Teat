@@ -190,6 +190,10 @@ export interface PulseInput {
   fearGreed: { value: number; label_he: string } | null;
   headlines: NewsItem[];
   videos: RawVideo[];
+  /** The 3 biggest absolute moves (watchlist crypto, SPCX and sector stocks). */
+  topMoves?: Array<{ ticker: string; name_he: string; change_24h_pct: number }>;
+  /** Newest headline per top mover (ticker → item), used as the possible reason in the rule-based pulse. */
+  reasons?: Record<string, NewsItem | null>;
 }
 
 export async function morningPulseHe(input: PulseInput, useLlm = false): Promise<{ items: PulseItem[]; origin: SummaryOrigin }> {
@@ -241,29 +245,27 @@ export async function morningPulseHe(input: PulseInput, useLlm = false): Promise
   return { items: ruleBasedPulse(input), origin: "rule_based" };
 }
 
+const ltr = (t: string) => `\u2066${t}\u2069`;
+
+/** Rule-based pulse: the 3 biggest moves with the newest related headline, then BTC, sectors and Fear & Greed. */
 function ruleBasedPulse(input: PulseInput): PulseItem[] {
   const items: PulseItem[] = [];
-  const sorted = [...input.movers].sort((a, b) => b.change_24h_pct - a.change_24h_pct);
-  const top = sorted[0];
-  const bottom = sorted[sorted.length - 1];
-  if (top && top.change_24h_pct > 0) {
+  const top3 = input.topMoves ?? [];
+  for (const m of top3) {
+    const up = m.change_24h_pct >= 0;
+    const reason = input.reasons?.[m.ticker] ?? null;
     items.push({
-      ticker: top.ticker,
-      headline_he: `${top.name_he} מובילה את העליות`,
-      detail_he: `עלתה ${top.change_24h_pct.toFixed(1)}% ביממה האחרונה, יותר מכל נכס אחר ברשימה שלך.`,
-      tone: "positive",
+      ticker: m.ticker,
+      headline_he: `${m.name_he}: ${up ? "עלייה" : "ירידה"} של ${ltr(Math.abs(m.change_24h_pct).toFixed(1) + "%")}`,
+      detail_he: reason
+        ? `כותרת אחרונה שאולי מסבירה את התנועה: "${reason.title}" (${reason.source}).`
+        : "לא נמצאה כותרת חדשה שמסבירה את התנועה. ייתכן שזו תנועה של כל השוק.",
+      tone: m.change_24h_pct > 0.3 ? "positive" : m.change_24h_pct < -0.3 ? "negative" : "neutral",
     });
   }
-  if (bottom && bottom.change_24h_pct < 0 && bottom !== top) {
-    items.push({
-      ticker: bottom.ticker,
-      headline_he: `${bottom.name_he} בירידה הגדולה ביותר`,
-      detail_he: `ירדה ${Math.abs(bottom.change_24h_pct).toFixed(1)}% ביממה האחרונה. כדאי לבדוק בחדשות של הנכס מה הסיבה.`,
-      tone: "negative",
-    });
-  }
+  const shown = new Set(top3.map((m) => m.ticker));
   const btc = input.movers.find((m) => m.ticker === "BTC");
-  if (btc && btc !== top && btc !== bottom) {
+  if (btc && !shown.has("BTC")) {
     items.push({
       ticker: "BTC",
       headline_he: `ביטקוין ${btc.change_24h_pct >= 0 ? "עולה" : "יורד"} ${Math.abs(btc.change_24h_pct).toFixed(1)}%`,
@@ -288,5 +290,5 @@ function ruleBasedPulse(input: PulseInput): PulseItem[] {
       tone: input.fearGreed.value >= 55 ? "positive" : input.fearGreed.value <= 45 ? "negative" : "neutral",
     });
   }
-  return items.slice(0, 5);
+  return items.slice(0, 7);
 }

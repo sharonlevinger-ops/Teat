@@ -23,6 +23,11 @@ export interface JournalEntry {
   revisit_at: number | null;
   revisited_at: number | null;
   outcome_note: string | null;
+  /** Exit conditions (1.5.0): the thesis breaks below exit_below; exit_above is the target to re-evaluate at. */
+  exit_below?: number | null;
+  exit_above?: number | null;
+  /** Set when the user handled a met exit condition; the conditions stop being checked. */
+  exit_closed_at?: number | null;
 }
 
 export const JOURNAL_ACTION_HE: Record<JournalAction, string> = {

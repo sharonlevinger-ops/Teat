@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bell, BellOff, Trash2 } from "lucide-react";
 import type { AssetIntelPayload } from "@/types/assetIntel";
 import { formatPrice, relativeTimeHe } from "@/lib/format";
@@ -11,6 +11,7 @@ import {
   addRule,
   clearHistory,
   describeRule,
+  refreshVolatility,
   removeRule,
   requestNotificationPermission,
   toggleRule,
@@ -18,7 +19,12 @@ import {
   type AlertKind,
   type ThresholdRule,
 } from "@/lib/thresholdAlerts";
+import { dailyVolPct } from "@/lib/alertRules";
 import { Card, SectionTitle } from "./ui";
+
+/** Kinds offered for new rules. move_pct (fixed %) is replaced by move_vol; existing move_pct rules keep working. */
+const NEW_RULE_KINDS: AlertKind[] = ["price_above", "price_below", "move_vol", "news"];
+const DEFAULT_VOL_MULTIPLE = 2;
 
 const EMPTY_RULES: ThresholdRule[] = [];
 const EMPTY_HISTORY: AlertEvent[] = [];
@@ -37,9 +43,14 @@ export function ThresholdAlertsPanel({ data, livePrice }: { data: AssetIntelPayl
   const s1 = data.technicals.support_levels[0];
   const r1 = data.technicals.resistance_levels[0];
   const isSector = data.asset_type === "sector";
+  const volDaily = dailyVolPct(data.technicals.volatility_annual_pct, data.asset_type);
+
+  useEffect(() => {
+    refreshVolatility(data.ticker, volDaily);
+  }, [data.ticker, volDaily]);
 
   const create = (k: AlertKind, v: number | null, label: string | null) => {
-    addRule({ ticker: data.ticker, asset_name: name, kind: k, value: v, label_he: label });
+    addRule({ ticker: data.ticker, asset_name: name, kind: k, value: v, label_he: label, vol_daily_pct: k === "move_vol" ? volDaily : null });
     setValue("");
     void requestNotificationPermission().then((p) => setPerm(p));
   };
@@ -62,6 +73,11 @@ export function ThresholdAlertsPanel({ data, livePrice }: { data: AssetIntelPayl
               + התראה בפריצת התקרה {formatPrice(r1)}
             </button>
           ) : null}
+          {volDaily ? (
+            <button onClick={() => create("move_vol", DEFAULT_VOL_MULTIPLE, null)} className="rounded-full border border-amber-500/30 px-3 py-1.5 text-xs text-amber-300">
+              + התראה על תנועה חריגה (מעל <bdi className="num">±{(DEFAULT_VOL_MULTIPLE * volDaily).toFixed(1)}%</bdi> ביום)
+            </button>
+          ) : null}
           <button onClick={() => create("news", null, null)} className="rounded-full border border-line px-3 py-1.5 text-xs">
             + התראה על חדשות
           </button>
@@ -76,14 +92,14 @@ export function ThresholdAlertsPanel({ data, livePrice }: { data: AssetIntelPayl
           e.preventDefault();
           const v = Number(value);
           if (kind === "news") create("news", null, null);
+          else if (kind === "move_vol") create("move_vol", v > 0 ? v : DEFAULT_VOL_MULTIPLE, null);
           else if (v > 0) create(kind, v, null);
         }}
       >
         <label className="flex-1 text-xs text-muted">
           סוג
           <select value={kind} onChange={(e) => setKind(e.target.value as AlertKind)} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card-2 px-2 text-sm text-slate-100">
-            {(Object.keys(ALERT_KIND_LABEL_HE) as AlertKind[])
-              .filter((k) => !isSector || k === "news")
+            {NEW_RULE_KINDS.filter((k) => (!isSector || k === "news") && (k !== "move_vol" || volDaily))
               .map((k) => (
                 <option key={k} value={k}>
                   {ALERT_KIND_LABEL_HE[k]}
@@ -93,19 +109,24 @@ export function ThresholdAlertsPanel({ data, livePrice }: { data: AssetIntelPayl
         </label>
         {kind !== "news" ? (
           <label className="w-32 text-xs text-muted">
-            {kind === "move_pct" ? "אחוז" : "מחיר ($)"}
+            {kind === "move_vol" ? "פי כמה מהרגיל" : "מחיר ($)"}
             <input
               type="number"
               inputMode="decimal"
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              placeholder={kind === "move_pct" ? "5" : livePrice ? String(Number(livePrice.toPrecision(4))) : ""}
+              placeholder={kind === "move_vol" ? String(DEFAULT_VOL_MULTIPLE) : livePrice ? String(Number(livePrice.toPrecision(4))) : ""}
               className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card-2 px-2 text-sm text-slate-100"
             />
           </label>
         ) : null}
         <button className="min-h-11 rounded-xl bg-accent-strong px-4 text-sm font-medium text-white">הוספה</button>
       </form>
+      {kind === "move_vol" && volDaily ? (
+        <p className="mt-2 text-xs text-muted">
+          התנועה היומית הרגילה של {name} היא כ-<bdi className="num">±{volDaily.toFixed(1)}%</bdi>. ההתראה תופעל כשהתנועה ביממה תהיה גדולה פי {Number(value) > 0 ? value : DEFAULT_VOL_MULTIPLE} מזה.
+        </p>
+      ) : null}
       {perm === "denied" ? <p className="mt-2 text-xs text-amber-300">ההתראות של המערכת חסומות. תראו את ההתראות בתוך האפליקציה בלבד.</p> : null}
       {perm === "unsupported" ? (
         <p className="mt-2 text-xs text-muted">באייפון, התראות מערכת עובדות רק כשהאפליקציה מותקנת במסך הבית. בינתיים ההתראות יוצגו בתוך האפליקציה.</p>

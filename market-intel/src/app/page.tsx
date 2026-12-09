@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, Pencil, Plus, RefreshCw, Search, Sunrise } from "lucide-react";
+import { ArrowLeftRight, Pencil, Plus, Search, Sunrise } from "lucide-react";
 import type { WatchlistEntry } from "@/types/assetIntel";
 import { AddAssetSheet } from "@/components/AddAssetSheet";
+import { AttentionCard } from "@/components/AttentionCard";
 import { Header } from "@/components/Header";
 import { MorningPulseView } from "@/components/MorningPulseView";
 import { QuickCompareModal } from "@/components/QuickCompareModal";
@@ -20,15 +21,13 @@ import { nextSlotLabelHe } from "@/lib/schedule";
 
 export default function WatchlistPage() {
   const { list, add, remove, reset } = useWatchlist();
-  const { summaries, loading: summariesLoading, reload, keyOf } = useSummaries(list);
-  const { session, refreshNow } = useLiveMarket();
+  const { summaries, loading: summariesLoading, keyOf } = useSummaries(list);
+  const { session } = useLiveMarket();
   const [filter, setFilter] = useState("");
   const [editing, setEditing] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [pulseOpen, setPulseOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
-  const [refreshMsg, setRefreshMsg] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
 
   // Opened from the morning-brief push notification (/?pulse=1).
   useEffect(() => {
@@ -48,23 +47,6 @@ export default function WatchlistPage() {
   const equities = filtered.filter((e) => e.asset_type === "equity");
   const sectors = filtered.filter((e) => e.asset_type === "sector");
 
-  const refreshAll = async () => {
-    setRefreshing(true);
-    setRefreshMsg(null);
-    try {
-      const res = await fetch("/api/refresh", { method: "POST" });
-      const body = (await res.json().catch(() => ({}))) as { message_he?: string };
-      if (res.status === 429) setRefreshMsg(body.message_he ?? "רוענן ממש עכשיו.");
-      refreshNow();
-      await reload(true);
-      if (res.ok) setRefreshMsg("הנתונים רועננו.");
-    } catch {
-      setRefreshMsg("הרענון נכשל. בדקו את החיבור לאינטרנט.");
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
   const renderRows = (items: WatchlistEntry[]) => (
     <ul className="space-y-2">
       {items.map((e) =>
@@ -81,24 +63,18 @@ export default function WatchlistPage() {
     <main>
       <Header />
       <SourceHealthBar />
+      <AttentionCard list={list} summaries={summaries} />
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-2 gap-2">
         <button onClick={() => setPulseOpen(true)} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-card text-xs">
           <Sunrise className="size-5 text-amber-300" /> תדריך בוקר
         </button>
         <button onClick={() => setCompareOpen(true)} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-card text-xs">
           <ArrowLeftRight className="size-5 text-accent" /> השוואה מהירה
         </button>
-        <button
-          onClick={() => void refreshAll()}
-          disabled={refreshing}
-          className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-card text-xs disabled:opacity-60"
-        >
-          <RefreshCw className={`size-5 text-emerald-300 ${refreshing ? "animate-spin" : ""}`} /> רענן נתונים עכשיו
-        </button>
       </div>
       <p className="mt-1.5 text-center text-xs text-muted">
-        {refreshMsg ?? `חדשות, ניתוחים ותרחישים מתעדכנים אוטומטית ב-08:00 וב-17:00. העדכון הבא: ${nextSlotLabelHe()}`}
+        חדשות, ניתוחים ותרחישים מתעדכנים אוטומטית ב-08:00 וב-17:00. העדכון הבא: {nextSlotLabelHe()}
       </p>
 
       <SinceLastVisitCard list={list} summaries={summaries} />
