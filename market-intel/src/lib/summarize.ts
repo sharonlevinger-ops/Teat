@@ -43,6 +43,9 @@ async function callClaudeJson<T>(userContent: string, schema: Record<string, unk
     system: SYSTEM_PROMPT,
     messages: [{ role: "user", content: userContent }],
   });
+  if (response.stop_reason !== "end_turn") {
+    console.error(`[llm] stop_reason=${response.stop_reason} model=${response.model} blocks=${response.content.map((b) => b.type).join(",")}`);
+  }
   if (response.stop_reason === "refusal") throw new Error("model declined");
   if (response.stop_reason === "max_tokens") throw new Error("truncated");
   const text = response.content
@@ -171,8 +174,9 @@ export async function morningPulseHe(input: PulseInput): Promise<{ items: PulseI
       // Drop empty items the model sometimes returns; with nothing usable, use the rule-based pulse.
       const items = out.items.filter((i) => i.headline_he?.trim() && i.detail_he?.trim()).slice(0, 5);
       if (items.length >= 1) return { items, origin: "llm" };
-    } catch {
-      /* fall back */
+      console.error(`[pulse] model returned no usable items: ${JSON.stringify(out).slice(0, 400)}`);
+    } catch (err) {
+      console.error(`[pulse] LLM failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
   return { items: ruleBasedPulse(input), origin: "rule_based" };

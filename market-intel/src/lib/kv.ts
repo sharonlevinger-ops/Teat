@@ -95,20 +95,35 @@ function fileKV(): KV {
   };
 }
 
-let cachedKV: KV | null = null;
+/** Logs Blobs HTTP failures (path and status only; the token travels in a header and is never logged). */
+const loggingFetch: typeof fetch = async (input, init) => {
+  const res = await fetch(input, init);
+  if (!res.ok && res.status !== 404) {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    console.error(`[kv] blobs HTTP ${res.status} ${init?.method ?? "GET"} ${url.host}${url.pathname}`);
+  }
+  return res;
+};
 
+let useFileKV = false;
+
+/**
+ * A fresh Blobs client per call: on Netlify the Blobs credentials are provided per invocation,
+ * so a client cached from an earlier invocation can carry an expired token.
+ */
 export function kv(): KV {
-  if (cachedKV) return cachedKV;
+  if (useFileKV) return fileKV();
   try {
-    cachedKV = blobsKV(getStore({ name: STORE_NAME, consistency: "strong" }));
+    return blobsKV(getStore({ name: STORE_NAME, consistency: "strong", fetch: loggingFetch }));
   } catch (err) {
     // MissingBlobsEnvironmentError outside Netlify.
     if (process.env.NETLIFY || process.env.NETLIFY_BLOBS_CONTEXT) {
       console.error(`[kv] Netlify Blobs unavailable: ${err instanceof Error ? err.message : String(err)}`);
+      return fileKV();
     }
-    cachedKV = fileKV();
+    useFileKV = true;
+    return fileKV();
   }
-  return cachedKV;
 }
 
 /* ----------------------------- Sync identity ----------------------------- */
