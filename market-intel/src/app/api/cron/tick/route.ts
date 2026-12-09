@@ -5,7 +5,7 @@ export const maxDuration = 60;
 
 /**
  * GET /api/cron/tick?job=alerts|hourly[&force=morning|earnings|journal|weekly]
- * Called by Netlify Scheduled Functions with `Authorization: Bearer $CRON_SECRET`.
+ * Called by GitHub Actions (.github/workflows/market-intel-cron.yml) or Netlify Scheduled Functions with `Authorization: Bearer $CRON_SECRET`.
  * Without CRON_SECRET configured the endpoint is disabled.
  */
 export async function GET(req: NextRequest) {

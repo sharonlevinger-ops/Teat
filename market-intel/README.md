@@ -21,6 +21,7 @@ npm run dev                  # http://localhost:3000
 | `CRON_SECRET` | מגן על נתיב הרענון ועל `/api/cron/tick` (המשימות המתוזמנות של ההתראות) |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | התראות פוש לטלפון (תדריך בוקר, התראות מחיר, דוחות, יומן, סקירה שבועית) |
 | `LLM_DAILY_CAP` | תקרה יומית לקריאות ל-Claude (ברירת מחדל 250) |
+| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | אחסון Upstash Redis לגיבוי ולהתראות פוש (ב-Vercel נוצרים אוטומטית מ-Storage ← Upstash) |
 
 המפתחות לעולם לא מגיעים לדפדפן. כל קריאה ל-AI או לספק פרטי עוברת דרך `/api/*`.
 
@@ -30,6 +31,9 @@ npm run dev                  # http://localhost:3000
 - **היסטוריה:** 6 חודשים ושנה בנרות יומיים, 3 ו-5 שנים בנרות שבועיים. ל-SPCX יש נתונים רק מההנפקה (יוני 2026).
 - **חדשות, יוטיוב, ניתוח ותרחישים:** מתעדכנים פעמיים ביום, ב-08:00 וב-17:00 שעון ישראל, דרך Vercel Cron (`vercel.json`) והמטמון בשרת. כפתור "רענן נתונים עכשיו" מרענן ידנית.
 - **בריאות מקורות:** הסרגל בראש המסך מראה לכל מקור אם הוא חי, שמור, גיבוי או לא מעודכן.
+
+## חדש בגרסה 1.3.0
+- **מעבר ל-Vercel:** אחסון ב-Upstash Redis במקום Netlify Blobs, ומשימות מתוזמנות דרך GitHub Actions במקום Netlify Scheduled Functions. הקוד עדיין עובד גם ב-Netlify.
 
 ## חדש בגרסה 1.2.0
 - **AI רק לפי בקשה:** סיכום החדשות, תמצית סרטוני היוטיוב ותדריך הבוקר נבנים בלי AI כברירת מחדל. Claude נקרא רק בלחיצה על "סכם עם AI" (בדף הנכס ובתדריך), דרך `/api/ai-summary` ו-`/api/morning-pulse?ai=1`.
@@ -45,7 +49,12 @@ npm run dev                  # http://localhost:3000
 - **תקרה יומית** לקריאות ל-Claude.
 
 ## העלאה לאוויר (נדרש שרת Next.js, לא אתר סטטי)
-**Vercel (מומלץ):** New Project ← בוחרים את הריפו ← **Root Directory: `market-intel`** ← Deploy. מוסיפים את המפתחות ב-Settings ← Environment Variables. הרענון המתוזמן מוגדר ב-`market-intel/vercel.json`.
+**Vercel (מומלץ):**
+1. ב-Vercel: Add New ← Project ← בוחרים את הריפו `Teat` ← **Root Directory: `market-intel`** ← Deploy.
+2. Storage ← Create ← **Upstash (Redis)** ← Connect לפרויקט. זה יוצר את `KV_REST_API_URL` ו-`KV_REST_API_TOKEN`.
+3. Settings ← Environment Variables: `ANTHROPIC_API_KEY`, `CRON_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (כתובת האתר ב-Vercel). אחר כך Redeploy.
+4. ב-GitHub: Settings ← Secrets and variables ← Actions ← New repository secret: `MARKET_INTEL_URL` (כתובת האתר) ו-`CRON_SECRET` (אותו ערך כמו ב-Vercel). הקובץ `.github/workflows/market-intel-cron.yml` מפעיל את בדיקת ההתראות כל 5 דקות ואת משימות הבוקר והסקירה השבועית כל שעה. GitHub מריץ משימות מתוזמנות רק מהענף הראשי, ולפעמים באיחור של כמה דקות.
+5. הרענון של 08:00 ו-17:00 מוגדר ב-`market-intel/vercel.json` (Vercel Cron).
 
 **Netlify:** Base directory `market-intel`, פקודת build `npm run build` (התוסף של Next.js מזוהה אוטומטית).
 

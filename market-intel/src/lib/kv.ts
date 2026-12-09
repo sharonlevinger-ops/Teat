@@ -6,6 +6,7 @@ import { getStore, type Store } from "@netlify/blobs";
 
 /**
  * Tiny JSON key-value layer.
+ * With Upstash Redis env vars (Vercel → Storage → Upstash): Upstash REST API.
  * On Netlify: Netlify Blobs (store "market-intel", strong consistency).
  * Locally (no Blobs environment): JSON files under .data/kv, so dev and tests work without Netlify.
  */
@@ -105,6 +106,55 @@ const loggingFetch: typeof fetch = async (input, init) => {
   return res;
 };
 
+/* ----------------------------- Upstash Redis (REST) ----------------------------- */
+
+/** The Vercel integration sets KV_REST_API_*; a direct Upstash setup uses UPSTASH_REDIS_REST_*. */
+function upstashConfig(): { url: string; token: string } | null {
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+  return url && token ? { url: url.replace(/\/+$/, ""), token } : null;
+}
+
+const REDIS_PREFIX = `${STORE_NAME}:`;
+
+function upstashKV(cfg: { url: string; token: string }): KV {
+  async function command<T>(args: Array<string | number>): Promise<T> {
+    const res = await fetch(cfg.url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+      cache: "no-store",
+    });
+    const body = (await res.json().catch(() => null)) as { result?: T; error?: string } | null;
+    if (!res.ok || !body || body.error) throw new Error(`upstash HTTP ${res.status}${body?.error ? `: ${body.error}` : ""}`);
+    return body.result as T;
+  }
+  return {
+    async get<T>(key: string) {
+      const raw = await withTimeout("get", key, () => command<string | null>(["GET", REDIS_PREFIX + key]));
+      return raw === null ? null : (JSON.parse(raw) as T);
+    },
+    async set(key, value) {
+      await withTimeout("set", key, () => command(["SET", REDIS_PREFIX + key, JSON.stringify(value)]));
+    },
+    async del(key) {
+      await withTimeout("del", key, () => command(["DEL", REDIS_PREFIX + key]));
+    },
+    async list(prefix) {
+      return withTimeout("list", prefix, async () => {
+        const keys: string[] = [];
+        let cursor = "0";
+        do {
+          const [next, batch] = await command<[string, string[]]>(["SCAN", cursor, "MATCH", `${REDIS_PREFIX}${prefix}*`, "COUNT", 200]);
+          keys.push(...batch.map((k) => k.slice(REDIS_PREFIX.length)));
+          cursor = next;
+        } while (cursor !== "0");
+        return [...new Set(keys)];
+      });
+    },
+  };
+}
+
 let useFileKV = false;
 
 /**
@@ -112,6 +162,8 @@ let useFileKV = false;
  * so a client cached from an earlier invocation can carry an expired token.
  */
 export function kv(): KV {
+  const upstash = upstashConfig();
+  if (upstash) return upstashKV(upstash);
   if (useFileKV) return fileKV();
   try {
     return blobsKV(getStore({ name: STORE_NAME, consistency: "strong", fetch: loggingFetch }));

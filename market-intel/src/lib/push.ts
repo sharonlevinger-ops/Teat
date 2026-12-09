@@ -36,7 +36,7 @@ export function pushConfigured(): boolean {
   const pub = process.env.VAPID_PUBLIC_KEY;
   const priv = process.env.VAPID_PRIVATE_KEY;
   if (!pub || !priv) return (configured = false);
-  setVapidDetails(process.env.VAPID_SUBJECT || "https://sharon-market-intel.netlify.app", pub, priv);
+  setVapidDetails(process.env.VAPID_SUBJECT || "mailto:market-intel@example.invalid", pub, priv);
   return (configured = true);
 }
 
