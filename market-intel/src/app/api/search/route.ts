@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAssetMeta, sanitizeTicker } from "@/lib/assets";
 import { cached } from "@/lib/cache";
-import { fetchYahooChart, searchCoinGeckoId } from "@/lib/marketData";
+import { lookupEquityName, searchCoinGeckoId } from "@/lib/marketData";
 import { isMockMode } from "@/lib/mock";
 
 /**
  * GET /api/search?q=DOGE&type=crypto|equity → validates a user-entered ticker before adding it.
- * crypto: resolves the CoinGecko id; equity: checks Yahoo has a chart for the symbol.
+ * crypto: resolves the CoinGecko id; equity: checks Nasdaq (or Yahoo) knows the symbol.
  */
 export async function GET(req: NextRequest) {
   const q = sanitizeTicker(req.nextUrl.searchParams.get("q") ?? "");
@@ -21,9 +21,9 @@ export async function GET(req: NextRequest) {
       if (!r.value) return NextResponse.json({ error: "not found" }, { status: 404 });
       return NextResponse.json({ ticker: r.value.symbol, name: r.value.name, asset_type: "crypto", coingecko_id: r.value.id });
     }
-    const r = await cached(`search:yh:${q}`, 24 * 3600_000, () => fetchYahooChart(q, "5d", "1d"));
-    if (r.value.candles.length === 0) return NextResponse.json({ error: "not found" }, { status: 404 });
-    return NextResponse.json({ ticker: q, name: r.value.meta.shortName ?? r.value.meta.longName ?? q, asset_type: "equity", coingecko_id: null });
+    const r = await cached(`search:eq:${q}`, 24 * 3600_000, () => lookupEquityName(q));
+    if (!r.value) return NextResponse.json({ error: "not found" }, { status: 404 });
+    return NextResponse.json({ ticker: q, name: r.value, asset_type: "equity", coingecko_id: null });
   } catch {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }

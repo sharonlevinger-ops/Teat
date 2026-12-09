@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import type { EquityQuotesResponse } from "@/types/assetIntel";
+import type { DataOrigin, EquityQuotesResponse } from "@/types/assetIntel";
 import { sanitizeTicker } from "@/lib/assets";
 import { getEquityQuotes } from "@/lib/marketData";
 import { SESSION_LABEL_HE, usMarketSession } from "@/lib/marketSession";
@@ -14,9 +14,22 @@ export async function GET(req: NextRequest) {
     .filter(Boolean)
     .slice(0, 40);
   const session = usMarketSession();
-  const { quotes, anyStale, allFailed } = await getEquityQuotes(symbols);
-  const origin = isMockMode() ? "demo" : allFailed ? "unavailable" : anyStale ? "cached" : quotes.some((q) => q.origin === "live") ? "live" : "cached";
-  recordHealth("equities_quotes", allFailed ? "stale" : anyStale ? "stale" : origin === "live" ? "live" : "cached");
+  const { quotes, anyStale, allFailed, usedFallback } = await getEquityQuotes(symbols);
+  const anyFresh = quotes.some((q) => q.origin === "live" || q.origin === "fallback");
+  const origin: DataOrigin = isMockMode()
+    ? "demo"
+    : allFailed
+      ? "unavailable"
+      : anyFresh
+        ? usedFallback && !quotes.some((q) => q.origin === "live")
+          ? "fallback"
+          : "live"
+        : "cached";
+  recordHealth(
+    "equities_quotes",
+    allFailed ? "stale" : origin === "live" ? "live" : origin === "fallback" ? "fallback" : anyStale ? "stale" : "cached",
+    "Nasdaq / Yahoo Finance",
+  );
   const body: EquityQuotesResponse = {
     quotes,
     session,

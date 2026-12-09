@@ -59,7 +59,7 @@ function initialHealth(): Record<SourceKey, SourceHealthStatus> {
   });
   return {
     crypto_live: mk("crypto_live", "Binance WebSocket"),
-    equities_quotes: mk("equities_quotes", "Yahoo Finance"),
+    equities_quotes: mk("equities_quotes", "Nasdaq / Yahoo Finance"),
     news_and_youtube: mk("news_and_youtube", "Google News / YouTube RSS"),
   };
 }
@@ -275,9 +275,11 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
     if (equities.length === 0) return;
     let timer: number | undefined;
     let cancelled = false;
+    let failStreak = 0;
 
     const poll = async () => {
       let nextSession: MarketSession = usMarketSession();
+      let ok = false;
       try {
         const res = await fetch(`/api/quotes?symbols=${encodeURIComponent(equities.join(","))}`, { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
@@ -285,23 +287,31 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
         nextSession = data.session;
         if (data.is_demo) setIsDemo(true);
         for (const q of data.quotes) if (q.price !== null) queueQuote(q);
+        if (data.origin === "unavailable") throw new Error("unavailable");
+        ok = true;
+        failStreak = 0;
         const state: SourceState =
-          data.origin === "unavailable" ? "stale" : data.session === "CLOSED" || data.origin === "cached" ? "cached" : data.origin === "demo" ? "cached" : "live";
+          data.origin === "fallback"
+            ? "fallback"
+            : data.session === "CLOSED" || data.origin === "cached" || data.origin === "demo"
+              ? "cached"
+              : "live";
         reportHealth(
           "equities_quotes",
           state,
           data.is_demo
             ? "מצב הדגמה: נתונים סינתטיים."
-            : data.origin === "unavailable"
-              ? "אין חיבור למקור המניות כרגע."
-              : `${SESSION_LABEL_HE[data.session]}. מתעדכן כל ${Math.round(equityPollInterval(data.session) / 1000)} שניות.`,
+            : `${SESSION_LABEL_HE[data.session]}. מתעדכן כל ${Math.round(equityPollInterval(data.session) / 1000)} שניות.${data.origin === "fallback" ? " (מקור גיבוי)" : ""}`,
         );
       } catch {
-        reportHealth("equities_quotes", "stale", "אין חיבור למקור המניות כרגע. מוצגים המחירים האחרונים שנשמרו.");
+        failStreak++;
+        // One failed poll is usually a blip: only show "not updated" after two in a row.
+        if (failStreak >= 2) reportHealth("equities_quotes", "stale", "אין חיבור למקור המניות כרגע. מוצגים המחירים האחרונים שנשמרו.");
       }
       if (cancelled) return;
       setSession(nextSession);
-      timer = window.setTimeout(poll, equityPollInterval(nextSession));
+      // After a failure, retry soon instead of waiting a full (possibly 5-minute) interval.
+      timer = window.setTimeout(poll, ok ? equityPollInterval(nextSession) : Math.min(15_000 * failStreak, equityPollInterval(nextSession)));
     };
 
     void poll();

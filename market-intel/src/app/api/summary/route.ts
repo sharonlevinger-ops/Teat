@@ -5,13 +5,12 @@ import { statusTagHe } from "@/lib/analysis";
 import { buildAssetIntel } from "@/lib/buildIntel";
 import { currentSlotId } from "@/lib/schedule";
 
-export const maxDuration = 120;
-
+export const maxDuration = 60;
 
 /**
  * GET /api/summary?items=crypto:BTC,equity:SPCX,sector:CYBER,crypto:DOGE~dogecoin
  * Lightweight per-asset digest for the watchlist (score badge, status tag, sparkline).
- * Built from the per-slot intel cache, so it is cheap after the first call of each slot.
+ * Uses "lite" intel builds (prices + technicals, no news or Claude calls) so the whole list fits in one short request.
  */
 export async function GET(req: NextRequest) {
   const raw = (req.nextUrl.searchParams.get("items") ?? "").split(",").filter(Boolean).slice(0, 40);
@@ -27,8 +26,8 @@ export async function GET(req: NextRequest) {
   const out: AssetSummary[] = [];
   const queue = [...items];
   while (queue.length) {
-    const batch = queue.splice(0, 5);
-    const results = await Promise.allSettled(batch.map((i) => buildAssetIntel(i.ticker, i.type, { coingeckoId: i.cg })));
+    const batch = queue.splice(0, 8);
+    const results = await Promise.allSettled(batch.map((i) => buildAssetIntel(i.ticker, i.type, { coingeckoId: i.cg, lite: true })));
     results.forEach((r, idx) => {
       const it = batch[idx];
       if (r.status === "fulfilled") {
@@ -48,6 +47,7 @@ export async function GET(req: NextRequest) {
           ok: true,
         });
       } else {
+        console.error(`[summary] ${it.type}:${it.ticker} failed: ${(r.reason as Error)?.message}`);
         out.push({ ticker: it.ticker, asset_type: it.type, score: 50, trend: "NEUTRAL", tag_he: "אין נתונים כרגע", signal_he: "", sparkline: [], last_close: null, change_24h_pct: null, ok: false });
       }
     });

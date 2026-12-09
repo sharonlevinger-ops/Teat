@@ -12,7 +12,7 @@ import type {
 } from "@/types/assetIntel";
 import type { AssetMeta } from "./assets";
 import { cached } from "./cache";
-import { fetchJson, fetchJsonFirst } from "./http";
+import { fetchJson, fetchJsonFirst, UpstreamError } from "./http";
 import { toWeekly } from "./indicators";
 import { usMarketSession } from "./marketSession";
 import { isMockMode, mockDailyCandles, mockQuote } from "./mock";
@@ -21,7 +21,8 @@ import { isMockMode, mockDailyCandles, mockQuote } from "./mock";
  * Server-side market data access. Upstreams (all free / keyless by default):
  *  - Binance public market data (crypto klines + 24h tickers)
  *  - CoinGecko public API (crypto fallback, supply / FDV / non-Binance tokens)
- *  - Yahoo Finance chart API (equities, ETFs, S&P 500)
+ *  - Nasdaq public quote API (equities/ETFs: live quotes + 5y daily history)
+ *  - Yahoo Finance chart API (equities fallback, S&P 500 index)
  *  - alternative.me Fear & Greed
  *  - Finnhub (optional, FINNHUB_API_KEY) for equity fundamentals
  * ===================================================================== */
@@ -169,9 +170,20 @@ interface YahooChartResponse {
   };
 }
 
+/** Yahoo rate-limits cloud IPs (HTTP 429). After a 429 we back off for a while instead of piling on. */
+const YAHOO_BACKOFF_MS = 5 * 60_000;
+const yahooState = globalThis as unknown as { __yahooBlockedUntil?: number };
+
 export async function fetchYahooChart(symbol: string, range: string, interval: string, includePrePost = false) {
+  if ((yahooState.__yahooBlockedUntil ?? 0) > Date.now()) throw new UpstreamError("yahoo: backing off after 429", 429, "yahoo");
   const q = `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&includePrePost=${includePrePost}`;
-  const data = await fetchJsonFirst<YahooChartResponse>(YAHOO_HOSTS.map((h) => h + q));
+  let data: YahooChartResponse;
+  try {
+    data = await fetchJsonFirst<YahooChartResponse>(YAHOO_HOSTS.map((h) => h + q));
+  } catch (err) {
+    if (err instanceof UpstreamError && err.status === 429) yahooState.__yahooBlockedUntil = Date.now() + YAHOO_BACKOFF_MS;
+    throw err;
+  }
   const result = data.chart.result?.[0];
   if (!result) throw new Error(data.chart.error?.description ?? "yahoo: empty result");
   const ts = result.timestamp ?? [];
@@ -192,18 +204,122 @@ export async function fetchYahooChart(symbol: string, range: string, interval: s
   return { meta: result.meta, candles };
 }
 
-export async function fetchEquityQuote(symbol: string, session: MarketSession): Promise<LiveQuote> {
-  if (isMockMode()) {
-    const m = mockQuote(symbol);
-    return {
-      ticker: symbol,
-      price: m.price,
-      change_24h_pct: ((m.price - m.prevClose) / m.prevClose) * 100,
-      session,
-      updated_at: Date.now(),
-      origin: "demo",
-    };
+/* ----------------------------- Nasdaq ----------------------------- */
+
+const NASDAQ = "https://api.nasdaq.com/api/quote";
+
+interface NasdaqSessionData {
+  lastSalePrice?: string;
+  netChange?: string;
+  percentageChange?: string;
+}
+interface NasdaqResponse<T> {
+  data: T | null;
+  status?: { rCode?: number; bCodeMessage?: Array<{ errorMessage?: string }> | null };
+}
+interface NasdaqInfo {
+  symbol: string;
+  companyName?: string;
+  primaryData?: NasdaqSessionData;
+  secondaryData?: NasdaqSessionData | null;
+}
+interface NasdaqHistorical {
+  tradesTable?: { rows?: Array<{ date: string; close: string; volume: string; open: string; high: string; low: string }> | null };
+}
+
+/** "$1,234.50" / "-1.77%" / "+3.2" → number. Empty or "N/A" → null. */
+export function parseNasdaqNumber(v: string | undefined | null): number | null {
+  if (!v) return null;
+  const n = Number(v.replace(/[$,%+\s]/g, ""));
+  return Number.isFinite(n) && v.trim() !== "" && !/n\/a/i.test(v) ? n : null;
+}
+
+const nasdaqClass = globalThis as unknown as { __nasdaqClass?: Map<string, "stocks" | "etf"> };
+const classCache: Map<string, "stocks" | "etf"> = (nasdaqClass.__nasdaqClass ??= new Map());
+
+/** Calls a Nasdaq quote endpoint, trying "stocks" then "etf" (the API needs the right asset class). */
+async function nasdaqGet<T>(symbol: string, path: string, extra = ""): Promise<T> {
+  const known = classCache.get(symbol);
+  const classes: Array<"stocks" | "etf"> = known ? [known, known === "stocks" ? "etf" : "stocks"] : ["stocks", "etf"];
+  let lastMsg = "nasdaq: no data";
+  for (const cls of classes) {
+    const url = `${NASDAQ}/${encodeURIComponent(symbol)}/${path}?assetclass=${cls}${extra}`;
+    const res = await fetchJson<NasdaqResponse<T>>(url, {
+      timeoutMs: 8000,
+      headers: { Origin: "https://www.nasdaq.com", Referer: "https://www.nasdaq.com/" },
+    });
+    if (res.data) {
+      classCache.set(symbol, cls);
+      return res.data;
+    }
+    lastMsg = res.status?.bCodeMessage?.[0]?.errorMessage ?? lastMsg;
   }
+  throw new Error(`nasdaq ${symbol}: ${lastMsg}`);
+}
+
+export async function fetchNasdaqQuote(symbol: string, session: MarketSession): Promise<LiveQuote> {
+  const d = await nasdaqGet<NasdaqInfo>(symbol, "info");
+  const primary = d.primaryData ?? {};
+  const secondary = d.secondaryData ?? {};
+  const pPrice = parseNasdaqNumber(primary.lastSalePrice);
+  const sPrice = parseNasdaqNumber(secondary.lastSalePrice);
+  // Outside regular hours Nasdaq puts the extended-hours trade in primaryData and the last regular close in secondaryData.
+  const extendedSession = sPrice !== null;
+  const price = extendedSession ? sPrice : pPrice;
+  if (price === null) throw new Error(`nasdaq ${symbol}: no price`);
+  const change = parseNasdaqNumber(extendedSession ? secondary.percentageChange : primary.percentageChange);
+  const showExtended = extendedSession && (session === "PRE" || session === "POST");
+  return {
+    ticker: symbol,
+    price,
+    change_24h_pct: change,
+    extended_price: showExtended ? pPrice : null,
+    extended_change_pct: showExtended ? parseNasdaqNumber(primary.percentageChange) : null,
+    session,
+    updated_at: Date.now(),
+    origin: "live",
+  };
+}
+
+export async function fetchNasdaqHistory(symbol: string, years = 5): Promise<Candle[]> {
+  const to = new Date();
+  const from = new Date(to.getTime() - years * 366 * 86400_000);
+  const ymd = (d: Date) => d.toISOString().slice(0, 10);
+  const d = await nasdaqGet<NasdaqHistorical>(symbol, "historical", `&fromdate=${ymd(from)}&todate=${ymd(to)}&limit=9999`);
+  const rows = d.tradesTable?.rows ?? [];
+  const candles: Candle[] = [];
+  for (const r of rows) {
+    const [mm, dd, yyyy] = r.date.split("/").map(Number);
+    const close = parseNasdaqNumber(r.close);
+    if (!yyyy || close === null) continue;
+    candles.push({
+      timestamp: Math.floor(Date.UTC(yyyy, mm - 1, dd, 14, 30) / 1000),
+      open: parseNasdaqNumber(r.open) ?? close,
+      high: parseNasdaqNumber(r.high) ?? close,
+      low: parseNasdaqNumber(r.low) ?? close,
+      close,
+      volume: parseNasdaqNumber(r.volume) ?? 0,
+    });
+  }
+  candles.sort((a, b) => a.timestamp - b.timestamp);
+  if (candles.length === 0) throw new Error(`nasdaq ${symbol}: empty history`);
+  return candles;
+}
+
+/** Validates a user-entered equity ticker and returns its display name (Nasdaq first, then Yahoo). */
+export async function lookupEquityName(symbol: string): Promise<string | null> {
+  try {
+    const d = await nasdaqGet<NasdaqInfo>(symbol, "info");
+    if (parseNasdaqNumber(d.primaryData?.lastSalePrice) !== null) return d.companyName ?? symbol;
+  } catch {
+    /* fall through to Yahoo */
+  }
+  const r = await fetchYahooChart(symbol, "5d", "1d");
+  if (r.candles.length === 0) return null;
+  return r.meta.shortName ?? r.meta.longName ?? symbol;
+}
+
+async function fetchYahooQuote(symbol: string, session: MarketSession): Promise<LiveQuote> {
   const { meta, candles } = await fetchYahooChart(symbol, "1d", "5m", true);
   const regular = meta.regularMarketPrice ?? candles[candles.length - 1]?.close ?? null;
   const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? null;
@@ -223,25 +339,52 @@ export async function fetchEquityQuote(symbol: string, session: MarketSession): 
   };
 }
 
+export async function fetchEquityQuote(symbol: string, session: MarketSession): Promise<LiveQuote> {
+  if (isMockMode()) {
+    const m = mockQuote(symbol);
+    return {
+      ticker: symbol,
+      price: m.price,
+      change_24h_pct: ((m.price - m.prevClose) / m.prevClose) * 100,
+      session,
+      updated_at: Date.now(),
+      origin: "demo",
+    };
+  }
+  try {
+    return await fetchNasdaqQuote(symbol, session);
+  } catch (err) {
+    console.error(`[quotes] nasdaq failed for ${symbol}: ${(err as Error).message}; trying Yahoo`);
+    const q = await fetchYahooQuote(symbol, session);
+    return { ...q, origin: "fallback" };
+  }
+}
+
 /** Quotes for many symbols, cached 15s per symbol. */
-export async function getEquityQuotes(symbols: string[]): Promise<{ quotes: LiveQuote[]; anyStale: boolean; allFailed: boolean }> {
+export async function getEquityQuotes(
+  symbols: string[],
+): Promise<{ quotes: LiveQuote[]; anyStale: boolean; allFailed: boolean; failures: number; usedFallback: boolean }> {
   const session = usMarketSession();
   let anyStale = false;
+  let usedFallback = false;
   let failures = 0;
   const quotes = await Promise.all(
     symbols.map(async (s): Promise<LiveQuote> => {
       try {
         const r = await cached(`quote:${s}`, 15_000, () => fetchEquityQuote(s, session), { maxStaleMs: 7 * 24 * 3600_000 });
         if (r.status === "stale") anyStale = true;
-        const origin: DataOrigin = r.value.origin === "demo" ? "demo" : r.status === "live" ? "live" : "cached";
+        if (r.value.origin === "fallback") usedFallback = true;
+        const origin: DataOrigin =
+          r.value.origin === "demo" ? "demo" : r.status === "live" ? (r.value.origin === "fallback" ? "fallback" : "live") : "cached";
         return { ...r.value, session, origin };
-      } catch {
+      } catch (err) {
         failures++;
+        console.error(`[quotes] all providers failed for ${s}: ${(err as Error).message}`);
         return { ticker: s, price: null, change_24h_pct: null, session, updated_at: Date.now(), origin: "unavailable" };
       }
     }),
   );
-  return { quotes, anyStale, allFailed: symbols.length > 0 && failures === symbols.length };
+  return { quotes, anyStale, allFailed: symbols.length > 0 && failures === symbols.length, failures, usedFallback };
 }
 
 /* ----------------------------- History ----------------------------- */
@@ -296,8 +439,30 @@ export async function fetchEquityHistory(symbol: string): Promise<RawHistory> {
     const daily = mockDailyCandles(symbol, 5 * 365, false);
     return { daily, weekly: toWeekly(daily) as Candle[], origin: "demo" };
   }
-  const [d, w] = await Promise.all([fetchYahooChart(symbol, "2y", "1d"), fetchYahooChart(symbol, "5y", "1wk")]);
-  return { daily: d.candles, weekly: w.candles, origin: "live" };
+  const viaNasdaq = async (sym: string, origin: DataOrigin): Promise<RawHistory> => {
+    const daily = await fetchNasdaqHistory(sym, 5);
+    return { daily, weekly: toWeekly(daily) as Candle[], origin };
+  };
+  const viaYahoo = async (origin: DataOrigin): Promise<RawHistory> => {
+    const [d, w] = await Promise.all([fetchYahooChart(symbol, "2y", "1d"), fetchYahooChart(symbol, "5y", "1wk")]);
+    return { daily: d.candles, weekly: w.candles, origin };
+  };
+  // Indices (^GSPC) are not on Nasdaq's quote API: try Yahoo, then SPY (tracks the S&P 500) via Nasdaq.
+  if (symbol.startsWith("^")) {
+    try {
+      return await viaYahoo("live");
+    } catch (err) {
+      console.error(`[history] yahoo failed for ${symbol}: ${(err as Error).message}; using SPY via Nasdaq`);
+      if (symbol === "^GSPC") return viaNasdaq("SPY", "fallback");
+      throw err;
+    }
+  }
+  try {
+    return await viaNasdaq(symbol, "live");
+  } catch (err) {
+    console.error(`[history] nasdaq failed for ${symbol}: ${(err as Error).message}; trying Yahoo`);
+    return viaYahoo("fallback");
+  }
 }
 
 /** History cached for 30 minutes (charts do not need tick precision; the client overlays live price). */

@@ -17,7 +17,7 @@ import type {
 import { HISTORY_RANGES } from "@/types/assetIntel";
 import { computeExecutionPlan, computeScenarios, computeScore, computeTechnicals } from "./analysis";
 import { BENCHMARKS, getSectorMeta, resolveMeta, type AssetMeta } from "./assets";
-import { cached, invalidatePrefix } from "./cache";
+import { cached, invalidatePrefix, peekCache } from "./cache";
 import { formatDateHe } from "./format";
 import { pctChangeOver, toWeekly } from "./indicators";
 import {
@@ -63,7 +63,8 @@ export async function getNewsDigest(
     const origin: DataOrigin = isMockMode() ? "demo" : r.status === "live" ? "live" : "cached";
     recordHealth("news_and_youtube", r.status === "stale" ? "stale" : r.status);
     return { news: r.value, origin };
-  } catch {
+  } catch (err) {
+    console.error(`[news] ${key} failed: ${(err as Error).message}`);
     recordHealth("news_and_youtube", "stale", undefined, "לא הצלחנו למשוך חדשות כרגע. ננסה שוב ברענון הבא.");
     return {
       news: { headlines: [], summary_he: ["החדשות לא זמינות כרגע. נסו לרענן מאוחר יותר."], summary_origin: "none", generated_at: new Date().toISOString() },
@@ -98,6 +99,14 @@ export async function getYoutubeDigest(
   } catch {
     return { briefs: [], origin: "unavailable" };
   }
+}
+
+/** "Lite" builds (watchlist digests) skip news, YouTube and their Claude calls: only prices and technicals are needed. */
+async function skippedNews(): Promise<{ news: DailyNews; origin: DataOrigin }> {
+  return { news: { headlines: [], summary_he: [], summary_origin: "none", generated_at: new Date().toISOString() }, origin: "unavailable" };
+}
+async function skippedYoutube(): Promise<{ briefs: YoutubeBrief[]; origin: DataOrigin }> {
+  return { briefs: [], origin: "unavailable" };
 }
 
 /* ----------------------------- Helpers ----------------------------- */
@@ -272,7 +281,7 @@ const NO_VALUATION_EXTRAS = { pe_trailing: null, pe_forward: null, peg_ratio: nu
 
 /* ----------------------------- Crypto ----------------------------- */
 
-async function buildCrypto(meta: AssetMeta, force: boolean): Promise<AssetIntelPayload> {
+async function buildCrypto(meta: AssetMeta, force: boolean, lite = false): Promise<AssetIntelPayload> {
   const [hist, market, dominance, fng, news, youtube, benchmark] = await Promise.all([
     getHistoryCached(`crypto:${meta.ticker}`, () => fetchCryptoHistory(meta), force),
     meta.coingecko_id && !isMockMode()
@@ -280,8 +289,8 @@ async function buildCrypto(meta: AssetMeta, force: boolean): Promise<AssetIntelP
       : Promise.resolve(null),
     isMockMode() ? Promise.resolve(null) : fetchBtcDominance(),
     fetchFearGreed(),
-    getNewsDigest(meta.ticker, meta.name, meta.news_query, force),
-    getYoutubeDigest(meta.ticker, [meta.ticker, meta.name], "crypto", force),
+    lite ? skippedNews() : getNewsDigest(meta.ticker, meta.name, meta.news_query, force),
+    lite ? skippedYoutube() : getYoutubeDigest(meta.ticker, [meta.ticker, meta.name], "crypto", force),
     loadBenchmark("crypto", meta.ticker, force),
   ]);
 
@@ -328,14 +337,14 @@ async function buildCrypto(meta: AssetMeta, force: boolean): Promise<AssetIntelP
 
 /* ----------------------------- Equity ----------------------------- */
 
-async function buildEquity(meta: AssetMeta, force: boolean): Promise<AssetIntelPayload> {
+async function buildEquity(meta: AssetMeta, force: boolean, lite = false): Promise<AssetIntelPayload> {
   const symbol = meta.yahoo_symbol ?? meta.ticker;
   const [hist, quotes, fund, news, youtube, benchmark] = await Promise.all([
     getHistoryCached(`eq:${symbol}`, () => fetchEquityHistory(symbol), force),
     getEquityQuotes([symbol]),
     fetchEquityFundamentals(symbol).catch(() => null),
-    getNewsDigest(meta.ticker, meta.name, meta.news_query, force),
-    getYoutubeDigest(meta.ticker, [meta.ticker, meta.name], "equity", force),
+    lite ? skippedNews() : getNewsDigest(meta.ticker, meta.name, meta.news_query, force),
+    lite ? skippedYoutube() : getYoutubeDigest(meta.ticker, [meta.ticker, meta.name], "equity", force),
     loadBenchmark("equity", meta.ticker, force),
   ]);
   const q = quotes.quotes[0];
@@ -401,7 +410,7 @@ export function equalWeightIndex(series: Candle[][]): Candle[] {
   });
 }
 
-async function buildSector(sectorId: string, force: boolean): Promise<AssetIntelPayload> {
+async function buildSector(sectorId: string, force: boolean, lite = false): Promise<AssetIntelPayload> {
   const sector = getSectorMeta(sectorId);
   if (!sector) throw new Error(`unknown sector ${sectorId}`);
   const metas = sector.constituents.map((t) => resolveMeta(t, "equity"));
@@ -413,8 +422,8 @@ async function buildSector(sectorId: string, force: boolean): Promise<AssetIntel
       ),
     ),
     getEquityQuotes(metas.map((m) => m.ticker)),
-    getNewsDigest(sector.id, sector.name_en, sector.news_query, force),
-    getYoutubeDigest(sector.id, [...sector.constituents, sector.name_en.split(" ")[0]], "equity", force),
+    lite ? skippedNews() : getNewsDigest(sector.id, sector.name_en, sector.news_query, force),
+    lite ? skippedYoutube() : getYoutubeDigest(sector.id, [...sector.constituents, sector.name_en.split(" ")[0]], "equity", force),
     loadBenchmark("sector", sector.id, force),
   ]);
 
@@ -471,6 +480,8 @@ async function buildSector(sectorId: string, force: boolean): Promise<AssetIntel
 export interface BuildOptions {
   coingeckoId?: string;
   force?: boolean;
+  /** Prices + technicals only (no news / YouTube / Claude calls). Used by the watchlist digest. */
+  lite?: boolean;
 }
 
 /**
@@ -479,9 +490,16 @@ export interface BuildOptions {
  */
 export async function buildAssetIntel(ticker: string, assetType: AssetType, opts: BuildOptions = {}): Promise<AssetIntelPayload> {
   const slot = currentSlotId();
-  const key = `intel:${assetType}:${ticker}:${opts.coingeckoId ?? ""}:${slot}`;
+  const fullKey = `intel:${assetType}:${ticker}:${opts.coingeckoId ?? ""}:${slot}`;
+  const key = opts.lite ? `intel-lite:${assetType}:${ticker}:${opts.coingeckoId ?? ""}:${slot}` : fullKey;
+  if (opts.lite && !opts.force) {
+    // A full build already has everything a lite one needs.
+    const full = peekCache<AssetIntelPayload>(fullKey);
+    if (full && Date.now() - full.storedAt < SLOT_TTL) return full.value;
+  }
   if (opts.force) {
     invalidatePrefix(`intel:${assetType}:${ticker}:`);
+    invalidatePrefix(`intel-lite:${assetType}:${ticker}:`);
     invalidatePrefix(`news:${ticker}:`);
     invalidatePrefix(`ytbrief:${ticker}:`);
   }
@@ -489,9 +507,10 @@ export async function buildAssetIntel(ticker: string, assetType: AssetType, opts
     key,
     SLOT_TTL,
     async () => {
-      if (assetType === "sector") return buildSector(ticker, !!opts.force);
+      const lite = !!opts.lite;
+      if (assetType === "sector") return buildSector(ticker, !!opts.force, lite);
       const meta = resolveMeta(ticker, assetType, opts.coingeckoId);
-      return assetType === "crypto" ? buildCrypto(meta, !!opts.force) : buildEquity(meta, !!opts.force);
+      return assetType === "crypto" ? buildCrypto(meta, !!opts.force, lite) : buildEquity(meta, !!opts.force, lite);
     },
     { force: opts.force },
   );
