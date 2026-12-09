@@ -60,6 +60,7 @@ async function calendarTime(dateIso: string, symbol: string): Promise<{ time: Ea
   try {
     const r = await cached(`earn:cal:${dateIso}`, TTL, () =>
       fetchJson<NasdaqEnvelope<CalendarData>>(`${NASDAQ}/calendar/earnings?date=${dateIso}`, { timeoutMs: 8000, headers: HEADERS }),
+      { persist: true },
     );
     const row = r.value.data?.rows?.find((x) => x.symbol?.toUpperCase() === symbol);
     if (!row) return { time: "unknown", eps: null };
@@ -113,7 +114,7 @@ async function loadEarnings(symbol: string): Promise<EarningsInfo> {
 
 export async function getEarnings(symbol: string): Promise<EarningsInfo | null> {
   try {
-    return (await cached(`earn:${symbol}`, TTL, () => loadEarnings(symbol), { maxStaleMs: 3 * 86400_000 })).value;
+    return (await cached(`earn:${symbol}`, TTL, () => loadEarnings(symbol), { maxStaleMs: 3 * 86400_000, persist: true })).value;
   } catch (err) {
     console.error(`[earnings] ${symbol}: ${(err as Error).message}`);
     return null;

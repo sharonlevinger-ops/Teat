@@ -5,8 +5,10 @@
   --color-card: #121826;
   --color-card-2: #182033;
   --color-line: #232c42;
-  --color-muted: #8a94ab;
+  --color-muted: #9aa3b8;
   --color-accent: #5b8cff;
+  /* Filled buttons with white text: 5.1:1 contrast (WCAG AA). */
+  --color-accent-strong: #3566dd;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Hebrew", "Segoe UI", "Heebo", "Rubik", Arial, sans-serif;
 }
 

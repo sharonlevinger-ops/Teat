@@ -6,7 +6,19 @@ import type { PushPrefs } from "@/types/assetIntel";
 import { relativeTimeHe } from "@/lib/format";
 import { DEFAULT_PUSH_STATE, PREF_LABEL_HE, disablePush, enablePush, pushSupport, sendTestPush, updatePushPrefs, type PushClientState } from "@/lib/pushClient";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
-import { DEFAULT_SYNC_STATE, backupNow, deleteServerData, ensureToken, restoreFrom, setBackupEnabled, type SyncState } from "@/lib/sync";
+import {
+  DEFAULT_SYNC_STATE,
+  backupNow,
+  deleteServerData,
+  ensureToken,
+  resolveConflictKeepLocal,
+  resolveConflictUseServer,
+  restoreFrom,
+  restoreUndoAvailable,
+  setBackupEnabled,
+  undoLastRestore,
+  type SyncState,
+} from "@/lib/sync";
 import { APP_VERSION } from "@/lib/version";
 import { Card, SectionTitle } from "./ui";
 
@@ -25,7 +37,7 @@ export function SettingsView() {
           <p className="text-sm">
             גרסה <bdi className="num">{APP_VERSION}</bdi>
           </p>
-          <p className="mt-1 text-[11px] text-muted">המידע באפליקציה הוא לצורכי מעקב ולמידה בלבד, ולא המלצת השקעה.</p>
+          <p className="mt-1 text-xs text-muted">המידע באפליקציה הוא לצורכי מעקב ולמידה בלבד, ולא המלצת השקעה.</p>
         </Card>
       </div>
     </main>
@@ -85,13 +97,13 @@ function PushSection() {
         <button
           disabled={busy || support === "unsupported"}
           onClick={() => void run(() => enablePush())}
-          className="min-h-11 w-full rounded-xl bg-accent text-sm font-medium text-white disabled:opacity-50"
+          className="min-h-11 w-full rounded-xl bg-accent-strong text-sm font-medium text-white disabled:opacity-50"
         >
           הפעלת התראות
         </button>
       )}
       {msg ? <p className="mt-2 text-xs text-muted">{msg}</p> : null}
-      <p className="mt-2 text-[11px] text-muted">כדי שהשרת יוכל לבדוק את ההתראות שלך, הפעלת ההתראות מפעילה גם גיבוי (למטה).</p>
+      <p className="mt-2 text-xs text-muted">כדי שהשרת יוכל לבדוק את ההתראות שלך, הפעלת ההתראות מפעילה גם גיבוי (למטה).</p>
     </Card>
   );
 }
@@ -102,6 +114,14 @@ function BackupSection() {
   const [restoreCode, setRestoreCode] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [undoAt, setUndoAt] = useState<string | null>(null);
+  useEffect(() => setUndoAt(restoreUndoAvailable()), [msg]);
+
+  const run = async (fn: () => Promise<{ message_he: string }>) => {
+    setBusy(true);
+    setMsg((await fn()).message_he);
+    setBusy(false);
+  };
 
   const copy = async () => {
     try {
@@ -121,16 +141,40 @@ function BackupSection() {
         הרשימה, התיק, ההתראות, היומן וההערות נשמרים בטלפון. הגיבוי שומר עותק בשרת של האפליקציה, כדי שלא יאבדו אם מחליפים טלפון או מוחקים את נתוני הדפדפן.
       </p>
       <Toggle label="גיבוי אוטומטי בכל שינוי" checked={sync.enabled} onChange={(v) => setBackupEnabled(v)} />
+      {sync.conflict_at ? (
+        <div role="alert" className="mt-2 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm">
+          <p className="font-medium text-amber-200">נמצא גיבוי חדש יותר ממכשיר אחר</p>
+          <p className="mt-1 text-xs leading-relaxed text-amber-100/90">
+            מכשיר אחר עם אותו קוד גיבוי שמר נתונים {relativeTimeHe(sync.conflict_at)}. הגיבוי האוטומטי הושהה כדי שאף מכשיר לא ימחק את השינויים של השני. בוחרים איזה עותק לשמור:
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm("הנתונים במכשיר הזה יוחלפו בנתונים מהמכשיר השני. אפשר לבטל את זה בשבוע הקרוב. להמשיך?")) void run(resolveConflictUseServer);
+              }}
+              className="min-h-11 rounded-xl border border-line text-sm"
+            >
+              לקחת מהמכשיר השני
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm("הגיבוי בשרת יוחלף בנתונים מהמכשיר הזה, והשינויים מהמכשיר השני יימחקו מהגיבוי. להמשיך?")) void run(resolveConflictKeepLocal);
+              }}
+              className="min-h-11 rounded-xl border border-line text-sm"
+            >
+              לשמור את המכשיר הזה
+            </button>
+          </div>
+        </div>
+      ) : null}
       {sync.enabled ? (
         <>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button
               disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setMsg((await backupNow()).message_he);
-                setBusy(false);
-              }}
+              onClick={() => void run(() => backupNow())}
               className="min-h-11 rounded-xl border border-line text-sm"
             >
               לגבות עכשיו
@@ -144,11 +188,11 @@ function BackupSection() {
               {sync.token}
             </p>
           ) : (
-            <button onClick={() => setShowCode(true)} className="mt-2 text-xs text-accent">
+            <button onClick={() => setShowCode(true)} className="mt-2 min-h-11 text-xs text-accent">
               הצגת קוד השחזור
             </button>
           )}
-          <p className="mt-1 text-[11px] text-muted">מי שיש לו את הקוד יכול לראות את הגיבוי, לכן לא משתפים אותו.</p>
+          <p className="mt-1 text-xs text-muted">מי שיש לו את הקוד יכול לראות את הגיבוי, לכן לא משתפים אותו.</p>
         </>
       ) : null}
       <details className="mt-3">
@@ -165,16 +209,28 @@ function BackupSection() {
             disabled={busy || !restoreCode.trim()}
             onClick={async () => {
               if (!window.confirm("השחזור יחליף את הנתונים שבטלפון בנתונים מהגיבוי. להמשיך?")) return;
-              setBusy(true);
-              setMsg((await restoreFrom(restoreCode)).message_he);
-              setBusy(false);
+              await run(() => restoreFrom(restoreCode));
             }}
-            className="min-h-11 rounded-xl bg-accent px-3 text-sm text-white disabled:opacity-50"
+            className="min-h-11 rounded-xl bg-accent-strong px-3 text-sm text-white disabled:opacity-50"
           >
             שחזור
           </button>
         </div>
       </details>
+      {undoAt ? (
+        <button
+          disabled={busy}
+          onClick={() => {
+            if (window.confirm("להחזיר את הנתונים במכשיר למצב שלפני השחזור האחרון?")) setMsg(undoLastRestore().message_he);
+          }}
+          className="mt-3 block min-h-11 text-sm text-accent"
+        >
+          ביטול השחזור האחרון ({relativeTimeHe(undoAt)})
+        </button>
+      ) : null}
+      <p className="mt-3 text-xs leading-relaxed text-muted">
+        עברתם לכתובת חדשה של האפליקציה? הטלפון שומר נתונים בנפרד לכל כתובת, ולכן הם לא עוברים לבד. אם יש לכם קוד שחזור מגיבוי בכתובת החדשה, מדביקים אותו בשחזור. אחרת מוסיפים את הנכסים מחדש.
+      </p>
       {sync.token ? (
         <button
           onClick={async () => {
@@ -187,13 +243,18 @@ function BackupSection() {
         </button>
       ) : null}
       {msg ? <p className="mt-2 text-xs text-muted">{msg}</p> : null}
-      {sync.last_error ? <p className="mt-1 text-[11px] text-amber-300">הגיבוי האחרון נכשל. ננסה שוב בשינוי הבא.</p> : null}
+      {sync.last_error ? <p className="mt-1 text-xs text-amber-300">הגיבוי האחרון נכשל. ננסה שוב בשינוי הבא.</p> : null}
     </Card>
   );
 }
 
 function UsageSection() {
-  const [usage, setUsage] = useState<{ llm_summaries: boolean; llm_calls_today: number; llm_daily_cap: number } | null>(null);
+  const [usage, setUsage] = useState<{
+    llm_summaries: boolean;
+    llm_unavailable_reason_he?: string | null;
+    llm_calls_today: number;
+    llm_daily_cap: number;
+  } | null>(null);
   useEffect(() => {
     fetch("/api/health", { cache: "no-store" })
       .then((r) => r.json())
@@ -216,10 +277,12 @@ function UsageSection() {
           <div className="mt-1 h-1.5 rounded-full bg-card-2">
             <div className={`h-1.5 rounded-full ${pct > 85 ? "bg-rose-400" : "bg-accent"}`} style={{ width: `${pct}%` }} />
           </div>
-          <p className="mt-1 text-[11px] text-muted">יש תקרה יומית כדי שלא תגיע חשבונית מפתיעה. כשמגיעים אליה, מוצגות כותרות במקום סיכום עד מחר.</p>
+          <p className="mt-1 text-xs text-muted">יש תקרה יומית כדי שלא תגיע חשבונית מפתיעה. כשמגיעים אליה, מוצגות כותרות במקום סיכום עד מחר.</p>
         </>
       ) : (
-        <p className="text-sm text-muted">הסיכומים לא פעילים (אין מפתח בשרת). מוצגות כותרות במקום סיכום.</p>
+        <p className="text-sm text-muted">
+          {usage.llm_unavailable_reason_he ?? "הסיכומים לא פעילים."} מוצגות כותרות וסיכום בסיסי במקום סיכום AI, וכפתורי "סכם עם AI" מוסתרים.
+        </p>
       )}
     </Card>
   );

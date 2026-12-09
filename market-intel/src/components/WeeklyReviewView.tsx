@@ -97,7 +97,7 @@ export function WeeklyReviewView() {
               {weekValueChange >= 0 ? "+" : "-"}
               {rate ? formatPrice(Math.abs(weekValueChange) * rate, "₪") : formatPrice(Math.abs(weekValueChange))} <span className="text-base">({formatPct(weekPct, 1)})</span>
             </div>
-            <p className="mt-1 text-[11px] text-muted">לפי השינוי השבועי של כל נכס בתיק ושווי ההחזקה היום.</p>
+            <p className="mt-1 text-xs text-muted">לפי השינוי השבועי של כל נכס בתיק ושווי ההחזקה היום.</p>
           </Card>
         ) : null}
 
@@ -115,7 +115,7 @@ export function WeeklyReviewView() {
                     <span className="min-w-0 truncate">{e.name}</span>
                     <span className="flex shrink-0 items-baseline gap-3">
                       <span className={`num font-medium ${deltaClass(c)}`}>{formatPct(c, 1)}</span>
-                      <span className={`num w-24 text-end text-[11px] ${deltaClass(vs)}`}>
+                      <span className={`num w-24 text-end text-xs ${deltaClass(vs)}`}>
                         {vs === null ? "" : vs >= 0 ? `ניצח ב-${vs.toFixed(1)}` : `פיגר ב-${Math.abs(vs).toFixed(1)}`}
                       </span>
                     </span>
@@ -124,7 +124,7 @@ export function WeeklyReviewView() {
               ))}
             </ul>
           )}
-          <p className="mt-1 text-[11px] text-muted">&quot;ניצח ב-X&quot; = כמה נקודות אחוז יותר מהמדד (קריפטו מול ביטקוין, מניות מול S&amp;P 500).</p>
+          <p className="mt-1 text-xs text-muted">&quot;ניצח ב-X&quot; = כמה נקודות אחוז יותר מהמדד (קריפטו מול ביטקוין, מניות מול S&amp;P 500).</p>
         </Card>
 
         {due.length || journalThisWeek.length ? (

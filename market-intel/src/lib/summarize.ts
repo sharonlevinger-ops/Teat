@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { NewsItem, PulseItem, SummaryOrigin } from "@/types/assetIntel";
+import { kv } from "./kv";
 import { reserveLlmCall } from "./llmBudget";
 import type { RawVideo } from "./news";
 
@@ -22,6 +23,57 @@ export function llmAvailable(): boolean {
   return !!process.env.ANTHROPIC_API_KEY;
 }
 
+/* ----------------------------- Account-level blocks ----------------------------- */
+
+/**
+ * When Anthropic refuses for an account reason (no credit, invalid key, no permission), every call
+ * would fail the same way. The reason is remembered for a while so the app can hide "סכם עם AI"
+ * and explain why, instead of failing on each tap.
+ */
+const BLOCK_KEY = "llm-blocked";
+const BLOCK_TTL_MS = 3600_000;
+export type LlmBlock = { code: "no_credit" | "invalid_key" | "forbidden"; message_he: string };
+
+const BLOCK_MESSAGES: Record<LlmBlock["code"], string> = {
+  no_credit: "אין יתרה בחשבון ה-AI (Anthropic), ולכן סיכומי AI כבויים. כל שאר האפליקציה עובדת כרגיל.",
+  invalid_key: "מפתח ה-AI בשרת לא תקין, ולכן סיכומי AI כבויים.",
+  forbidden: "לחשבון ה-AI אין הרשאה לשירות הזה, ולכן סיכומי AI כבויים.",
+};
+
+function classifyLlmError(err: unknown): LlmBlock["code"] | null {
+  const status = (err as { status?: number })?.status;
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/credit balance is too low/i.test(msg)) return "no_credit";
+  if (status === 401) return "invalid_key";
+  if (status === 403) return "forbidden";
+  return null;
+}
+
+export async function llmBlock(): Promise<LlmBlock | null> {
+  try {
+    const b = await kv().get<LlmBlock>(BLOCK_KEY);
+    return b && b.code in BLOCK_MESSAGES ? { code: b.code, message_he: BLOCK_MESSAGES[b.code] } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function recordLlmFailure(err: unknown): Promise<void> {
+  const code = classifyLlmError(err);
+  console.error(`[llm] call failed${code ? ` (${code})` : ""}: ${err instanceof Error ? err.message : String(err)}`);
+  if (!code) return;
+  await kv()
+    .set(BLOCK_KEY, { code, message_he: BLOCK_MESSAGES[code] }, BLOCK_TTL_MS)
+    .catch(() => {});
+}
+
+/** True when a key is configured and no account-level block is active. */
+export async function llmUsable(): Promise<{ usable: boolean; reason_he: string | null }> {
+  if (!llmAvailable()) return { usable: false, reason_he: "סיכומי AI לא מוגדרים בשרת." };
+  const block = await llmBlock();
+  return block ? { usable: false, reason_he: block.message_he } : { usable: true, reason_he: null };
+}
+
 const SYSTEM_PROMPT = `You write short market briefings in clear, everyday Hebrew for a non-professional investor named Sharon.
 Rules:
 - Write only in Hebrew (tickers and company names may stay in English).
@@ -34,7 +86,8 @@ async function callClaudeJson<T>(userContent: string, schema: Record<string, unk
   const c = getClient();
   if (!c) throw new Error("no api key");
   if (!(await reserveLlmCall())) throw new Error("daily LLM cap reached");
-  const response = await c.beta.messages.create({
+  const response = await c.beta.messages
+    .create({
     model: MODEL,
     max_tokens: 4000,
     betas: ["server-side-fallback-2026-07-01"],
@@ -42,7 +95,11 @@ async function callClaudeJson<T>(userContent: string, schema: Record<string, unk
     output_config: { effort: "low", format: { type: "json_schema", schema } },
     system: SYSTEM_PROMPT,
     messages: [{ role: "user", content: userContent }],
-  });
+    })
+    .catch(async (err: unknown) => {
+      await recordLlmFailure(err);
+      throw err;
+    });
   if (response.stop_reason !== "end_turn") {
     console.error(`[llm] stop_reason=${response.stop_reason} model=${response.model} blocks=${response.content.map((b) => b.type).join(",")}`);
   }

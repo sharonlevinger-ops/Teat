@@ -134,7 +134,7 @@ export function Segmented<T extends string>({
           role="tab"
           aria-selected={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`min-w-10 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm transition ${o.value === value ? "bg-accent text-white" : "text-muted"}`}
+          className={`min-w-10 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm transition ${o.value === value ? "bg-accent-strong text-white" : "text-muted"}`}
         >
           {o.label}
         </button>
@@ -144,7 +144,7 @@ export function Segmented<T extends string>({
 }
 
 export function OriginNote({ label }: { label: string }) {
-  return <span className="rounded-full bg-card-2 px-2 py-0.5 text-[11px] text-muted">{label}</span>;
+  return <span className="rounded-full bg-card-2 px-2 py-0.5 text-xs text-muted">{label}</span>;
 }
 
 export function Skeleton({ className = "" }: { className?: string }) {

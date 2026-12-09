@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { logThrottled } from "@/lib/logThrottle";
 import type { AssetSummary, AssetType } from "@/types/assetIntel";
 import { sanitizeTicker } from "@/lib/assets";
 import { statusTagHe } from "@/lib/analysis";
@@ -51,7 +52,7 @@ export async function GET(req: NextRequest) {
           ok: true,
         });
       } else {
-        console.error(`[summary] ${it.type}:${it.ticker} failed: ${(r.reason as Error)?.message}`);
+        logThrottled(`summary:${it.type}:${it.ticker}`, `[summary] ${it.type}:${it.ticker} failed: ${(r.reason as Error)?.message}`);
         out.push({ ticker: it.ticker, asset_type: it.type, score: 50, trend: "NEUTRAL", tag_he: "אין נתונים כרגע", signal_he: "", sparkline: [], last_close: null, change_24h_pct: null, ok: false });
       }
     });

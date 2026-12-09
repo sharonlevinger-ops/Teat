@@ -12,10 +12,10 @@ import { AiSummaryButton, fetchAiJson } from "./AiSummaryButton";
 import { Delta, OriginNote, Skeleton } from "./ui";
 import { assetHref } from "./WatchlistRow";
 
-const TONE: Record<PulseItem["tone"], { icon: ReactNode; cls: string }> = {
-  positive: { icon: <TrendingUp className="size-4" />, cls: "text-emerald-300 bg-emerald-500/10" },
-  negative: { icon: <TrendingDown className="size-4" />, cls: "text-rose-300 bg-rose-500/10" },
-  neutral: { icon: <Minus className="size-4" />, cls: "text-slate-300 bg-slate-500/10" },
+const TONE: Record<PulseItem["tone"], { icon: ReactNode; cls: string; label: string }> = {
+  positive: { icon: <TrendingUp className="size-4" aria-hidden />, cls: "text-emerald-300 bg-emerald-500/10", label: "חיובי" },
+  negative: { icon: <TrendingDown className="size-4" aria-hidden />, cls: "text-rose-300 bg-rose-500/10", label: "שלילי" },
+  neutral: { icon: <Minus className="size-4" aria-hidden />, cls: "text-slate-300 bg-slate-500/10", label: "ניטרלי" },
 };
 
 function hrefForTicker(t: string | null): string | null {
@@ -103,7 +103,7 @@ export function MorningPulseView() {
       </div>
 
       {data.movers.length > 0 ? (
-        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1" tabIndex={0} role="group" aria-label="התנועות הבולטות">
           {data.movers.map((m) => (
             <span key={m.ticker} className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1 text-xs">
               <span className="num">{m.ticker}</span>
@@ -118,7 +118,9 @@ export function MorningPulseView() {
           const href = hrefForTicker(it.ticker);
           const body = (
             <div className="flex gap-3 rounded-2xl border border-line bg-card p-3">
-              <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${TONE[it.tone].cls}`}>{TONE[it.tone].icon}</span>
+              <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${TONE[it.tone].cls}`} role="img" aria-label={TONE[it.tone].label} title={TONE[it.tone].label}>
+                {TONE[it.tone].icon}
+              </span>
               <div className="min-w-0">
                 <p className="font-medium leading-snug">{it.headline_he}</p>
                 <p className="mt-1 text-sm leading-relaxed text-muted">{it.detail_he}</p>
@@ -140,7 +142,7 @@ export function MorningPulseView() {
         )}
         {data.is_demo ? <OriginNote label="מצב הדגמה" /> : null}
       </div>
-      <p className="text-[11px] leading-relaxed text-muted">התדריך מסכם מידע ציבורי. הוא לא המלצת השקעה.</p>
+      <p className="text-xs leading-relaxed text-muted">התדריך מסכם מידע ציבורי. הוא לא המלצת השקעה.</p>
     </div>
   );
 }

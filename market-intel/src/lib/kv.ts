@@ -13,9 +13,60 @@ import { getStore, type Store } from "@netlify/blobs";
 
 export interface KV {
   get<T>(key: string): Promise<T | null>;
+  /** ttlMs: the value expires after this long (native in Redis, emulated elsewhere). */
+  set(key: string, value: unknown, ttlMs?: number): Promise<void>;
+  del(key: string): Promise<void>;
+  list(prefix: string): Promise<string[]>;
+  /** Increments a counter and returns the new value; the counter expires ttlMs after it is created. */
+  incr(key: string, ttlMs: number): Promise<number>;
+  /** Claims a key for ttlMs. True only for the first caller in that window (rate limiting). */
+  claim(key: string, ttlMs: number): Promise<boolean>;
+}
+
+/** Basic store; TTL, counters and claims are layered on top by withTtl() for stores without them. */
+interface BaseKV {
+  get<T>(key: string): Promise<T | null>;
   set(key: string, value: unknown): Promise<void>;
   del(key: string): Promise<void>;
   list(prefix: string): Promise<string[]>;
+}
+
+interface Expiring {
+  __exp: number;
+  v: unknown;
+}
+const isExpiring = (x: unknown): x is Expiring => !!x && typeof x === "object" && "__exp" in x && "v" in x;
+
+/**
+ * TTL emulation for Blobs / local files: values with a TTL are stored as { __exp, v }.
+ * Counters and claims are read-then-write here (not atomic); only Redis gives atomic ones.
+ */
+function withTtl(base: BaseKV): KV {
+  const get = async <T,>(key: string): Promise<T | null> => {
+    const raw = await base.get<unknown>(key);
+    if (isExpiring(raw)) return raw.__exp > Date.now() ? (raw.v as T) : null;
+    return (raw as T | null) ?? null;
+  };
+  return {
+    get,
+    async set(key, value, ttlMs) {
+      await base.set(key, ttlMs ? { __exp: Date.now() + ttlMs, v: value } : value);
+    },
+    del: base.del,
+    list: base.list,
+    async incr(key, ttlMs) {
+      const raw = await base.get<unknown>(key);
+      const live = isExpiring(raw) && raw.__exp > Date.now() ? raw : null;
+      const next = (typeof live?.v === "number" ? live.v : 0) + 1;
+      await base.set(key, { __exp: live?.__exp ?? Date.now() + ttlMs, v: next });
+      return next;
+    },
+    async claim(key, ttlMs) {
+      if ((await get(key)) !== null) return false;
+      await base.set(key, { __exp: Date.now() + ttlMs, v: 1 });
+      return true;
+    },
+  };
 }
 
 const STORE_NAME = "market-intel";
@@ -46,7 +97,7 @@ async function withTimeout<T>(op: string, key: string, start: () => Promise<T>):
   }
 }
 
-function blobsKV(store: Store): KV {
+function blobsKV(store: Store): BaseKV {
   return {
     async get<T>(key: string) {
       return ((await withTimeout("get", key, () => store.get(key, { type: "json" }))) as T | null) ?? null;
@@ -64,7 +115,7 @@ function blobsKV(store: Store): KV {
   };
 }
 
-function fileKV(): KV {
+function fileKV(): BaseKV {
   const root = path.join(process.cwd(), ".data", "kv");
   const fileOf = (key: string) => path.join(root, `${encodeURIComponent(key)}.json`);
   return {
@@ -134,8 +185,24 @@ function upstashKV(cfg: { url: string; token: string }): KV {
       const raw = await withTimeout("get", key, () => command<string | null>(["GET", REDIS_PREFIX + key]));
       return raw === null ? null : (JSON.parse(raw) as T);
     },
-    async set(key, value) {
-      await withTimeout("set", key, () => command(["SET", REDIS_PREFIX + key, JSON.stringify(value)]));
+    async set(key, value, ttlMs) {
+      const args: Array<string | number> = ["SET", REDIS_PREFIX + key, JSON.stringify(value)];
+      if (ttlMs) args.push("PX", Math.max(1, Math.round(ttlMs)));
+      await withTimeout("set", key, () => command(args));
+    },
+    async incr(key, ttlMs) {
+      return withTimeout("incr", key, async () => {
+        const n = await command<number>(["INCR", REDIS_PREFIX + key]);
+        // The first increment creates the counter: give it its lifetime.
+        if (n === 1) await command(["PEXPIRE", REDIS_PREFIX + key, Math.max(1, Math.round(ttlMs))]);
+        return n;
+      });
+    },
+    async claim(key, ttlMs) {
+      const r = await withTimeout("claim", key, () =>
+        command<string | null>(["SET", REDIS_PREFIX + key, "1", "NX", "PX", Math.max(1, Math.round(ttlMs))]),
+      );
+      return r === "OK";
     },
     async del(key) {
       await withTimeout("del", key, () => command(["DEL", REDIS_PREFIX + key]));
@@ -161,20 +228,25 @@ let useFileKV = false;
  * A fresh Blobs client per call: on Netlify the Blobs credentials are provided per invocation,
  * so a client cached from an earlier invocation can carry an expired token.
  */
+/** True when a shared store (Redis or Netlify Blobs) is configured, i.e. state is shared across server instances. */
+export function sharedKvConfigured(): boolean {
+  return !!upstashConfig() || !!(process.env.NETLIFY || process.env.NETLIFY_BLOBS_CONTEXT);
+}
+
 export function kv(): KV {
   const upstash = upstashConfig();
   if (upstash) return upstashKV(upstash);
-  if (useFileKV) return fileKV();
+  if (useFileKV) return withTtl(fileKV());
   try {
-    return blobsKV(getStore({ name: STORE_NAME, consistency: "strong", fetch: loggingFetch }));
+    return withTtl(blobsKV(getStore({ name: STORE_NAME, consistency: "strong", fetch: loggingFetch })));
   } catch (err) {
     // MissingBlobsEnvironmentError outside Netlify.
     if (process.env.NETLIFY || process.env.NETLIFY_BLOBS_CONTEXT) {
       console.error(`[kv] Netlify Blobs unavailable: ${err instanceof Error ? err.message : String(err)}`);
-      return fileKV();
+      return withTtl(fileKV());
     }
     useFileKV = true;
-    return fileKV();
+    return withTtl(fileKV());
   }
 }
 

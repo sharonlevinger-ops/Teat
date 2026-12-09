@@ -20,7 +20,7 @@ export function CatalystsPanel({ data }: { data: AssetIntelPayload }) {
               </div>
               <div className="min-w-0">
                 <p className="text-sm leading-snug">{e.title_he}</p>
-                <p className="text-[11px] text-muted">מקור: {e.source}</p>
+                <p className="text-xs text-muted">מקור: {e.source}</p>
               </div>
             </li>
           ))}
@@ -42,7 +42,7 @@ export function CatalystsPanel({ data }: { data: AssetIntelPayload }) {
         <div className="mt-3 flex items-center justify-between rounded-xl bg-card-2 p-2.5 text-sm">
           <span>
             מדד פחד/חמדנות בקריפטו
-            <span className="block text-[11px] text-muted">0 = פחד קיצוני · 100 = התלהבות יתר</span>
+            <span className="block text-xs text-muted">0 = פחד קיצוני · 100 = התלהבות יתר</span>
           </span>
           <span className="num text-lg font-bold">
             {s.fear_greed_index.value} <span className="text-xs font-normal text-muted">{s.fear_greed_index.label_he}</span>
@@ -50,7 +50,7 @@ export function CatalystsPanel({ data }: { data: AssetIntelPayload }) {
         </div>
       ) : null}
       {data.asset_type === "crypto" ? (
-        <p className="mt-2 text-[11px] text-muted">שחרורי מטבעות נעולים (Unlocks) לא נכללים במקורות החינמיים. כדאי לבדוק אותם באתר כמו token.unlocks.app.</p>
+        <p className="mt-2 text-xs text-muted">שחרורי מטבעות נעולים (Unlocks) לא נכללים במקורות החינמיים. כדאי לבדוק אותם באתר כמו token.unlocks.app.</p>
       ) : null}
     </Card>
   );

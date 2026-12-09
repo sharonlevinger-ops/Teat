@@ -9,9 +9,9 @@ import { Card, ScoreBadge, SectionTitle, TrendBadge } from "./ui";
 function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
     <div className="rounded-xl bg-card-2 p-2.5">
-      <div className="text-[11px] text-muted">{label}</div>
+      <div className="text-xs text-muted">{label}</div>
       <div className="num mt-0.5 text-sm font-semibold">{value}</div>
-      {hint ? <div className="mt-0.5 text-[10px] leading-tight text-muted">{hint}</div> : null}
+      {hint ? <div className="mt-0.5 text-xs leading-tight text-muted">{hint}</div> : null}
     </div>
   );
 }
@@ -32,7 +32,7 @@ export function TechnicalsPanel({ data }: { data: AssetIntelPayload }) {
         <div>
           <TrendBadge trend={t.trend} />
           <p className="mt-1 text-sm font-medium">{plan.signal_he}</p>
-          <p className="text-[11px] text-muted">ציון מומנטום מתוך 100</p>
+          <p className="text-xs text-muted">ציון מומנטום מתוך 100</p>
         </div>
       </div>
       <p className="text-sm leading-relaxed">{t.plain_hebrew_summary}</p>
@@ -48,11 +48,11 @@ export function TechnicalsPanel({ data }: { data: AssetIntelPayload }) {
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-2.5">
-          <div className="text-[11px] text-emerald-300">רצפות (תמיכה)</div>
+          <div className="text-xs text-emerald-300">רצפות (תמיכה)</div>
           <div className="num mt-1 space-y-0.5">{t.support_levels.length ? t.support_levels.map((s) => <div key={s}>{fmt(s)}</div>) : "—"}</div>
         </div>
         <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-2.5">
-          <div className="text-[11px] text-rose-300">תקרות (התנגדות)</div>
+          <div className="text-xs text-rose-300">תקרות (התנגדות)</div>
           <div className="num mt-1 space-y-0.5">{t.resistance_levels.length ? t.resistance_levels.map((s) => <div key={s}>{fmt(s)}</div>) : "—"}</div>
         </div>
       </div>
@@ -62,22 +62,22 @@ export function TechnicalsPanel({ data }: { data: AssetIntelPayload }) {
           <p className="mb-2 font-medium">תוכנית מעקב (הערכה אלגוריתמית)</p>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div>
-              <div className="text-[11px] text-muted">אזור כניסה</div>
+              <div className="text-xs text-muted">אזור כניסה</div>
               <div className="num text-xs">
                 {fmt(plan.entry_zone.low)}–{fmt(plan.entry_zone.high)}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-muted">יעד ראשון</div>
+              <div className="text-xs text-muted">יעד ראשון</div>
               <div className="num text-xs text-emerald-300">{fmt(plan.target_price)}</div>
             </div>
             <div>
-              <div className="text-[11px] text-muted">נקודת יציאה בהפסד</div>
+              <div className="text-xs text-muted">נקודת יציאה בהפסד</div>
               <div className="num text-xs text-rose-300">{fmt(plan.stop_loss)}</div>
             </div>
           </div>
           <p className="mt-2 text-xs leading-relaxed text-muted">{plan.thesis}</p>
-          <p className="mt-1 text-[11px] text-amber-200/80">{plan.disclaimer_he}</p>
+          <p className="mt-1 text-xs text-amber-200/80">{plan.disclaimer_he}</p>
         </div>
       ) : null}
     </Card>

@@ -1,9 +1,10 @@
 import "server-only";
+import { kv, sharedKvConfigured } from "./kv";
 
 /**
  * Small in-process TTL cache with in-flight de-duplication and stale-on-error.
- * Each serverless instance keeps its own copy, which is enough to protect free-tier
- * upstream rate limits from repeated iPhone opens.
+ * With `persist`, results are also kept in shared storage (Redis), so a fresh serverless
+ * instance reuses them instead of rebuilding (fewer upstream calls, fewer 429s, faster opens).
  */
 
 interface Entry {
@@ -33,6 +34,69 @@ export interface CachedOptions {
   force?: boolean;
   /** How long an expired value may still be served when the loader fails. */
   maxStaleMs?: number;
+  /** Also keep the value in shared storage (Redis) for other instances. */
+  persist?: boolean;
+}
+
+/* ----------------------------- Shared (L2) layer ----------------------------- */
+
+const MAX_PERSIST_BYTES = 900_000;
+const EPOCH_KEY = "cache-epoch";
+const EPOCH_REFRESH_MS = 60_000;
+let epochCache: { value: number; at: number } | null = null;
+
+/** Manual refresh bumps the epoch, which retires every persisted entry at once. */
+async function currentEpoch(): Promise<number> {
+  if (epochCache && Date.now() - epochCache.at < EPOCH_REFRESH_MS) return epochCache.value;
+  const v = (await kv().get<number>(EPOCH_KEY).catch(() => null)) ?? 0;
+  epochCache = { value: typeof v === "number" ? v : 0, at: Date.now() };
+  return epochCache.value;
+}
+
+const persistKey = (epoch: number, key: string) => `cache/${epoch}/${key}`;
+
+async function readPersisted<T>(key: string, ttlMs: number): Promise<{ value: T; storedAt: number } | null> {
+  if (!sharedKvConfigured()) return null;
+  try {
+    const hit = await kv().get<{ value: T; storedAt: number }>(persistKey(await currentEpoch(), key));
+    if (!hit || typeof hit.storedAt !== "number" || hit.storedAt + ttlMs <= Date.now()) return null;
+    return hit;
+  } catch {
+    return null;
+  }
+}
+
+async function writePersisted(key: string, value: unknown, storedAt: number, ttlMs: number): Promise<void> {
+  if (!sharedKvConfigured()) return;
+  try {
+    const body = { value, storedAt };
+    if (JSON.stringify(body).length > MAX_PERSIST_BYTES) return;
+    await kv().set(persistKey(await currentEpoch(), key), body, ttlMs);
+  } catch {
+    /* the in-process copy still serves this instance */
+  }
+}
+
+/** Retires all persisted entries (manual refresh). In-process entries are cleared by the caller with invalidatePrefix. */
+export async function bumpCacheEpoch(): Promise<void> {
+  if (!sharedKvConfigured()) return;
+  try {
+    const n = await kv().incr(EPOCH_KEY, 365 * 24 * 3600_000);
+    epochCache = { value: n, at: Date.now() };
+  } catch {
+    /* other instances keep serving their copies until they expire */
+  }
+}
+
+/** Removes one key here and in shared storage (e.g. a failed AI attempt that must not be reused). */
+export async function invalidateKey(key: string): Promise<void> {
+  store.delete(key);
+  if (!sharedKvConfigured()) return;
+  try {
+    await kv().del(persistKey(await currentEpoch(), key));
+  } catch {
+    /* expires on its own */
+  }
 }
 
 export async function cached<T>(
@@ -47,6 +111,15 @@ export async function cached<T>(
     return { value: hit.value as T, status: "cached", storedAt: hit.storedAt };
   }
 
+  if (opts.persist && !opts.force) {
+    const shared = await readPersisted<T>(key, ttlMs);
+    if (shared) {
+      store.set(key, { value: shared.value, storedAt: shared.storedAt, expiresAt: shared.storedAt + ttlMs });
+      pruneIfLarge();
+      return { value: shared.value, status: "cached", storedAt: shared.storedAt };
+    }
+  }
+
   let p = inflight.get(key) as Promise<T> | undefined;
   if (!p) {
     p = loader();
@@ -54,9 +127,11 @@ export async function cached<T>(
   }
   try {
     const value = await p;
-    store.set(key, { value, storedAt: Date.now(), expiresAt: Date.now() + ttlMs });
+    const storedAt = Date.now();
+    store.set(key, { value, storedAt, expiresAt: storedAt + ttlMs });
     pruneIfLarge();
-    return { value, status: "live", storedAt: Date.now() };
+    if (opts.persist) await writePersisted(key, value, storedAt, ttlMs);
+    return { value, status: "live", storedAt };
   } catch (err) {
     const maxStale = opts.maxStaleMs ?? 24 * 3600 * 1000;
     if (hit && now - hit.storedAt <= maxStale) {

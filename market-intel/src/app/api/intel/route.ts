@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { AssetType } from "@/types/assetIntel";
 import { getSectorMeta, sanitizeTicker } from "@/lib/assets";
 import { buildAssetIntel } from "@/lib/buildIntel";
-import { allowAction } from "@/lib/cache";
+import { allowShared } from "@/lib/rateLimit";
 
 export const maxDuration = 60;
 
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   if (cg && !/^[a-z0-9-]{1,80}$/.test(cg)) return NextResponse.json({ error: "bad coingecko id" }, { status: 400 });
 
   // Manual refresh is allowed once per 60s per asset to protect free-tier limits.
-  const force = sp.get("force") === "1" && allowAction(`intel:${type}:${ticker}`, 60_000);
+  const force = sp.get("force") === "1" && (await allowShared(`intel:${type}:${ticker}`, 60_000));
   try {
     const payload = await buildAssetIntel(ticker, type, { coingeckoId: cg, force });
     return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });

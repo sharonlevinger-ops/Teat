@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { DEFAULT_WATCHLIST } from "@/lib/assets";
 import { buildAssetIntel } from "@/lib/buildIntel";
-import { allowAction, invalidatePrefix } from "@/lib/cache";
+import { bumpCacheEpoch, invalidatePrefix } from "@/lib/cache";
+import { allowShared } from "@/lib/rateLimit";
 import { getMorningPulse } from "@/lib/pulse";
 import { REFRESH_HOURS, REFRESH_TZ, currentSlotId } from "@/lib/schedule";
 import { zonedParts } from "@/lib/timeZones";
@@ -14,6 +15,7 @@ export const maxDuration = 300;
  * POST is the manual button: rate-limited to once per 2 minutes, no secret needed.
  */
 async function refreshAll(): Promise<{ ok: number; failed: string[] }> {
+  await bumpCacheEpoch();
   invalidatePrefix("yt:all");
   invalidatePrefix("news:");
   invalidatePrefix("ytbrief:");
@@ -47,9 +49,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST() {
-  if (!allowAction("manual-refresh", 120_000)) {
+  if (!(await allowShared("manual-refresh", 120_000))) {
     return NextResponse.json({ error: "rate_limited", message_he: "רוענן ממש עכשיו. אפשר לרענן שוב בעוד כמה דקות." }, { status: 429 });
   }
+  await bumpCacheEpoch();
   invalidatePrefix("news:");
   invalidatePrefix("ytbrief:");
   invalidatePrefix("intel:");

@@ -45,7 +45,7 @@ export function SectorCard({
           <Sparkline values={summary?.sparkline ?? []} />
           <div className="flex min-w-[70px] flex-col items-end">
             <Delta value={avg} className="text-sm" />
-            <span className="text-[10px] text-muted">שינוי ממוצע</span>
+            <span className="text-xs text-muted">שינוי ממוצע</span>
           </div>
           <ChevronDown className={`size-4 text-muted transition ${open ? "rotate-180" : ""}`} />
         </button>

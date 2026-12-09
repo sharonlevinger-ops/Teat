@@ -73,11 +73,11 @@ export function PortfolioNotesPanel({ data, livePrice, coingeckoId }: { data: As
           {pos.units > 0 ? (
             <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-card-2 p-3 text-sm">
               <div>
-                <div className="text-[11px] text-muted">שווי עכשיו</div>
+                <div className="text-xs text-muted">שווי עכשיו</div>
                 <div className="num font-semibold">{formatPrice(value)}</div>
               </div>
               <div>
-                <div className="text-[11px] text-muted">רווח / הפסד</div>
+                <div className="text-xs text-muted">רווח / הפסד</div>
                 <div className={`num font-semibold ${deltaClass(pnl)}`}>
                   {pnl === null ? "—" : `${pnl >= 0 ? "+" : "-"}${formatPrice(Math.abs(pnl))}`} <span className="text-xs">({formatPct(pnlPct, 1)})</span>
                 </div>

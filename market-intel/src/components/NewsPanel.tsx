@@ -40,7 +40,7 @@ export function NewsPanel({ data, ai }: { data: AssetIntelPayload; ai: ReturnTyp
                 <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-muted" />
                 <span className="flex-1 text-left text-sm leading-snug">{h.title}</span>
               </a>
-              <div className="pb-2 text-[11px] text-muted">
+              <div className="pb-2 text-xs text-muted">
                 {h.source} · {relativeTimeHe(h.published_at)}
               </div>
             </li>

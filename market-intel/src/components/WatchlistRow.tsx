@@ -46,7 +46,7 @@ export function WatchlistRow({
           <TickPrice value={price} className="text-sm font-semibold" />
           <Delta value={change} className="text-xs" />
           {showExtended ? (
-            <span className="text-[10px] text-muted">
+            <span className="text-xs text-muted">
               {live?.session === "PRE" ? "לפני פתיחה" : "אחרי סגירה"} <Delta value={live?.extended_change_pct} />
             </span>
           ) : null}

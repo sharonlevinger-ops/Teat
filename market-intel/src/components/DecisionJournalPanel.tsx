@@ -80,7 +80,7 @@ export function DecisionJournalPanel({ data, livePrice }: { data: AssetIntelPayl
         למה? (מה אני מצפה שיקרה, ומה יגרום לי לשנות דעה)
         <textarea value={thesis} onChange={(e) => setThesis(e.target.value)} rows={3} className="mt-1 w-full rounded-xl border border-line bg-card-2 p-3 text-sm text-slate-100" />
       </label>
-      <button onClick={add} disabled={!thesis.trim()} className="mt-2 min-h-11 w-full rounded-xl bg-accent text-sm font-medium text-white disabled:opacity-50">
+      <button onClick={add} disabled={!thesis.trim()} className="mt-2 min-h-11 w-full rounded-xl bg-accent-strong text-sm font-medium text-white disabled:opacity-50">
         שמירה ביומן {livePrice !== null ? `(במחיר ${formatPrice(livePrice)})` : ""}
       </button>
 
@@ -138,7 +138,7 @@ function JournalItem({
             <p className="text-xs text-amber-200">הגיע הזמן לבדוק שוב. האם הסיבה עדיין נכונה?</p>
             <div className="mt-1 flex gap-2">
               <input value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="מה למדתי? (לא חובה)" className="min-h-10 flex-1 rounded-lg border border-line bg-card px-2 text-xs" />
-              <button onClick={() => onRevisit(e.id, note)} className="flex min-h-10 items-center gap-1 rounded-lg bg-accent px-3 text-xs text-white">
+              <button onClick={() => onRevisit(e.id, note)} className="flex min-h-10 items-center gap-1 rounded-lg bg-accent-strong px-3 text-xs text-white">
                 <Check className="size-3.5" /> בדקתי
               </button>
             </div>
