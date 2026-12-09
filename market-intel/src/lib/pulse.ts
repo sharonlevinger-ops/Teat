@@ -99,7 +99,7 @@ async function buildPulse(useLlm: boolean): Promise<MorningPulsePayload> {
  * an AI attempt that fell back to rule-based is not kept, so the next request tries again.
  */
 export async function getMorningPulse(force = false, ai = false): Promise<MorningPulsePayload> {
-  const key = `${ai ? "pulse-ai" : "pulse2"}:${currentSlotId()}`;
+  const key = `${ai ? "pulse-ai" : "pulse3"}:${currentSlotId()}`;
   const r = await cached(key, 13 * 3600_000, () => buildPulse(ai), { force, persist: true });
   if (ai && r.value.summary_origin !== "llm") await invalidateKey(key);
   return { ...r.value, greeting_he: greetingHe(), sources: getHealthSnapshot() };

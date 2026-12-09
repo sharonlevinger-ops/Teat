@@ -3,6 +3,7 @@
 import { MonitorPlay } from "lucide-react";
 import type { AssetIntelPayload } from "@/types/assetIntel";
 import { relativeTimeHe } from "@/lib/format";
+import { headlineTopicsHe } from "@/lib/headlineHe";
 import type { useAiSummary } from "@/hooks/useAiSummary";
 import { AiSummaryButton } from "./AiSummaryButton";
 import { Card, OriginNote, SectionTitle } from "./ui";
@@ -36,6 +37,15 @@ export function YoutubePanel({ data, ai }: { data: AssetIntelPayload; ai: Return
                   <p className="line-clamp-2 text-left text-sm leading-snug" dir="ltr">
                     {b.title}
                   </p>
+                  {headlineTopicsHe(b.title).length ? (
+                <span className="mt-1 flex flex-wrap gap-1">
+                  {headlineTopicsHe(b.title).map((t) => (
+                    <span key={t} className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-sky-200">
+                      {t}
+                    </span>
+                  ))}
+                </span>
+              ) : null}
                 </div>
               </a>
               <p className="mt-1 rounded-lg bg-card-2 p-2 text-xs leading-relaxed">{takeaways[b.video_id] ?? b.takeaway_he}</p>

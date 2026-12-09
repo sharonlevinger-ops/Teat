@@ -1,4 +1,5 @@
 import "server-only";
+import { headlineTopicsHe } from "./headlineHe";
 import Anthropic from "@anthropic-ai/sdk";
 import type { NewsItem, PulseItem, SummaryOrigin } from "@/types/assetIntel";
 import { kv } from "./kv";
@@ -258,7 +259,7 @@ function ruleBasedPulse(input: PulseInput): PulseItem[] {
       ticker: m.ticker,
       headline_he: `${m.name_he}: ${up ? "עלייה" : "ירידה"} של ${ltr(Math.abs(m.change_24h_pct).toFixed(1) + "%")}`,
       detail_he: reason
-        ? `כותרת אחרונה שאולי מסבירה את התנועה: "${reason.title}" (${reason.source}).`
+        ? `${headlineTopicsHe(reason.title).length ? `נושא: ${headlineTopicsHe(reason.title).join(", ")}. ` : ""}כותרת אחרונה שאולי מסבירה את התנועה: "${reason.title}" (${reason.source}).`
         : "לא נמצאה כותרת חדשה שמסבירה את התנועה. ייתכן שזו תנועה של כל השוק.",
       tone: m.change_24h_pct > 0.3 ? "positive" : m.change_24h_pct < -0.3 ? "negative" : "neutral",
     });

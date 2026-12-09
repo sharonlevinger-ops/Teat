@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { BellRing, BookOpen, Briefcase, CalendarDays, ClipboardList, Scale } from "lucide-react";
+import { BellRing, BookOpen, Briefcase, CalendarDays, ClipboardList, Gauge, Scale } from "lucide-react";
 import type { WatchlistEntry } from "@/types/assetIntel";
 import { earningsSymbolsFor, useEarnings } from "@/hooks/useEarnings";
 import { useFx } from "@/hooks/useFx";
@@ -10,6 +10,7 @@ import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { useSummaries } from "@/hooks/useSummaries";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import { daysLabelHe, daysUntil } from "@/lib/dates";
+import { MIN_SAMPLE, decisionQuality, type QualityPart } from "@/lib/decisionQuality";
 import { deltaClass, formatPct, formatPrice } from "@/lib/format";
 import { JOURNAL_ACTION_HE, dueEntries, useJournal } from "@/lib/journal";
 import { buildPortfolio, usePositions } from "@/lib/portfolio";
@@ -64,6 +65,10 @@ export function WeeklyReviewView() {
   const alertsThisWeek = history.filter((h) => h.triggered_at >= since);
   const journalThisWeek = journal.filter((j) => j.created_at >= since);
   const due = dueEntries(journal);
+  const quality = useMemo(
+    () => decisionQuality(journal, (t) => quotes[t]?.price ?? Object.values(summaries).find((x) => x.ticker === t)?.last_close ?? null),
+    [journal, quotes, summaries],
+  );
   const earningsNextWeek = upcoming.filter((u) => daysUntil(u.next_date!) <= 7);
 
   return (
@@ -127,6 +132,8 @@ export function WeeklyReviewView() {
           <p className="mt-1 text-xs text-muted">&quot;ניצח ב-X&quot; = כמה נקודות אחוז יותר מהמדד (קריפטו מול ביטקוין, מניות מול S&amp;P 500).</p>
         </Card>
 
+        {journal.length ? <DecisionQualityCard q={quality} /> : null}
+
         {due.length || journalThisWeek.length ? (
           <Card>
             <SectionTitle icon={<BookOpen className="size-4 text-accent" />}>יומן החלטות</SectionTitle>
@@ -177,5 +184,44 @@ export function WeeklyReviewView() {
         ) : null}
       </div>
     </main>
+  );
+}
+
+function QualityRow({ label, explain, p }: { label: string; explain: string; p: QualityPart }) {
+  return (
+    <li className="rounded-lg bg-card-2 px-2.5 py-2">
+      <div className="flex items-baseline justify-between gap-2 text-sm">
+        <span>{label}</span>
+        <span className="num font-semibold">{p.pct !== null ? `${p.pct}%` : "—"}</span>
+      </div>
+      <p className="mt-0.5 text-xs text-muted">
+        {p.total ? `${p.hits} מתוך ${p.total}. ` : ""}
+        {p.pct === null ? `צריך לפחות ${MIN_SAMPLE} החלטות כדי לחשב.` : explain}
+      </p>
+    </li>
+  );
+}
+
+/** Decision quality from the journal: direction, exit plans and on-time reviews. */
+function DecisionQualityCard({ q }: { q: ReturnType<typeof decisionQuality> }) {
+  const tone = q.score === null ? "text-muted" : q.score >= 70 ? "text-emerald-300" : q.score >= 40 ? "text-amber-300" : "text-rose-300";
+  return (
+    <Card>
+      <SectionTitle icon={<Gauge className="size-4 text-accent" />} hint="מתוך יומן ההחלטות">
+        ציון איכות ההחלטות
+      </SectionTitle>
+      <div className="flex items-baseline gap-2">
+        <span className={`num text-3xl font-bold ${tone}`}>{q.score ?? "—"}</span>
+        <span className="text-xs text-muted">{q.score === null ? "עוד אין מספיק החלטות ביומן" : "מתוך 100"}</span>
+      </div>
+      <ul className="mt-2 space-y-1.5">
+        <QualityRow label="בכיוון הנכון" explain="החלטות בנות שבוע לפחות שהמחיר הלך בכיוון שלהן." p={q.direction} />
+        <QualityRow label="עם תוכנית יציאה" explain="החלטות שנכתב להן מחיר שבו התזה נשברת, או יעד." p={q.plan} />
+        <QualityRow label="בדיקה חוזרת בזמן" explain="תזכורות שבדקת עד 3 ימים אחרי שהגיעו." p={q.on_time} />
+      </ul>
+      <p className="mt-2 text-xs leading-relaxed text-muted">
+        הציון הוא ממוצע של החלקים שאפשר לחשב. כיוון המחיר תלוי גם במזל. תוכנית יציאה ובדיקה בזמן הם החלקים שבשליטתך.
+      </p>
+    </Card>
   );
 }
