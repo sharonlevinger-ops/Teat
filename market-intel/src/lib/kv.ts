@@ -18,20 +18,46 @@ export interface KV {
 }
 
 const STORE_NAME = "market-intel";
+const KV_TIMEOUT_MS = 4000;
+/** After a storage timeout, fail fast for this long instead of waiting again on every call. */
+const KV_COOLDOWN_MS = 60_000;
+let kvDownUntil = 0;
+
+/** Rejects instead of hanging when a storage call does not answer in time, so no route waits on storage. */
+async function withTimeout<T>(op: string, key: string, start: () => Promise<T>): Promise<T> {
+  if (Date.now() < kvDownUntil) throw new Error("kv unavailable (cooling down after a timeout)");
+  const work = start();
+  work.catch(() => {}); // a late rejection after the timeout must not become an unhandled rejection
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      kvDownUntil = Date.now() + KV_COOLDOWN_MS;
+      reject(new Error(`kv ${op} timed out after ${KV_TIMEOUT_MS}ms`));
+    }, KV_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } catch (err) {
+    console.error(`[kv] ${op} ${key} failed: ${err instanceof Error ? err.message : String(err)}`);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function blobsKV(store: Store): KV {
   return {
     async get<T>(key: string) {
-      return ((await store.get(key, { type: "json" })) as T | null) ?? null;
+      return ((await withTimeout("get", key, () => store.get(key, { type: "json" }))) as T | null) ?? null;
     },
     async set(key, value) {
-      await store.setJSON(key, value);
+      await withTimeout("set", key, () => store.setJSON(key, value));
     },
     async del(key) {
-      await store.delete(key);
+      await withTimeout("del", key, () => store.delete(key));
     },
     async list(prefix) {
-      const { blobs } = await store.list({ prefix });
+      const { blobs } = await withTimeout("list", prefix, () => store.list({ prefix }));
       return blobs.map((b) => b.key);
     },
   };
@@ -75,8 +101,11 @@ export function kv(): KV {
   if (cachedKV) return cachedKV;
   try {
     cachedKV = blobsKV(getStore({ name: STORE_NAME, consistency: "strong" }));
-  } catch {
+  } catch (err) {
     // MissingBlobsEnvironmentError outside Netlify.
+    if (process.env.NETLIFY || process.env.NETLIFY_BLOBS_CONTEXT) {
+      console.error(`[kv] Netlify Blobs unavailable: ${err instanceof Error ? err.message : String(err)}`);
+    }
     cachedKV = fileKV();
   }
   return cachedKV;
