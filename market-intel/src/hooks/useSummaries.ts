@@ -1,0 +1,64 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AssetSummary, WatchlistEntry } from "@/types/assetIntel";
+import { currentSlotId } from "@/lib/schedule";
+import { STORAGE_KEYS, readStore, writeStore } from "@/lib/storage";
+
+interface StoredSummaries {
+  slot_id: string;
+  items: Record<string, AssetSummary>;
+}
+
+const keyOf = (e: Pick<WatchlistEntry, "asset_type" | "ticker">) => `${e.asset_type}:${e.ticker}`;
+
+/**
+ * Momentum score / status tag / sparkline per watchlist item.
+ * Stored locally per refresh slot, so reopening the app shows them instantly.
+ */
+export function useSummaries(list: WatchlistEntry[]) {
+  const [items, setItems] = useState<Record<string, AssetSummary>>({});
+  const [loading, setLoading] = useState(false);
+  const inflight = useRef(false);
+
+  useEffect(() => {
+    setItems(readStore<StoredSummaries>(STORAGE_KEYS.summaries, { slot_id: "", items: {} }).items);
+  }, []);
+
+  const load = useCallback(
+    async (force = false) => {
+      if (inflight.current) return;
+      const stored = readStore<StoredSummaries>(STORAGE_KEYS.summaries, { slot_id: "", items: {} });
+      const slot = currentSlotId();
+      const missing = list.filter((e) => force || stored.slot_id !== slot || !stored.items[keyOf(e)]?.ok);
+      if (missing.length === 0) return;
+      inflight.current = true;
+      setLoading(true);
+      try {
+        const param = missing.map((e) => `${e.asset_type}:${e.ticker}${e.coingecko_id ? `~${e.coingecko_id}` : ""}`).join(",");
+        const res = await fetch(`/api/summary?items=${encodeURIComponent(param)}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(String(res.status));
+        const data = (await res.json()) as { slot_id: string; items: AssetSummary[] };
+        const base = stored.slot_id === data.slot_id ? stored.items : {};
+        const next = { ...base };
+        for (const it of data.items) next[keyOf(it)] = it;
+        writeStore<StoredSummaries>(STORAGE_KEYS.summaries, { slot_id: data.slot_id, items: next });
+        setItems(next);
+      } catch {
+        /* keep showing the stored copy */
+      } finally {
+        inflight.current = false;
+        setLoading(false);
+      }
+    },
+    [list],
+  );
+
+  const listKey = list.map(keyOf).join(",");
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listKey]);
+
+  return { summaries: items, loading, reload: load, keyOf };
+}

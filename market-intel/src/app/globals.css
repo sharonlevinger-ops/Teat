@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0b0f17;
+  --color-card: #121826;
+  --color-card-2: #182033;
+  --color-line: #232c42;
+  --color-muted: #8a94ab;
+  --color-accent: #5b8cff;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Hebrew", "Segoe UI", "Heebo", "Rubik", Arial, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: #0b0f17;
+  color: #e6eaf2;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+body {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  font-feature-settings: "tnum" 1;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+@keyframes tick-up {
+  0% { background-color: rgba(16, 185, 129, 0.28); }
+  100% { background-color: transparent; }
+}
+@keyframes tick-down {
+  0% { background-color: rgba(244, 63, 94, 0.28); }
+  100% { background-color: transparent; }
+}
+.tick-up { animation: tick-up 900ms ease-out; border-radius: 6px; }
+.tick-down { animation: tick-down 900ms ease-out; border-radius: 6px; }
+
+@keyframes sheet-in {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.sheet-in { animation: sheet-in 180ms ease-out; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+input, select, textarea, button { font: inherit; }
+input[type="number"] { direction: ltr; text-align: right; }

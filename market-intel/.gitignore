@@ -1,0 +1,13 @@
+node_modules
+.next
+out
+.env*.local
+.env
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+.netlify
+
+# local KV store (dev fallback for Netlify Blobs)
+.data
+dist-zip
