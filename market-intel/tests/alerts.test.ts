@@ -30,3 +30,35 @@ test("journal exit conditions become price rules and are detected", () => {
   assert.equal(exitRulesFromJournal([{ ...e, exit_closed_at: 1 }]).length, 0);
   assert.equal(exitHit({ ...e, exit_closed_at: 1 }, 10), null);
 });
+
+import { decisionQuality } from "../src/lib/decisionQuality.ts";
+
+test("decision quality: direction, plan and on-time parts", () => {
+  const now = 100 * 86400_000;
+  const old = now - 30 * 86400_000;
+  const entries = [
+    { ticker: "A", action: "buy" as const, price_at: 10, created_at: old, revisit_at: old + 86400_000, revisited_at: old + 2 * 86400_000, exit_below: 8 },
+    { ticker: "B", action: "buy" as const, price_at: 10, created_at: old, revisit_at: old + 86400_000, revisited_at: null },
+    { ticker: "C", action: "sell" as const, price_at: 10, created_at: old, revisit_at: old + 86400_000, revisited_at: old + 20 * 86400_000, exit_above: 12 },
+    { ticker: "D", action: "buy" as const, price_at: 10, created_at: now - 86400_000, revisit_at: null, revisited_at: null },
+  ];
+  const prices: Record<string, number> = { A: 12, B: 9, C: 8, D: 20 };
+  const q = decisionQuality(entries, (t) => prices[t] ?? null, now);
+  assert.deepEqual([q.direction.hits, q.direction.total, q.direction.pct], [2, 3, 67]); // D is under a week old
+  assert.deepEqual([q.plan.hits, q.plan.total, q.plan.pct], [2, 4, 50]);
+  assert.deepEqual([q.on_time.hits, q.on_time.total, q.on_time.pct], [1, 3, 33]);
+  assert.equal(q.score, 50);
+  assert.equal(decisionQuality([], () => null, now).score, null);
+});
+
+import { headlineTopicsHe } from "../src/lib/headlineHe.ts";
+
+test("headline topics in Hebrew", () => {
+  assert.deepEqual(headlineTopicsHe("Why Did Fortinet Stock Jump?"), ["הסבר לתנועה במחיר", "עלייה חדה"]);
+  assert.deepEqual(headlineTopicsHe("CrowdStrike Q3 earnings beat estimates"), ["דוחות ותוצאות"]);
+  assert.deepEqual(headlineTopicsHe("Analyst downgrades IonQ, cuts price target"), ["הורדת המלצה של אנליסט", "יעד מחיר של אנליסט"]);
+  assert.deepEqual(headlineTopicsHe("Bitcoin ETF inflows hit record"), ["קרן סל (ETF)", "כסף גדול נכנס"]);
+  assert.deepEqual(headlineTopicsHe("Was CrowdStrike Stock’s Rise The Company Or Its Industry?"), ["עלייה חדה"]);
+  assert.deepEqual(headlineTopicsHe("Why CrowdStrike Stock Rallied on Tuesday"), ["הסבר לתנועה במחיר", "עלייה חדה"]);
+  assert.deepEqual(headlineTopicsHe("Hello world"), []);
+});

@@ -20,7 +20,7 @@ async function refreshAll(): Promise<{ ok: number; failed: string[] }> {
   invalidatePrefix("news:");
   invalidatePrefix("ytbrief:");
   invalidatePrefix("intel:");
-  invalidatePrefix("pulse2:");
+  invalidatePrefix("pulse3:");
   const failed: string[] = [];
   let ok = 0;
   // Sequential in small batches to stay polite with free upstreams.
@@ -56,7 +56,7 @@ export async function POST() {
   invalidatePrefix("news:");
   invalidatePrefix("ytbrief:");
   invalidatePrefix("intel:");
-  invalidatePrefix("pulse2:");
+  invalidatePrefix("pulse3:");
   invalidatePrefix("yt:all");
   return NextResponse.json({ ok: true, refreshed_at: new Date().toISOString() });
 }

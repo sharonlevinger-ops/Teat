@@ -3,6 +3,7 @@
 import { ExternalLink, Newspaper } from "lucide-react";
 import type { AssetIntelPayload } from "@/types/assetIntel";
 import { relativeTimeHe } from "@/lib/format";
+import { headlineTopicsHe } from "@/lib/headlineHe";
 import type { useAiSummary } from "@/hooks/useAiSummary";
 import { AiSummaryButton } from "./AiSummaryButton";
 import { Card, OriginNote, SectionTitle } from "./ui";
@@ -40,8 +41,19 @@ export function NewsPanel({ data, ai }: { data: AssetIntelPayload; ai: ReturnTyp
                 <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-muted" />
                 <span className="flex-1 text-left text-sm leading-snug">{h.title}</span>
               </a>
-              <div className="pb-2 text-xs text-muted">
-                {h.source} · {relativeTimeHe(h.published_at)}
+              <div className="flex flex-wrap items-center gap-2 pb-2 text-xs text-muted">
+                <span>
+                  {h.source} · {relativeTimeHe(h.published_at)}
+                </span>
+                {headlineTopicsHe(h.title).length ? (
+                <span className="flex flex-wrap gap-1">
+                  {headlineTopicsHe(h.title).map((t) => (
+                    <span key={t} className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-sky-200">
+                      {t}
+                    </span>
+                  ))}
+                </span>
+              ) : null}
               </div>
             </li>
           ))}
