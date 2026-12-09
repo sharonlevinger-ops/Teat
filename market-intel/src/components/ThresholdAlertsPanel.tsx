@@ -1,0 +1,153 @@
+"use client";
+
+import { useState } from "react";
+import { Bell, BellOff, Trash2 } from "lucide-react";
+import type { AssetIntelPayload } from "@/types/assetIntel";
+import { formatPrice, relativeTimeHe } from "@/lib/format";
+import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
+import {
+  ALERT_KIND_LABEL_HE,
+  addRule,
+  clearHistory,
+  describeRule,
+  removeRule,
+  requestNotificationPermission,
+  toggleRule,
+  type AlertEvent,
+  type AlertKind,
+  type ThresholdRule,
+} from "@/lib/thresholdAlerts";
+import { Card, SectionTitle } from "./ui";
+
+const EMPTY_RULES: ThresholdRule[] = [];
+const EMPTY_HISTORY: AlertEvent[] = [];
+
+/** Local threshold alerts for one asset: floor/ceiling crossings, sharp daily moves, fresh news. */
+export function ThresholdAlertsPanel({ data, livePrice }: { data: AssetIntelPayload; livePrice: number | null }) {
+  const [rules] = useStoredState<ThresholdRule[]>(STORAGE_KEYS.alertRules, EMPTY_RULES);
+  const [history] = useStoredState<AlertEvent[]>(STORAGE_KEYS.alertHistory, EMPTY_HISTORY);
+  const [kind, setKind] = useState<AlertKind>("price_above");
+  const [value, setValue] = useState("");
+  const [perm, setPerm] = useState<string | null>(null);
+
+  const mine = rules.filter((r) => r.ticker === data.ticker);
+  const myHistory = history.filter((h) => h.ticker === data.ticker).slice(0, 10);
+  const name = data.profile.name_he;
+  const s1 = data.technicals.support_levels[0];
+  const r1 = data.technicals.resistance_levels[0];
+  const isSector = data.asset_type === "sector";
+
+  const create = (k: AlertKind, v: number | null, label: string | null) => {
+    addRule({ ticker: data.ticker, asset_name: name, kind: k, value: v, label_he: label });
+    setValue("");
+    void requestNotificationPermission().then((p) => setPerm(p));
+  };
+
+  return (
+    <Card>
+      <SectionTitle icon={<Bell className="size-4 text-accent" />} hint="נשמר רק במכשיר הזה">
+        התראות
+      </SectionTitle>
+
+      {!isSector ? (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {s1 ? (
+            <button onClick={() => create("price_below", s1, "רצפה")} className="rounded-full border border-emerald-500/30 px-3 py-1.5 text-xs text-emerald-300">
+              + התראה בשבירת הרצפה {formatPrice(s1)}
+            </button>
+          ) : null}
+          {r1 ? (
+            <button onClick={() => create("price_above", r1, "תקרה")} className="rounded-full border border-rose-500/30 px-3 py-1.5 text-xs text-rose-300">
+              + התראה בפריצת התקרה {formatPrice(r1)}
+            </button>
+          ) : null}
+          <button onClick={() => create("news", null, null)} className="rounded-full border border-line px-3 py-1.5 text-xs">
+            + התראה על חדשות
+          </button>
+        </div>
+      ) : (
+        <p className="mb-3 text-xs text-muted">בתחום אפשר להגדיר התראה על חדשות. התראות מחיר מגדירים על כל מניה בנפרד.</p>
+      )}
+
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const v = Number(value);
+          if (kind === "news") create("news", null, null);
+          else if (v > 0) create(kind, v, null);
+        }}
+      >
+        <label className="flex-1 text-xs text-muted">
+          סוג
+          <select value={kind} onChange={(e) => setKind(e.target.value as AlertKind)} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card-2 px-2 text-sm text-slate-100">
+            {(Object.keys(ALERT_KIND_LABEL_HE) as AlertKind[])
+              .filter((k) => !isSector || k === "news")
+              .map((k) => (
+                <option key={k} value={k}>
+                  {ALERT_KIND_LABEL_HE[k]}
+                </option>
+              ))}
+          </select>
+        </label>
+        {kind !== "news" ? (
+          <label className="w-32 text-xs text-muted">
+            {kind === "move_pct" ? "אחוז" : "מחיר ($)"}
+            <input
+              type="number"
+              inputMode="decimal"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder={kind === "move_pct" ? "5" : livePrice ? String(Number(livePrice.toPrecision(4))) : ""}
+              className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card-2 px-2 text-sm text-slate-100"
+            />
+          </label>
+        ) : null}
+        <button className="min-h-11 rounded-xl bg-accent px-4 text-sm font-medium text-white">הוספה</button>
+      </form>
+      {perm === "denied" ? <p className="mt-2 text-[11px] text-amber-300">ההתראות של המערכת חסומות. תראו את ההתראות בתוך האפליקציה בלבד.</p> : null}
+      {perm === "unsupported" ? (
+        <p className="mt-2 text-[11px] text-muted">באייפון, התראות מערכת עובדות רק כשהאפליקציה מותקנת במסך הבית. בינתיים ההתראות יוצגו בתוך האפליקציה.</p>
+      ) : null}
+
+      {mine.length ? (
+        <ul className="mt-3 space-y-1.5">
+          {mine.map((r) => (
+            <li key={r.id} className="flex items-center gap-2 rounded-xl bg-card-2 px-3 py-2 text-sm">
+              <span className={`flex-1 ${r.enabled ? "" : "text-muted line-through"}`}>{describeRule(r)}</span>
+              <button onClick={() => toggleRule(r.id)} aria-label={r.enabled ? "השהיה" : "הפעלה"} className="p-1.5 text-muted">
+                {r.enabled ? <Bell className="size-4" /> : <BellOff className="size-4" />}
+              </button>
+              <button onClick={() => removeRule(r.id)} aria-label="מחיקה" className="p-1.5 text-rose-300">
+                <Trash2 className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="mt-4">
+        <div className="mb-1 flex items-center justify-between">
+          <span className="text-xs text-muted">היסטוריית התראות</span>
+          {myHistory.length ? (
+            <button onClick={() => clearHistory(data.ticker)} className="text-xs text-accent">
+              ניקוי
+            </button>
+          ) : null}
+        </div>
+        {myHistory.length ? (
+          <ul className="space-y-1 text-xs">
+            {myHistory.map((h) => (
+              <li key={h.id} className="flex justify-between gap-2 rounded-lg bg-card-2/60 px-2 py-1.5">
+                <span>{h.message_he}</span>
+                <span className="shrink-0 text-muted">{relativeTimeHe(h.triggered_at)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-muted">עדיין לא היו התראות לנכס הזה.</p>
+        )}
+      </div>
+    </Card>
+  );
+}
