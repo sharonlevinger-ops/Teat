@@ -8,6 +8,7 @@ import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { getAssetMeta, getSectorMeta } from "@/lib/assets";
 import { formatTimeHe } from "@/lib/format";
 import { nextSlotLabelHe } from "@/lib/schedule";
+import { AiSummaryButton, fetchAiJson } from "./AiSummaryButton";
 import { Delta, OriginNote, Skeleton } from "./ui";
 import { assetHref } from "./WatchlistRow";
 
@@ -31,6 +32,23 @@ export function MorningPulseView() {
   const [data, setData] = useState<MorningPulsePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  /** Claude version of the pulse, only when the user taps the button. */
+  const runAi = useCallback(async () => {
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const d = await fetchAiJson<MorningPulsePayload>("/api/morning-pulse?ai=1");
+      if (d.summary_origin !== "llm") throw new Error("ה-AI לא החזיר סיכום כרגע. נסה שוב בעוד חצי דקה.");
+      setData(d);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : "לא הצלחנו להכין סיכום AI כרגע.");
+    } finally {
+      setAiLoading(false);
+    }
+  }, []);
 
   const load = useCallback(
     async (force = false) => {
@@ -115,7 +133,10 @@ export function MorningPulseView() {
         {data.summary_origin === "llm" ? (
           <OriginNote label="סוכם בעברית בעזרת AI, מתוך כותרות ונתוני מחיר" />
         ) : (
-          <OriginNote label="סיכום אוטומטי בסיסי, לפי נתוני מחיר (בלי AI)" />
+          <>
+            <OriginNote label="סיכום אוטומטי בסיסי, לפי נתוני מחיר (בלי AI)" />
+            <AiSummaryButton onClick={() => void runAi()} loading={aiLoading} error={aiError} />
+          </>
         )}
         {data.is_demo ? <OriginNote label="מצב הדגמה" /> : null}
       </div>

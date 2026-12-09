@@ -60,11 +60,13 @@ async function callClaudeJson<T>(userContent: string, schema: Record<string, unk
 export async function summarizeNewsHe(
   assetLabel: string,
   headlines: NewsItem[],
+  /** Claude is called only when the user explicitly asked for an AI summary. */
+  useLlm = false,
 ): Promise<{ bullets: string[]; origin: SummaryOrigin }> {
   if (headlines.length === 0) {
     return { bullets: ["לא נמצאו כותרות מהיממה האחרונה."], origin: "none" };
   }
-  if (llmAvailable()) {
+  if (useLlm && llmAvailable()) {
     try {
       const list = headlines.map((h, i) => `${i + 1}. ${h.title} (${h.source})`).join("\n");
       const out = await callClaudeJson<{ bullets: string[] }>(
@@ -90,9 +92,9 @@ export async function summarizeNewsHe(
 
 /* ----------------------------- YouTube ----------------------------- */
 
-export async function youtubeTakeawaysHe(videos: RawVideo[]): Promise<Map<string, string>> {
+export async function youtubeTakeawaysHe(videos: RawVideo[], useLlm = false): Promise<Map<string, string>> {
   const map = new Map<string, string>();
-  if (videos.length === 0 || !llmAvailable()) return map;
+  if (!useLlm || videos.length === 0 || !llmAvailable()) return map;
   try {
     const list = videos
       .map((v) => `id=${v.video_id} | channel=${v.channel} | title=${v.title} | description=${v.description.replace(/\s+/g, " ").slice(0, 250)}`)
@@ -133,8 +135,8 @@ export interface PulseInput {
   videos: RawVideo[];
 }
 
-export async function morningPulseHe(input: PulseInput): Promise<{ items: PulseItem[]; origin: SummaryOrigin }> {
-  if (llmAvailable()) {
+export async function morningPulseHe(input: PulseInput, useLlm = false): Promise<{ items: PulseItem[]; origin: SummaryOrigin }> {
+  if (useLlm && llmAvailable()) {
     try {
       const prompt = [
         "Data from the last 24 hours:",

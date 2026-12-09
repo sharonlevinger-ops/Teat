@@ -3,10 +3,14 @@
 import { MonitorPlay } from "lucide-react";
 import type { AssetIntelPayload } from "@/types/assetIntel";
 import { relativeTimeHe } from "@/lib/format";
-import { Card, SectionTitle } from "./ui";
+import type { useAiSummary } from "@/hooks/useAiSummary";
+import { AiSummaryButton } from "./AiSummaryButton";
+import { Card, OriginNote, SectionTitle } from "./ui";
 
-export function YoutubePanel({ data }: { data: AssetIntelPayload }) {
+export function YoutubePanel({ data, ai }: { data: AssetIntelPayload; ai: ReturnType<typeof useAiSummary> }) {
   const briefs = data.youtube_briefs;
+  const takeaways = ai.summary?.youtube_takeaways ?? {};
+  const hasAi = Object.keys(takeaways).length > 0;
   return (
     <Card>
       <SectionTitle icon={<MonitorPlay className="size-4 text-rose-400" />}>מה אומרים המומחים ביוטיוב</SectionTitle>
@@ -34,11 +38,20 @@ export function YoutubePanel({ data }: { data: AssetIntelPayload }) {
                   </p>
                 </div>
               </a>
-              <p className="mt-1 rounded-lg bg-card-2 p-2 text-xs leading-relaxed">{b.takeaway_he}</p>
+              <p className="mt-1 rounded-lg bg-card-2 p-2 text-xs leading-relaxed">{takeaways[b.video_id] ?? b.takeaway_he}</p>
             </li>
           ))}
         </ul>
       )}
+      {briefs.length > 0 ? (
+        <div className="mt-3">
+          {hasAi ? (
+            <OriginNote label="תמצית כל סרטון נכתבה בעזרת AI, לפי הכותרת והתיאור" />
+          ) : (
+            <AiSummaryButton onClick={() => void ai.run()} loading={ai.loading} error={ai.error} label="סכם סרטונים עם AI" />
+          )}
+        </div>
+      ) : null}
       <p className="mt-2 text-[11px] text-muted">ערוצים: Coin Bureau, Benjamin Cowen, Altcoin Daily, DataDash, Nanalyze, Chip Stock Investor</p>
     </Card>
   );

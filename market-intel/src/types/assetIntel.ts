@@ -159,6 +159,16 @@ export interface DailyNews {
   generated_at: string;
 }
 
+/** On-demand Claude summary for one asset (only built when the user taps "סכם עם AI"). */
+export interface AiSummaryPayload {
+  ticker: string;
+  news_summary_he: string[];
+  news_origin: SummaryOrigin;
+  /** video_id → Hebrew takeaway */
+  youtube_takeaways: Record<string, string>;
+  generated_at: string;
+}
+
 export interface YoutubeBrief {
   channel: string;
   video_id: string;

@@ -1,5 +1,6 @@
 import "server-only";
 import type {
+  AiSummaryPayload,
   AssetIntelPayload,
   AssetType,
   BenchmarkSeries,
@@ -486,6 +487,38 @@ async function buildSector(sectorId: string, force: boolean, lite = false): Prom
     priceOrigin: quotes.allFailed ? "unavailable" : quotes.quotes[0]?.origin ?? "unavailable",
     fundamentalsOrigin: "unavailable",
   });
+}
+
+/* ----------------------------- On-demand AI summary ----------------------------- */
+
+/**
+ * Claude summary of the asset's news and expert videos, built only on explicit user request.
+ * Reuses the (rule-based) intel payload for the headlines and picked videos; a successful result
+ * is cached per slot so repeated taps do not call Claude again.
+ */
+export async function buildAiSummary(ticker: string, assetType: AssetType, coingeckoId?: string): Promise<AiSummaryPayload> {
+  const key = `ai:${assetType}:${ticker}:${coingeckoId ?? ""}:${currentSlotId()}`;
+  const r = await cached(key, SLOT_TTL, async (): Promise<AiSummaryPayload> => {
+    const intel = await buildAssetIntel(ticker, assetType, { coingeckoId });
+    const label = assetType === "sector" ? (getSectorMeta(ticker)?.name_en ?? ticker) : resolveMeta(ticker, assetType, coingeckoId).name;
+    const ids = new Set(intel.youtube_briefs.map((b) => b.video_id));
+    const [news, takeaways] = await Promise.all([
+      summarizeNewsHe(label, intel.daily_news.headlines, true),
+      ids.size
+        ? getAllChannelVideos().then((all) => youtubeTakeawaysHe(all.videos.filter((v) => ids.has(v.video_id)), true))
+        : Promise.resolve(new Map<string, string>()),
+    ]);
+    return {
+      ticker,
+      news_summary_he: news.bullets,
+      news_origin: news.origin,
+      youtube_takeaways: Object.fromEntries(takeaways),
+      generated_at: new Date().toISOString(),
+    };
+  });
+  // Do not keep a result where Claude produced nothing: the next tap should try again.
+  if (r.value.news_origin !== "llm" && Object.keys(r.value.youtube_takeaways).length === 0) invalidatePrefix(key);
+  return r.value;
 }
 
 /* ----------------------------- Public entry ----------------------------- */

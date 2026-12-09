@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, ChartCandlestick, ChartLine, ChevronRight, RefreshCw, Star } from "lucide-react";
 import type { AssetType, HistoryRange, WatchlistEntry } from "@/types/assetIntel";
 import { HISTORY_RANGES } from "@/types/assetIntel";
+import { useAiSummary } from "@/hooks/useAiSummary";
 import { useAssetIntel } from "@/hooks/useAssetIntel";
 import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { useWatchlist } from "@/hooks/useWatchlist";
@@ -34,6 +35,7 @@ const RANGE_SHORT: Record<HistoryRange, string> = { "6M": "6ח׳", "1Y": "1ש׳"
 
 export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetType; cg?: string }) {
   const { data, loading, refreshing, error, refresh } = useAssetIntel(ticker, type, cg);
+  const ai = useAiSummary(ticker, type, cg);
   const { quotes, session, setExtraEntries, reportHealth } = useLiveMarket();
   const { list, add, remove } = useWatchlist();
   const [range, setRange] = useState<HistoryRange>("1Y");
@@ -204,8 +206,8 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
 
           <TechnicalsPanel data={data} />
           <ScenariosPanel data={data} />
-          <NewsPanel data={data} />
-          <YoutubePanel data={data} />
+          <NewsPanel data={data} ai={ai} />
+          <YoutubePanel data={data} ai={ai} />
           <CatalystsPanel data={data} />
           {type !== "sector" ? <HypeFilterCalculator data={data} livePrice={livePrice} /> : null}
           <ThresholdAlertsPanel data={data} livePrice={livePrice} />

@@ -3,25 +3,33 @@
 import { ExternalLink, Newspaper } from "lucide-react";
 import type { AssetIntelPayload } from "@/types/assetIntel";
 import { relativeTimeHe } from "@/lib/format";
+import type { useAiSummary } from "@/hooks/useAiSummary";
+import { AiSummaryButton } from "./AiSummaryButton";
 import { Card, OriginNote, SectionTitle } from "./ui";
 
-export function NewsPanel({ data }: { data: AssetIntelPayload }) {
+export function NewsPanel({ data, ai }: { data: AssetIntelPayload; ai: ReturnType<typeof useAiSummary> }) {
   const n = data.daily_news;
+  const aiNews = ai.summary?.news_origin === "llm" ? ai.summary : null;
+  const bullets = aiNews ? aiNews.news_summary_he : n.summary_he;
+  const origin = aiNews ? "llm" : n.summary_origin;
   return (
     <Card>
       <SectionTitle icon={<Newspaper className="size-4 text-accent" />} hint={`עודכן ${relativeTimeHe(n.generated_at)}`}>
         מה קרה היום?
       </SectionTitle>
       <ul className="list-disc space-y-1.5 ps-5 text-sm leading-relaxed">
-        {n.summary_he.map((b, i) => (
+        {bullets.map((b, i) => (
           <li key={i}>{b}</li>
         ))}
       </ul>
-      <div className="mt-2">
-        {n.summary_origin === "llm" ? (
+      <div className="mt-2 space-y-2">
+        {origin === "llm" ? (
           <OriginNote label="סוכם בעברית בעזרת AI. הכותרות המקוריות מופיעות למטה" />
-        ) : n.summary_origin === "rule_based" ? (
-          <OriginNote label="כותרות נבחרות (בלי AI). מגדירים מפתח AI בשרת כדי לקבל סיכום בעברית" />
+        ) : origin === "rule_based" ? (
+          <>
+            <OriginNote label="כותרות נבחרות (בלי AI)" />
+            <AiSummaryButton onClick={() => void ai.run()} loading={ai.loading} error={ai.error} label="סכם חדשות ויוטיוב עם AI" />
+          </>
         ) : null}
       </div>
       {n.headlines.length ? (

@@ -1,7 +1,7 @@
 import "server-only";
 import type { MorningPulsePayload, NewsItem } from "@/types/assetIntel";
 import { CRYPTO_ASSETS, SECTORS, getAssetMeta } from "./assets";
-import { cached } from "./cache";
+import { cached, invalidatePrefix } from "./cache";
 import { fetchFearGreed, getCryptoSnapshot, getEquityQuotes } from "./marketData";
 import { isMockMode } from "./mock";
 import { fetchNewsHeadlines, getAllChannelVideos } from "./news";
@@ -18,7 +18,7 @@ function greetingHe(): string {
   return "לילה טוב שרון";
 }
 
-async function buildPulse(): Promise<MorningPulsePayload> {
+async function buildPulse(useLlm: boolean): Promise<MorningPulsePayload> {
   const equitySymbols = ["SPCX", ...SECTORS.flatMap((s) => s.constituents)];
   const [crypto, equities, fng, videos, ...headlineSets] = await Promise.all([
     getCryptoSnapshot(CRYPTO_ASSETS.map((a) => ({ ticker: a.ticker, coingecko_id: a.coingecko_id, binance_symbol: a.binance_symbol }))).catch(
@@ -56,7 +56,7 @@ async function buildPulse(): Promise<MorningPulsePayload> {
     fearGreed: fng ? { value: fng.value, label_he: fng.label_he } : null,
     headlines,
     videos: videos.videos,
-  });
+  }, useLlm);
 
   return {
     slot_id: currentSlotId(),
@@ -70,7 +70,13 @@ async function buildPulse(): Promise<MorningPulsePayload> {
   };
 }
 
-export async function getMorningPulse(force = false): Promise<MorningPulsePayload> {
-  const r = await cached(`pulse:${currentSlotId()}`, 13 * 3600_000, buildPulse, { force });
+/**
+ * Default pulse is rule-based (no Claude). `ai` builds the Claude version, only on explicit user request;
+ * an AI attempt that fell back to rule-based is not kept, so the next request tries again.
+ */
+export async function getMorningPulse(force = false, ai = false): Promise<MorningPulsePayload> {
+  const key = `${ai ? "pulse-ai" : "pulse"}:${currentSlotId()}`;
+  const r = await cached(key, 13 * 3600_000, () => buildPulse(ai), { force });
+  if (ai && r.value.summary_origin !== "llm") invalidatePrefix(key);
   return { ...r.value, greeting_he: greetingHe(), sources: getHealthSnapshot() };
 }
