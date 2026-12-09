@@ -10,3 +10,4 @@ next-env.d.ts
 
 # local KV store (dev fallback for Netlify Blobs)
 .data
+dist-zip
