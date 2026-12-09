@@ -26,6 +26,39 @@ export const EMPTY_POSITIONS: Positions = {};
 /** Israeli capital-gains tax rate on securities and crypto for individuals (basic rate). */
 export const CAPITAL_GAINS_TAX_RATE = 0.25;
 
+/** Gains already realized this tax year, entered by the user (the app does not track sales). Key mi.taxyear.v1. */
+export interface TaxYear {
+  year: number;
+  realized_gain_usd: number;
+}
+
+const EMPTY_TAX_YEAR: TaxYear = { year: 0, realized_gain_usd: 0 };
+
+export function useTaxYear() {
+  return useStoredState<TaxYear>(STORAGE_KEYS.taxYear, EMPTY_TAX_YEAR);
+}
+
+export interface LossOffset {
+  /** Positions currently at a loss, biggest loss first. */
+  losers: PositionRow[];
+  /** Sum of unrealized losses (positive number). */
+  total_loss: number;
+  /** Tax that selling the losers would save against this year's realized gains. */
+  saving: number;
+}
+
+/** Loss offset ("קיזוז הפסדים"): realized losses reduce the tax on gains realized in the same tax year. */
+export function lossOffset(rows: PositionRow[], realizedGain: number): LossOffset {
+  const losers = rows.filter((r) => r.pnl !== null && r.pnl < 0).sort((a, b) => (a.pnl ?? 0) - (b.pnl ?? 0));
+  const total = losers.reduce((s, r) => s + Math.abs(r.pnl ?? 0), 0);
+  return { losers, total_loss: total, saving: Math.min(total, Math.max(0, realizedGain)) * CAPITAL_GAINS_TAX_RATE };
+}
+
+/** December in Israel: the last month to realize losses against this year's gains. */
+export function isYearEndWindow(now = new Date()): boolean {
+  return new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Jerusalem", month: "numeric" }).format(now) === "12";
+}
+
 export function usePositions() {
   return useStoredState<Positions>(STORAGE_KEYS.portfolio, EMPTY_POSITIONS);
 }

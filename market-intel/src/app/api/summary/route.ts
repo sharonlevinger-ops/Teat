@@ -4,6 +4,7 @@ import type { AssetSummary, AssetType } from "@/types/assetIntel";
 import { sanitizeTicker } from "@/lib/assets";
 import { statusTagHe } from "@/lib/analysis";
 import { buildAssetIntel } from "@/lib/buildIntel";
+import { dailyVolPct } from "@/lib/alertRules";
 import { pctChangeOver } from "@/lib/indicators";
 import { currentSlotId } from "@/lib/schedule";
 
@@ -49,6 +50,7 @@ export async function GET(req: NextRequest) {
           support: p.technicals.support_levels[0] ?? null,
           resistance: p.technicals.resistance_levels[0] ?? null,
           change_7d_pct: pctChangeOver(closes, it.type === "crypto" ? 7 : 5),
+          vol_daily_pct: dailyVolPct(p.technicals.volatility_annual_pct, it.type),
           ok: true,
         });
       } else {

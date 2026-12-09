@@ -11,6 +11,7 @@ export const STORAGE_KEYS = {
   sync: "mi.sync.v1",
   lastVisit: "mi.lastvisit.v1",
   pushPrefs: "mi.push.prefs.v1",
+  taxYear: "mi.taxyear.v1",
 } as const;
 
 /** Keys copied to the server backup (caches and device-only state are excluded). */
@@ -21,4 +22,5 @@ export const SYNCED_KEYS: string[] = [
   STORAGE_KEYS.alertRules,
   STORAGE_KEYS.alertHistory,
   STORAGE_KEYS.journal,
+  STORAGE_KEYS.taxYear,
 ];

@@ -2,16 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BellRing, BookOpen, CalendarDays, History, TrendingDown, TrendingUp, X } from "lucide-react";
+import { History, TrendingDown, TrendingUp, X } from "lucide-react";
 import type { AssetSummary, WatchlistEntry } from "@/types/assetIntel";
-import { earningsSymbolsFor, useEarnings } from "@/hooks/useEarnings";
 import { useLiveMarket } from "@/hooks/useLiveMarket";
-import { daysLabelHe, daysUntil } from "@/lib/dates";
 import { formatPct, formatPrice, relativeTimeHe } from "@/lib/format";
-import { dueEntries, useJournal } from "@/lib/journal";
-import { usePositions } from "@/lib/portfolio";
-import { STORAGE_KEYS, readStore, useStoredState, writeStore } from "@/lib/storage";
-import type { AlertEvent } from "@/lib/thresholdAlerts";
+import { STORAGE_KEYS, readStore, writeStore } from "@/lib/storage";
 import { Card } from "./ui";
 
 interface VisitSnapshot {
@@ -22,34 +17,26 @@ interface VisitSnapshot {
 interface Item {
   id: string;
   href: string;
-  icon: "up" | "down" | "alert" | "earnings" | "journal";
+  icon: "up" | "down";
   text: string;
 }
 
 const MIN_GAP_MS = 15 * 60_000;
 const MOVE_THRESHOLD = { crypto: 5, equity: 3 } as const;
-const EMPTY_HISTORY: AlertEvent[] = [];
 
 const ICONS = {
   up: <TrendingUp className="size-4 shrink-0 text-emerald-300" />,
   down: <TrendingDown className="size-4 shrink-0 text-rose-300" />,
-  alert: <BellRing className="size-4 shrink-0 text-amber-300" />,
-  earnings: <CalendarDays className="size-4 shrink-0 text-sky-300" />,
-  journal: <BookOpen className="size-4 shrink-0 text-accent" />,
 };
 
 const hrefFor = (e: Pick<WatchlistEntry, "ticker" | "asset_type">) => `/asset/${encodeURIComponent(e.ticker)}?type=${e.asset_type}`;
 
 /**
- * "מה השתנה מאז הביקור האחרון": price moves, floor/ceiling crossings, alerts that fired,
- * earnings in the next 3 days and journal entries due — compared with the snapshot saved when the app was last left.
+ * "מה השתנה מאז הביקור האחרון": price moves and floor/ceiling crossings compared with the snapshot saved
+ * when the app was last left. Alerts, earnings and journal reminders are in the attention card (AttentionCard).
  */
 export function SinceLastVisitCard({ list, summaries }: { list: WatchlistEntry[]; summaries: Record<string, AssetSummary> }) {
   const { quotes } = useLiveMarket();
-  const [history] = useStoredState<AlertEvent[]>(STORAGE_KEYS.alertHistory, EMPTY_HISTORY);
-  const [journal] = useJournal();
-  const [positions] = usePositions();
-  const { upcoming } = useEarnings(earningsSymbolsFor(list, positions));
   const [prev, setPrev] = useState<VisitSnapshot | null>(null);
   const [dismissed, setDismissed] = useState(false);
 
@@ -95,20 +82,8 @@ export function SinceLastVisitCard({ list, summaries }: { list: WatchlistEntry[]
         out.push({ id: `mv-${e.ticker}`, href: hrefFor(e), icon: change > 0 ? "up" : "down", text: `${e.name} ${change > 0 ? "עלה" : "ירד"} ${formatPct(Math.abs(change), 1).replace("+", "")}` });
       }
     }
-    const fired = history.filter((h) => h.triggered_at > prev.ts);
-    for (const h of fired.slice(0, 3)) {
-      const e = list.find((x) => x.ticker === h.ticker);
-      out.push({ id: `al-${h.id}`, href: e ? hrefFor(e) : "/", icon: "alert", text: h.message_he });
-    }
-    if (fired.length > 3) out.push({ id: "al-more", href: "/", icon: "alert", text: `ועוד ${fired.length - 3} התראות` });
-    for (const er of upcoming.filter((u) => daysUntil(u.next_date!) <= 3)) {
-      out.push({ id: `er-${er.ticker}`, href: "/earnings", icon: "earnings", text: `דוח של ${er.name ?? er.ticker} ${daysLabelHe(daysUntil(er.next_date!))}` });
-    }
-    for (const j of dueEntries(journal)) {
-      out.push({ id: `jr-${j.id}`, href: hrefFor(j), icon: "journal", text: `הגיע הזמן לבדוק שוב את ההחלטה על ${j.name}` });
-    }
     return out;
-  }, [prev, list, quotes, summaries, history, upcoming, journal]);
+  }, [prev, list, quotes, summaries]);
 
   if (dismissed || !prev || items.length === 0) return null;
   return (

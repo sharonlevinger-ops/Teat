@@ -2,14 +2,24 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { AlertTriangle, Briefcase, Landmark, Pencil, PieChart, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Briefcase, CalendarClock, Landmark, Pencil, PieChart, Plus, Scale, Trash2 } from "lucide-react";
 import type { AssetType } from "@/types/assetIntel";
 import { useFx } from "@/hooks/useFx";
 import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import { CRYPTO_ASSETS, EQUITY_ASSETS } from "@/lib/assets";
 import { deltaClass, formatPct, formatPrice } from "@/lib/format";
-import { CAPITAL_GAINS_TAX_RATE, buildPortfolio, concentrationWarnings, usePositions, type Position } from "@/lib/portfolio";
+import {
+  CAPITAL_GAINS_TAX_RATE,
+  buildPortfolio,
+  concentrationWarnings,
+  isYearEndWindow,
+  lossOffset,
+  usePositions,
+  useTaxYear,
+  type Position,
+  type PositionRow,
+} from "@/lib/portfolio";
 import { Card, Delta, SectionTitle, Segmented, Sheet } from "./ui";
 
 type Currency = "ILS" | "USD";
@@ -167,6 +177,8 @@ export function PortfolioView() {
             </p>
           </Card>
 
+          <LossOffsetCard rows={rows} money={money} />
+
           <Card>
             <SectionTitle icon={<Briefcase className="size-4 text-accent" />}>הנכסים שלי</SectionTitle>
             <ul className="divide-y divide-line">
@@ -319,5 +331,66 @@ function PositionForm({
         </button>
       ) : null}
     </div>
+  );
+}
+
+/** Loss offset: which positions are at a loss, and how much tax selling them could save against gains realized this year. */
+function LossOffsetCard({ rows, money }: { rows: PositionRow[]; money: (usd: number | null) => string }) {
+  const [taxYear, setTaxYear] = useTaxYear();
+  const year = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Jerusalem", year: "numeric" }).format(new Date()));
+  // The realized-gain figure belongs to one tax year; a new year starts from zero.
+  const realized = taxYear.year === year ? taxYear.realized_gain_usd : 0;
+  const [draft, setDraft] = useState(realized ? String(realized) : "");
+  const offset = lossOffset(rows, realized);
+  if (!offset.losers.length) return null;
+  const save = (v: string) => {
+    setDraft(v);
+    const n = Number(v);
+    setTaxYear({ year, realized_gain_usd: Number.isFinite(n) && n > 0 ? n : 0 });
+  };
+  return (
+    <Card>
+      <SectionTitle icon={<Scale className="size-4 text-accent" />} hint="אומדן בלבד">
+        קיזוז הפסדים
+      </SectionTitle>
+      {isYearEndWindow() ? (
+        <p className="mb-2 flex items-start gap-2 rounded-xl bg-amber-400/10 p-2.5 text-sm leading-relaxed text-amber-100">
+          <CalendarClock className="mt-0.5 size-4 shrink-0 text-amber-300" aria-hidden />
+          עד 31 בדצמבר אפשר לממש הפסדים ולקזז אותם מרווחים שמימשת השנה. בינואר מתחילה שנת מס חדשה.
+        </p>
+      ) : null}
+      <p className="text-sm leading-relaxed">
+        הפסד שלא מומש בתיק: <bdi className="num font-semibold text-rose-300">{money(offset.total_loss)}</bdi>
+      </p>
+      <ul className="mt-1.5 space-y-1 text-xs">
+        {offset.losers.slice(0, 5).map((r) => (
+          <li key={r.key} className="flex justify-between gap-2 rounded-lg bg-card-2 px-2.5 py-1.5">
+            <span>{r.name}</span>
+            <bdi className="num text-rose-300">{money(r.pnl)}</bdi>
+          </li>
+        ))}
+      </ul>
+      <label className="mt-3 block text-xs text-muted">
+        רווח שכבר מימשתי השנה ($)
+        <input
+          type="number"
+          inputMode="decimal"
+          value={draft}
+          onChange={(e) => save(e.target.value)}
+          placeholder="0"
+          className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card-2 px-2 text-sm text-slate-100"
+        />
+      </label>
+      {realized > 0 ? (
+        <p className="mt-2 text-sm">
+          מימוש ההפסדים יכול לחסוך עד <bdi className="num font-semibold text-emerald-300">{money(offset.saving)}</bdi> במס השנה.
+        </p>
+      ) : (
+        <p className="mt-2 text-xs text-muted">אם מימשת רווחים השנה, כתוב כמה, ותראה כמה מס אפשר לחסוך במימוש ההפסדים.</p>
+      )}
+      <p className="mt-2 text-xs leading-relaxed text-muted">
+        {Math.round(CAPITAL_GAINS_TAX_RATE * 100)}% מהסכום שמתקזז. הפסד שלא קוזז השנה עובר לשנים הבאות. בפועל החישוב לפי השער ביום הקנייה ובהצמדה למדד, וכדאי לבדוק עם רואה חשבון. זה לא ייעוץ מס.
+      </p>
+    </Card>
   );
 }

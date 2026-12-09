@@ -1,6 +1,6 @@
 import "server-only";
 import type { BackupPayload, PushPrefs, WatchlistEntry } from "@/types/assetIntel";
-import { COOLDOWN_MS, conditionMet, messageFor, type ThresholdRule } from "./alertRules";
+import { COOLDOWN_MS, conditionMet, exitRulesFromJournal, messageFor, type JournalExitLike, type ThresholdRule } from "./alertRules";
 import { SECTORS, getAssetMeta, resolveMeta } from "./assets";
 import { buildAssetIntel } from "./buildIntel";
 import { getEarningsMany } from "./earnings";
@@ -97,7 +97,11 @@ export async function runAlerts(): Promise<{ users: number; sent: number }> {
   const users = await loadUsers("alerts");
   let sent = 0;
   for (const u of users) {
-    const rules = arr<ThresholdRule>(u.backup?.keys[STORAGE_KEYS.alertRules]).filter((r) => r.enabled && r.kind !== "news" && r.value !== null);
+    const rules = [
+      ...arr<ThresholdRule>(u.backup?.keys[STORAGE_KEYS.alertRules]).filter((r) => r.enabled && r.kind !== "news" && r.value !== null),
+      // Exit conditions written in the decision journal are checked like price alerts.
+      ...exitRulesFromJournal(arr<JournalExitLike>(u.backup?.keys[STORAGE_KEYS.journal])),
+    ];
     if (!rules.length) continue;
     const list = watchlistOf(u.backup);
     const positions = positionsOf(u.backup);
@@ -125,7 +129,13 @@ export async function runAlerts(): Promise<{ users: number; sent: number }> {
       const armed = state.armed[r.id] ?? true;
       if (met && armed && (!state.last[r.id] || now - state.last[r.id] > COOLDOWN_MS)) {
         const type = types.get(r.ticker)?.type ?? "crypto";
-        const msg: PushMessage = { title: "התראת מחיר", body: messageFor(r, p.price, p.change), url: assetUrl(r.ticker, type), tag: `rule-${r.id}` };
+        const isExit = r.id.startsWith("jx-");
+        const msg: PushMessage = {
+          title: isExit ? "תנאי מהיומן התקיים" : "התראת מחיר",
+          body: isExit ? `${messageFor(r, p.price, p.change)}. זה הזמן לבדוק אם התזה עדיין נכונה.` : messageFor(r, p.price, p.change),
+          url: assetUrl(r.ticker, type),
+          tag: `rule-${r.id}`,
+        };
         if (await sendPush(u.uid, u.push, msg)) sent++;
         state.armed[r.id] = false;
         state.last[r.id] = now;

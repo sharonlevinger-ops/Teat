@@ -18,6 +18,16 @@ function greetingHe(): string {
   return "לילה טוב שרון";
 }
 
+/** Quote pages and tickers-only titles say nothing about why a price moved. */
+const NOT_A_REASON = /stock price|price today|price chart|price prediction|quote|history & |\(\w+\.US\)\$|^\$?\w+(\.\w+)?\$?$/i;
+
+/** The newest headline that reads like news (not a quote page), or null. */
+function pickReason(items: NewsItem[]): NewsItem | null {
+  const news = items.filter((h) => h.title && !NOT_A_REASON.test(h.title.trim()));
+  news.sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? ""));
+  return news[0] ?? null;
+}
+
 async function buildPulse(useLlm: boolean): Promise<MorningPulsePayload> {
   const equitySymbols = ["SPCX", ...SECTORS.flatMap((s) => s.constituents)];
   const [crypto, equities, fng, videos, ...headlineSets] = await Promise.all([
@@ -48,6 +58,18 @@ async function buildPulse(useLlm: boolean): Promise<MorningPulsePayload> {
     return { name_he: s.name_he, avg_change_pct: ch.length ? ch.reduce((a, b) => a + b, 0) / ch.length : null };
   });
 
+  // Constituents of the sectors also count as movers for the "biggest moves" items (not shown in the chips row).
+  const constituentMovers = equities.quotes
+    .filter((q) => q.ticker !== "SPCX" && q.change_24h_pct !== null)
+    .map((q) => ({ ticker: q.ticker, name_he: getAssetMeta(q.ticker)?.name_he ?? q.ticker, change_24h_pct: q.change_24h_pct as number }));
+  const topMoves = [...movers, ...constituentMovers].sort((a, b) => Math.abs(b.change_24h_pct) - Math.abs(a.change_24h_pct)).slice(0, 3);
+  // The newest headline about each big mover, shown as a possible reason (rule-based pulse has no AI to explain it).
+  const reasonSets = await Promise.all(
+    topMoves.map((m) => fetchNewsHeadlines(getAssetMeta(m.ticker)?.news_query ?? `${m.ticker} stock`, 10).catch(() => [] as NewsItem[])),
+  );
+  const reasons: Record<string, NewsItem | null> = {};
+  topMoves.forEach((m, i) => (reasons[m.ticker] = pickReason(reasonSets[i])));
+
   const headlines = headlineSets.flat();
   if (headlines.length) recordHealth("news_and_youtube", "live");
   const summary = await morningPulseHe({
@@ -56,6 +78,8 @@ async function buildPulse(useLlm: boolean): Promise<MorningPulsePayload> {
     fearGreed: fng ? { value: fng.value, label_he: fng.label_he } : null,
     headlines,
     videos: videos.videos,
+    topMoves,
+    reasons,
   }, useLlm);
 
   return {
@@ -75,7 +99,7 @@ async function buildPulse(useLlm: boolean): Promise<MorningPulsePayload> {
  * an AI attempt that fell back to rule-based is not kept, so the next request tries again.
  */
 export async function getMorningPulse(force = false, ai = false): Promise<MorningPulsePayload> {
-  const key = `${ai ? "pulse-ai" : "pulse"}:${currentSlotId()}`;
+  const key = `${ai ? "pulse-ai" : "pulse2"}:${currentSlotId()}`;
   const r = await cached(key, 13 * 3600_000, () => buildPulse(ai), { force, persist: true });
   if (ai && r.value.summary_origin !== "llm") await invalidateKey(key);
   return { ...r.value, greeting_he: greetingHe(), sources: getHealthSnapshot() };

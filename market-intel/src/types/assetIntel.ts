@@ -325,6 +325,8 @@ export interface AssetSummary {
   resistance?: number | null;
   /** Change over the last week (7 days crypto, 5 trading days equities). */
   change_7d_pct?: number | null;
+  /** Usual daily move in % (from annualized volatility; added in 1.5.0). */
+  vol_daily_pct?: number | null;
   ok: boolean;
 }
 
