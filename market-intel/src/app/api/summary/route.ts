@@ -3,6 +3,7 @@ import type { AssetSummary, AssetType } from "@/types/assetIntel";
 import { sanitizeTicker } from "@/lib/assets";
 import { statusTagHe } from "@/lib/analysis";
 import { buildAssetIntel } from "@/lib/buildIntel";
+import { pctChangeOver } from "@/lib/indicators";
 import { currentSlotId } from "@/lib/schedule";
 
 export const maxDuration = 60;
@@ -44,6 +45,9 @@ export async function GET(req: NextRequest) {
           sparkline: closes.filter((_, i) => i % step === 0 || i === closes.length - 1).map((v) => Number(v.toPrecision(6))),
           last_close: p.valuation.current_price,
           change_24h_pct: p.valuation.change_24h_pct,
+          support: p.technicals.support_levels[0] ?? null,
+          resistance: p.technicals.resistance_levels[0] ?? null,
+          change_7d_pct: pctChangeOver(closes, it.type === "crypto" ? 7 : 5),
           ok: true,
         });
       } else {

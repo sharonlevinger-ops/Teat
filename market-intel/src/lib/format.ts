@@ -4,7 +4,8 @@ export function formatPrice(value: number | null | undefined, currency = "$"): s
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   const abs = Math.abs(value);
   let digits = 2;
-  if (abs >= 1000) digits = 0;
+  if (abs === 0) digits = 0;
+  else if (abs >= 1000) digits = 0;
   else if (abs >= 1) digits = 2;
   else if (abs >= 0.01) digits = 4;
   else digits = 6;

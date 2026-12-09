@@ -7,3 +7,6 @@ out
 next-env.d.ts
 .vercel
 .netlify
+
+# local KV store (dev fallback for Netlify Blobs)
+.data

@@ -15,6 +15,7 @@ import { resolveMeta } from "@/lib/assets";
 import { equityPollInterval, SESSION_LABEL_HE, usMarketSession } from "@/lib/marketSession";
 import { evaluatePriceRules } from "@/lib/thresholdAlerts";
 import { liveTickersFor, useWatchlist } from "./useWatchlist";
+import { positionEntries, usePositions } from "@/lib/portfolio";
 
 /**
  * Global live market layer:
@@ -77,15 +78,19 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
   const lastWsMessage = useRef<number>(0);
   const restFallbackActive = useRef(false);
 
+  const [positions] = usePositions();
+  const positionList = useMemo(() => positionEntries(positions), [positions]);
+
   const merged = useMemo(() => {
     const seen = new Set<string>();
-    return [...list, ...extra].filter((e) => {
+    // Watchlist + open portfolio positions + the asset currently open on screen.
+    return [...list, ...positionList, ...extra].filter((e) => {
       const k = `${e.asset_type}:${e.ticker}`;
       if (seen.has(k)) return false;
       seen.add(k);
       return true;
     });
-  }, [list, extra]);
+  }, [list, positionList, extra]);
 
   const { crypto, equities } = useMemo(() => liveTickersFor(merged), [merged]);
   const cryptoKey = crypto.map((c) => `${c.ticker}~${c.coingecko_id ?? ""}`).join(",");

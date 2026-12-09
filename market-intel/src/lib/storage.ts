@@ -7,14 +7,7 @@ import { useCallback, useSyncExternalStore } from "react";
  * so every component reading a key updates instantly without waiting on the network.
  */
 
-export const STORAGE_KEYS = {
-  watchlist: "mi.watchlist.v1",
-  notes: "mi.notes.v1",
-  portfolio: "mi.portfolio.v1",
-  alertRules: "mi.alerts.rules.v1",
-  alertHistory: "mi.alerts.history.v1",
-  summaries: "mi.summaries.v1",
-} as const;
+export { STORAGE_KEYS, SYNCED_KEYS } from "./storageKeys";
 
 type Listener = () => void;
 const listeners = new Map<string, Set<Listener>>();

@@ -1,6 +1,6 @@
 /* Minimal service worker: offline shell + static asset cache. API calls are never cached here
    (the server already caches them, and stale prices must never be served silently). */
-const CACHE = "market-intel-v1";
+const CACHE = "market-intel-v2"; // app 1.1.0
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
@@ -49,7 +49,35 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
+/* Web Push from the server (price alerts, morning brief, earnings, journal, weekly review). */
+self.addEventListener("push", (event) => {
+  let msg = { title: "מודיעין שוק", body: "", url: "/", tag: undefined };
+  try {
+    msg = { ...msg, ...event.data.json() };
+  } catch {
+    if (event.data) msg.body = event.data.text();
+  }
+  event.waitUntil(
+    self.registration.showNotification(msg.title, {
+      body: msg.body,
+      tag: msg.tag,
+      lang: "he",
+      dir: "rtl",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: msg.url || "/" },
+    }),
+  );
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(self.clients.matchAll({ type: "window" }).then((list) => (list[0] ? list[0].focus() : self.clients.openWindow("/"))));
+  const target = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const client = list[0];
+      if (client) return client.focus().then((c) => (c && "navigate" in c ? c.navigate(target) : undefined));
+      return self.clients.openWindow(target);
+    }),
+  );
 });

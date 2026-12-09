@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import { LiveMarketProvider } from "@/hooks/useLiveMarket";
 import { AlertToaster } from "@/components/AlertToaster";
+import { BottomNav } from "@/components/BottomNav";
+import { SyncAgent } from "@/components/SyncAgent";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 
 export const metadata: Metadata = {
@@ -30,8 +32,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="he" dir="rtl">
       <body className="min-h-dvh antialiased">
         <LiveMarketProvider>
-          <div className="mx-auto w-full max-w-xl px-3 pb-24">{children}</div>
+          <div className="mx-auto w-full max-w-xl px-3 pb-28">{children}</div>
           <AlertToaster />
+          <BottomNav />
+          <SyncAgent />
         </LiveMarketProvider>
         <ServiceWorkerRegister />
       </body>

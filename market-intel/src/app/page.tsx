@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, Pencil, Plus, RefreshCw, Search, Sunrise } from "lucide-react";
 import type { WatchlistEntry } from "@/types/assetIntel";
 import { AddAssetSheet } from "@/components/AddAssetSheet";
@@ -8,6 +8,7 @@ import { Header } from "@/components/Header";
 import { MorningPulseView } from "@/components/MorningPulseView";
 import { QuickCompareModal } from "@/components/QuickCompareModal";
 import { SectorCard } from "@/components/SectorCard";
+import { SinceLastVisitCard } from "@/components/SinceLastVisitCard";
 import { SourceHealthBar } from "@/components/SourceHealthBar";
 import { Sheet } from "@/components/ui";
 import { WatchlistRow } from "@/components/WatchlistRow";
@@ -28,6 +29,14 @@ export default function WatchlistPage() {
   const [compareOpen, setCompareOpen] = useState(false);
   const [refreshMsg, setRefreshMsg] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Opened from the morning-brief push notification (/?pulse=1).
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("pulse") === "1") {
+      setPulseOpen(true);
+      window.history.replaceState(null, "", "/");
+    }
+  }, []);
 
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -91,6 +100,8 @@ export default function WatchlistPage() {
       <p className="mt-1.5 text-center text-[11px] text-muted">
         {refreshMsg ?? `חדשות, ניתוחים ותרחישים מתעדכנים אוטומטית ב-08:00 וב-17:00. העדכון הבא: ${nextSlotLabelHe()}`}
       </p>
+
+      <SinceLastVisitCard list={list} summaries={summaries} />
 
       <div className="mt-3 flex items-center gap-2">
         <label className="flex min-h-11 flex-1 items-center gap-2 rounded-xl border border-line bg-card px-3">

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Bell, BellOff, Trash2 } from "lucide-react";
 import type { AssetIntelPayload } from "@/types/assetIntel";
@@ -45,7 +46,7 @@ export function ThresholdAlertsPanel({ data, livePrice }: { data: AssetIntelPayl
 
   return (
     <Card>
-      <SectionTitle icon={<Bell className="size-4 text-accent" />} hint="נשמר רק במכשיר הזה">
+      <SectionTitle icon={<Bell className="size-4 text-accent" />} hint={<Link href="/settings" className="text-accent">התראות לטלפון</Link>}>
         התראות
       </SectionTitle>
 

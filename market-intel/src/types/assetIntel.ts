@@ -310,5 +310,60 @@ export interface AssetSummary {
   sparkline: number[];
   last_close: number | null;
   change_24h_pct: number | null;
+  /** Nearest floor / ceiling (added in 1.1.0; absent in summaries cached by older versions). */
+  support?: number | null;
+  resistance?: number | null;
+  /** Change over the last week (7 days crypto, 5 trading days equities). */
+  change_7d_pct?: number | null;
   ok: boolean;
+}
+
+/* ----------------------------- Sync / backup ----------------------------- */
+
+/** Snapshot of the device's local data, stored server-side (Netlify Blobs) as a backup. */
+export interface BackupPayload {
+  app_version: string;
+  /** localStorage key → parsed JSON value (only the keys listed in SYNCED_KEYS). */
+  keys: Record<string, unknown>;
+  saved_at: string;
+}
+
+/* ----------------------------- Portfolio / FX ----------------------------- */
+
+export interface FxRate {
+  base: "USD";
+  quote: "ILS";
+  rate: number;
+  /** Date the rate refers to (YYYY-MM-DD). */
+  as_of: string;
+  provider: string;
+  origin: DataOrigin;
+}
+
+/* ----------------------------- Earnings ----------------------------- */
+
+export type EarningsTime = "pre_market" | "after_hours" | "unknown";
+
+export interface EarningsInfo {
+  ticker: string;
+  name: string | null;
+  /** Next report date (YYYY-MM-DD) or null when unknown. */
+  next_date: string | null;
+  /** confirmed/estimated by the data vendor, or projected by us from the last report (+~91 days). */
+  date_basis: "vendor" | "vendor_estimate" | "projected" | "none";
+  time: EarningsTime;
+  eps_forecast: number | null;
+  last_report: { date: string; eps: number | null; forecast: number | null; surprise_pct: number | null } | null;
+  /** ETFs and crypto have no earnings. */
+  applicable: boolean;
+}
+
+/* ----------------------------- Push ----------------------------- */
+
+export interface PushPrefs {
+  morning: boolean;
+  alerts: boolean;
+  weekly: boolean;
+  earnings: boolean;
+  journal: boolean;
 }

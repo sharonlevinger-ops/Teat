@@ -1,0 +1,226 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Bell, Bot, Cloud, Copy, Info, Settings } from "lucide-react";
+import type { PushPrefs } from "@/types/assetIntel";
+import { relativeTimeHe } from "@/lib/format";
+import { DEFAULT_PUSH_STATE, PREF_LABEL_HE, disablePush, enablePush, pushSupport, sendTestPush, updatePushPrefs, type PushClientState } from "@/lib/pushClient";
+import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
+import { DEFAULT_SYNC_STATE, backupNow, deleteServerData, ensureToken, restoreFrom, setBackupEnabled, type SyncState } from "@/lib/sync";
+import { APP_VERSION } from "@/lib/version";
+import { Card, SectionTitle } from "./ui";
+
+export function SettingsView() {
+  return (
+    <main className="pt-4">
+      <h1 className="mb-3 flex items-center gap-2 text-2xl font-bold">
+        <Settings className="size-6 text-accent" /> הגדרות
+      </h1>
+      <div className="space-y-3">
+        <PushSection />
+        <BackupSection />
+        <UsageSection />
+        <Card>
+          <SectionTitle icon={<Info className="size-4 text-accent" />}>על האפליקציה</SectionTitle>
+          <p className="text-sm">
+            גרסה <bdi className="num">{APP_VERSION}</bdi>
+          </p>
+          <p className="mt-1 text-[11px] text-muted">המידע באפליקציה הוא לצורכי מעקב ולמידה בלבד, ולא המלצת השקעה.</p>
+        </Card>
+      </div>
+    </main>
+  );
+}
+
+function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <label className={`flex min-h-11 items-center justify-between gap-3 text-sm ${disabled ? "opacity-50" : ""}`}>
+      <span>{label}</span>
+      <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="size-5 accent-[#5b8cff]" />
+    </label>
+  );
+}
+
+function PushSection() {
+  const [state] = useStoredState<PushClientState>(STORAGE_KEYS.pushPrefs, DEFAULT_PUSH_STATE);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [support, setSupport] = useState<ReturnType<typeof pushSupport>>("ok");
+  useEffect(() => setSupport(pushSupport()), []);
+
+  const run = async (fn: () => Promise<{ message_he: string } | void>) => {
+    setBusy(true);
+    setMsg(null);
+    const r = await fn();
+    if (r) setMsg(r.message_he);
+    setBusy(false);
+  };
+
+  const setPref = (k: keyof PushPrefs, v: boolean) => void updatePushPrefs({ ...state.prefs, [k]: v });
+
+  return (
+    <Card>
+      <SectionTitle icon={<Bell className="size-4 text-accent" />}>התראות לטלפון</SectionTitle>
+      <p className="mb-2 text-xs leading-relaxed text-muted">האפליקציה תשלח התראה גם כשהיא סגורה: תדריך בוקר, חציית מחיר, דוח מחר, תזכורת מהיומן וסקירה שבועית.</p>
+      {support === "needs_install" ? (
+        <p className="mb-2 rounded-xl bg-amber-400/10 p-2.5 text-xs leading-relaxed text-amber-200">
+          באייפון, התראות עובדות רק מהאפליקציה שבמסך הבית: בספארי לוחצים על כפתור השיתוף ← &quot;הוספה למסך הבית&quot;, ואז פותחים משם ומפעילים כאן.
+        </p>
+      ) : null}
+      {state.subscribed ? (
+        <>
+          {(Object.keys(PREF_LABEL_HE) as Array<keyof PushPrefs>).map((k) => (
+            <Toggle key={k} label={PREF_LABEL_HE[k]} checked={state.prefs[k]} onChange={(v) => setPref(k, v)} />
+          ))}
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button disabled={busy} onClick={() => void run(sendTestPush)} className="min-h-11 rounded-xl border border-line text-sm">
+              שליחת התראת בדיקה
+            </button>
+            <button disabled={busy} onClick={() => void run(async () => disablePush())} className="min-h-11 rounded-xl border border-rose-400/40 text-sm text-rose-300">
+              כיבוי התראות
+            </button>
+          </div>
+        </>
+      ) : (
+        <button
+          disabled={busy || support === "unsupported"}
+          onClick={() => void run(() => enablePush())}
+          className="min-h-11 w-full rounded-xl bg-accent text-sm font-medium text-white disabled:opacity-50"
+        >
+          הפעלת התראות
+        </button>
+      )}
+      {msg ? <p className="mt-2 text-xs text-muted">{msg}</p> : null}
+      <p className="mt-2 text-[11px] text-muted">כדי שהשרת יוכל לבדוק את ההתראות שלך, הפעלת ההתראות מפעילה גם גיבוי (למטה).</p>
+    </Card>
+  );
+}
+
+function BackupSection() {
+  const [sync] = useStoredState<SyncState>(STORAGE_KEYS.sync, DEFAULT_SYNC_STATE);
+  const [showCode, setShowCode] = useState(false);
+  const [restoreCode, setRestoreCode] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(ensureToken());
+      setMsg("הקוד הועתק. שמרו אותו במקום בטוח (למשל במנהל סיסמאות).");
+    } catch {
+      setShowCode(true);
+    }
+  };
+
+  return (
+    <Card>
+      <SectionTitle icon={<Cloud className="size-4 text-accent" />} hint={sync.last_backup_at ? `גובה ${relativeTimeHe(sync.last_backup_at)}` : undefined}>
+        גיבוי
+      </SectionTitle>
+      <p className="mb-2 text-xs leading-relaxed text-muted">
+        הרשימה, התיק, ההתראות, היומן וההערות נשמרים בטלפון. הגיבוי שומר עותק בשרת של האפליקציה, כדי שלא יאבדו אם מחליפים טלפון או מוחקים את נתוני הדפדפן.
+      </p>
+      <Toggle label="גיבוי אוטומטי בכל שינוי" checked={sync.enabled} onChange={(v) => setBackupEnabled(v)} />
+      {sync.enabled ? (
+        <>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setMsg((await backupNow()).message_he);
+                setBusy(false);
+              }}
+              className="min-h-11 rounded-xl border border-line text-sm"
+            >
+              לגבות עכשיו
+            </button>
+            <button onClick={() => void copy()} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-line text-sm">
+              <Copy className="size-4" /> העתקת קוד שחזור
+            </button>
+          </div>
+          {showCode ? (
+            <p className="mt-2 break-all rounded-lg bg-card-2 p-2 font-mono text-xs" dir="ltr">
+              {sync.token}
+            </p>
+          ) : (
+            <button onClick={() => setShowCode(true)} className="mt-2 text-xs text-accent">
+              הצגת קוד השחזור
+            </button>
+          )}
+          <p className="mt-1 text-[11px] text-muted">מי שיש לו את הקוד יכול לראות את הגיבוי, לכן לא משתפים אותו.</p>
+        </>
+      ) : null}
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm text-accent">שחזור מגיבוי (טלפון חדש)</summary>
+        <div className="mt-2 flex gap-2">
+          <input
+            value={restoreCode}
+            onChange={(e) => setRestoreCode(e.target.value)}
+            placeholder="מדביקים כאן את קוד השחזור"
+            dir="ltr"
+            className="min-h-11 flex-1 rounded-xl border border-line bg-card-2 px-2 font-mono text-xs"
+          />
+          <button
+            disabled={busy || !restoreCode.trim()}
+            onClick={async () => {
+              if (!window.confirm("השחזור יחליף את הנתונים שבטלפון בנתונים מהגיבוי. להמשיך?")) return;
+              setBusy(true);
+              setMsg((await restoreFrom(restoreCode)).message_he);
+              setBusy(false);
+            }}
+            className="min-h-11 rounded-xl bg-accent px-3 text-sm text-white disabled:opacity-50"
+          >
+            שחזור
+          </button>
+        </div>
+      </details>
+      {sync.token ? (
+        <button
+          onClick={async () => {
+            if (!window.confirm("למחוק את הגיבוי ואת רישום ההתראות מהשרת? הנתונים בטלפון יישארו.")) return;
+            setMsg((await deleteServerData()) ? "הנתונים נמחקו מהשרת." : "המחיקה נכשלה.");
+          }}
+          className="mt-3 text-xs text-rose-300"
+        >
+          מחיקת הנתונים מהשרת
+        </button>
+      ) : null}
+      {msg ? <p className="mt-2 text-xs text-muted">{msg}</p> : null}
+      {sync.last_error ? <p className="mt-1 text-[11px] text-amber-300">הגיבוי האחרון נכשל. ננסה שוב בשינוי הבא.</p> : null}
+    </Card>
+  );
+}
+
+function UsageSection() {
+  const [usage, setUsage] = useState<{ llm_summaries: boolean; llm_calls_today: number; llm_daily_cap: number } | null>(null);
+  useEffect(() => {
+    fetch("/api/health", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => setUsage(d as typeof usage))
+      .catch(() => undefined);
+  }, []);
+  if (!usage) return null;
+  const pct = Math.min(100, (usage.llm_calls_today / usage.llm_daily_cap) * 100);
+  return (
+    <Card>
+      <SectionTitle icon={<Bot className="size-4 text-accent" />}>סיכומים בעברית (Claude)</SectionTitle>
+      {usage.llm_summaries ? (
+        <>
+          <div className="flex justify-between text-sm">
+            <span>שימוש היום</span>
+            <bdi className="num">
+              {usage.llm_calls_today} / {usage.llm_daily_cap}
+            </bdi>
+          </div>
+          <div className="mt-1 h-1.5 rounded-full bg-card-2">
+            <div className={`h-1.5 rounded-full ${pct > 85 ? "bg-rose-400" : "bg-accent"}`} style={{ width: `${pct}%` }} />
+          </div>
+          <p className="mt-1 text-[11px] text-muted">יש תקרה יומית כדי שלא תגיע חשבונית מפתיעה. כשמגיעים אליה, מוצגות כותרות במקום סיכום עד מחר.</p>
+        </>
+      ) : (
+        <p className="text-sm text-muted">הסיכומים לא פעילים (אין מפתח בשרת). מוצגות כותרות במקום סיכום.</p>
+      )}
+    </Card>
+  );
+}

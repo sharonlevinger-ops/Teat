@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { NewsItem, PulseItem, SummaryOrigin } from "@/types/assetIntel";
+import { reserveLlmCall } from "./llmBudget";
 import type { RawVideo } from "./news";
 
 /**
@@ -32,6 +33,7 @@ Rules:
 async function callClaudeJson<T>(userContent: string, schema: Record<string, unknown>): Promise<T> {
   const c = getClient();
   if (!c) throw new Error("no api key");
+  if (!(await reserveLlmCall())) throw new Error("daily LLM cap reached");
   const response = await c.beta.messages.create({
     model: MODEL,
     max_tokens: 4000,

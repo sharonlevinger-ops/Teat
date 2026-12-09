@@ -1,15 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { Briefcase } from "lucide-react";
 import type { AssetIntelPayload } from "@/types/assetIntel";
 import { deltaClass, formatPct, formatPrice } from "@/lib/format";
+import { usePositions, type Position } from "@/lib/portfolio";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
 import { Card, SectionTitle } from "./ui";
 
-interface Position {
-  units: number;
-  avg_cost: number;
-}
 interface Note {
   text: string;
   planned_entry: number | null;
@@ -17,14 +15,13 @@ interface Note {
   updated_at: number;
 }
 
-const EMPTY_POSITIONS: Record<string, Position> = {};
 const EMPTY_NOTES: Record<string, Note> = {};
 
 const numOrNull = (s: string): number | null => (s.trim() === "" || !Number.isFinite(Number(s)) ? null : Number(s));
 
-/** Local portfolio simulation + personal entry/exit note. Stored only on this device. */
-export function PortfolioNotesPanel({ data, livePrice }: { data: AssetIntelPayload; livePrice: number | null }) {
-  const [positions, setPositions] = useStoredState<Record<string, Position>>(STORAGE_KEYS.portfolio, EMPTY_POSITIONS);
+/** This asset's line in "התיק שלי" (shared store with /portfolio) + personal entry/exit note. */
+export function PortfolioNotesPanel({ data, livePrice, coingeckoId }: { data: AssetIntelPayload; livePrice: number | null; coingeckoId?: string }) {
+  const [positions, setPositions] = usePositions();
   const [notes, setNotes] = useStoredState<Record<string, Note>>(STORAGE_KEYS.notes, EMPTY_NOTES);
   const key = `${data.asset_type}:${data.ticker}`;
   const pos = positions[key] ?? { units: 0, avg_cost: 0 };
@@ -37,13 +34,17 @@ export function PortfolioNotesPanel({ data, livePrice }: { data: AssetIntelPaylo
   const pnl = value !== null && cost > 0 ? value - cost : null;
   const pnlPct = pnl !== null && cost > 0 ? (pnl / cost) * 100 : null;
 
-  const setPos = (patch: Partial<Position>) => setPositions((p) => ({ ...p, [key]: { ...pos, ...patch } }));
+  const setPos = (patch: Partial<Position>) =>
+    setPositions((p) => ({
+      ...p,
+      [key]: { ...pos, ...patch, name: data.profile.name_he ?? data.profile.name, coingecko_id: coingeckoId ?? pos.coingecko_id, opened_at: pos.opened_at ?? Date.now() },
+    }));
   const setNote = (patch: Partial<Note>) => setNotes((n) => ({ ...n, [key]: { ...note, ...patch, updated_at: Date.now() } }));
 
   return (
     <Card>
-      <SectionTitle icon={<Briefcase className="size-4 text-accent" />} hint="נשמר רק במכשיר הזה">
-        סימולציית תיק והערות
+      <SectionTitle icon={<Briefcase className="size-4 text-accent" />} hint={<Link href="/portfolio" className="text-accent">לכל התיק</Link>}>
+        התיק שלי והערות
       </SectionTitle>
       {!isSector ? (
         <>

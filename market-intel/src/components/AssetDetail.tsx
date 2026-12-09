@@ -14,6 +14,8 @@ import { SESSION_LABEL_HE } from "@/lib/marketSession";
 import { evaluateNewsRules } from "@/lib/thresholdAlerts";
 import { BenchmarkChart } from "./BenchmarkChart";
 import { CatalystsPanel } from "./CatalystsPanel";
+import { ChartAlertBar } from "./ChartAlertBar";
+import { DecisionJournalPanel } from "./DecisionJournalPanel";
 import { HypeFilterCalculator } from "./HypeFilterCalculator";
 import { KeyStatsPanel } from "./KeyStatsPanel";
 import { NewsPanel } from "./NewsPanel";
@@ -176,6 +178,7 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
                 <span className="h-0 w-4 border-t border-dashed border-rose-400" /> תקרה: אזור שבו מוכרים נכנסו בעבר
               </span>
             </div>
+            <ChartAlertBar data={data} price={price} />
             {mode === "candle" ? <p className="mt-1 text-[11px] text-muted">כל נר הוא {range === "3Y" || range === "5Y" ? "שבוע" : "יום"}. ירוק: נסגר גבוה ממה שנפתח. אדום: נסגר נמוך ממה שנפתח.</p> : null}
             {data.history_note_he ? <p className="mt-1 text-[11px] text-amber-200/80">{data.history_note_he}</p> : null}
           </Card>
@@ -206,7 +209,8 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
           <CatalystsPanel data={data} />
           {type !== "sector" ? <HypeFilterCalculator data={data} livePrice={livePrice} /> : null}
           <ThresholdAlertsPanel data={data} livePrice={livePrice} />
-          <PortfolioNotesPanel data={data} livePrice={livePrice} />
+          <DecisionJournalPanel data={data} livePrice={price} />
+          <PortfolioNotesPanel data={data} livePrice={livePrice} coingeckoId={cg ?? meta?.coingecko_id ?? undefined} />
           <KeyStatsPanel data={data} />
 
           <div className="flex flex-wrap justify-center gap-2 pt-2">

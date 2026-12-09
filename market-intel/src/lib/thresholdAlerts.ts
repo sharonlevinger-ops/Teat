@@ -1,49 +1,19 @@
 "use client";
 
 import { STORAGE_KEYS, readStore, writeStore } from "./storage";
-import { formatPct, formatPrice } from "./format";
+import { formatPrice } from "./format";
+import { ALERT_KIND_LABEL_HE, COOLDOWN_MS, conditionMet, messageFor, type AlertEvent, type ThresholdRule } from "./alertRules";
 
 /**
- * Local threshold alerts (stored only on this device).
+ * Threshold alerts evaluated on the device while the app is open (rules are also backed up and
+ * evaluated by the server for push notifications when push is enabled — see cronJobs.ts).
  * Rules are edge-triggered: they fire once when the condition becomes true, and re-arm only
  * after it becomes false again, with a cooldown so a price hovering at a level does not spam.
  */
 
-export type AlertKind = "price_above" | "price_below" | "move_pct" | "news";
+export type { AlertEvent, AlertKind, ThresholdRule } from "./alertRules";
+export { ALERT_KIND_LABEL_HE } from "./alertRules";
 
-export interface ThresholdRule {
-  id: string;
-  ticker: string;
-  asset_name: string;
-  kind: AlertKind;
-  /** Price level for price_above/below, absolute % for move_pct, unused for news. */
-  value: number | null;
-  /** Optional label, e.g. "תקרה" / "רצפה" when created from a detected level. */
-  label_he: string | null;
-  enabled: boolean;
-  armed: boolean;
-  created_at: number;
-  last_triggered_at: number | null;
-  /** For news rules: ISO time of the newest headline already seen. */
-  news_marker: string | null;
-}
-
-export interface AlertEvent {
-  id: string;
-  rule_id: string;
-  ticker: string;
-  message_he: string;
-  triggered_at: number;
-}
-
-export const ALERT_KIND_LABEL_HE: Record<AlertKind, string> = {
-  price_above: "המחיר עולה מעל",
-  price_below: "המחיר יורד מתחת",
-  move_pct: "תנועה יומית חדה של לפחות",
-  news: "כותרת חדשה על הנכס",
-};
-
-const COOLDOWN_MS = 30 * 60_000;
 const HISTORY_LIMIT = 50;
 export const ALERT_EVENT_NAME = "mi-alert";
 
@@ -93,20 +63,6 @@ export function describeRule(r: ThresholdRule): string {
   return `${ALERT_KIND_LABEL_HE[r.kind]} ${lvl}${r.label_he ? ` (${r.label_he})` : ""}`;
 }
 
-function conditionMet(r: ThresholdRule, price: number | null, change: number | null): boolean {
-  if (r.value === null) return false;
-  if (r.kind === "price_above") return price !== null && price >= r.value;
-  if (r.kind === "price_below") return price !== null && price <= r.value;
-  if (r.kind === "move_pct") return change !== null && Math.abs(change) >= r.value;
-  return false;
-}
-
-function messageFor(r: ThresholdRule, price: number | null, change: number | null): string {
-  if (r.kind === "move_pct") return `${r.asset_name} זז ${formatPct(change)} ביממה האחרונה`;
-  const dir = r.kind === "price_above" ? "עלה מעל" : "ירד מתחת";
-  return `${r.asset_name} ${dir} ${r.label_he ? `ה${r.label_he} ` : ""}${formatPrice(r.value)}. המחיר עכשיו ${formatPrice(price)}`;
-}
-
 /** Evaluates price-based rules for one ticker; persists rule state and history; dispatches notifications. */
 export function evaluatePriceRules(ticker: string, price: number | null, change: number | null): AlertEvent[] {
   const rules = getRules();
@@ -129,7 +85,7 @@ export function evaluatePriceRules(ticker: string, price: number | null, change:
     return r;
   });
   if (changed) writeStore(STORAGE_KEYS.alertRules, next);
-  if (events.length) pushEvents(events);
+  if (events.length) pushEvents(events, "price");
   return events;
 }
 
@@ -159,20 +115,23 @@ export function evaluateNewsRules(ticker: string, newestHeadline: { title: strin
     return r;
   });
   if (changed) writeStore(STORAGE_KEYS.alertRules, next);
-  if (events.length) pushEvents(events);
+  if (events.length) pushEvents(events, "news");
   return events;
 }
 
-function pushEvents(events: AlertEvent[]): void {
+function pushEvents(events: AlertEvent[], source: "price" | "news"): void {
   writeStore(STORAGE_KEYS.alertHistory, [...events, ...getHistory()].slice(0, HISTORY_LIMIT));
   for (const e of events) {
     window.dispatchEvent(new CustomEvent<AlertEvent>(ALERT_EVENT_NAME, { detail: e }));
-    void showSystemNotification(e);
+    void showSystemNotification(e, source);
   }
 }
 
-async function showSystemNotification(e: AlertEvent): Promise<void> {
+async function showSystemNotification(e: AlertEvent, source: "price" | "news"): Promise<void> {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  // With server push alerts on, the server already notifies (even when the app is closed): avoid a duplicate.
+  const push = readStore<{ subscribed?: boolean; prefs?: { alerts?: boolean } } | null>(STORAGE_KEYS.pushPrefs, null);
+  if (source === "price" && push?.subscribed && push.prefs?.alerts) return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) await reg.showNotification("התראת מחיר", { body: e.message_he, tag: e.rule_id, lang: "he", dir: "rtl", icon: "/icons/icon-192.png" });

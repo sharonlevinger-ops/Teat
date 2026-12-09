@@ -33,6 +33,7 @@ import {
   type RawHistory,
 } from "./marketData";
 import { isMockMode } from "./mock";
+import { getEarnings } from "./earnings";
 import { fetchNewsHeadlines, filterVideosFor, getAllChannelVideos, toBriefs } from "./news";
 import { currentSlotId } from "./schedule";
 import { recordHealth } from "./serverHealth";
@@ -206,6 +207,8 @@ interface CoreParts {
   sentimentExtras: {
     analyst_target_mean: number | null;
     next_earnings_date: string | null;
+    /** Who provided next_earnings_date (shown as the event source). */
+    earnings_source?: string;
     fear_greed_index: AssetIntelPayload["sentiment_and_catalysts"]["fear_greed_index"];
   };
   news: { news: DailyNews; origin: DataOrigin };
@@ -230,7 +233,7 @@ function assemble(p: CoreParts): AssetIntelPayload {
     events.push({
       date: p.sentimentExtras.next_earnings_date,
       kind: "earnings",
-      source: "Finnhub",
+      source: p.sentimentExtras.earnings_source ?? "Finnhub",
       title_he: "דוח רבעוני. החברה מפרסמת תוצאות, ובדרך כלל המחיר זז בחדות סביב הדוח.",
     });
   }
@@ -339,15 +342,24 @@ async function buildCrypto(meta: AssetMeta, force: boolean, lite = false): Promi
 
 async function buildEquity(meta: AssetMeta, force: boolean, lite = false): Promise<AssetIntelPayload> {
   const symbol = meta.yahoo_symbol ?? meta.ticker;
-  const [hist, quotes, fund, news, youtube, benchmark] = await Promise.all([
+  const [hist, quotes, fund, news, youtube, benchmark, earnings] = await Promise.all([
     getHistoryCached(`eq:${symbol}`, () => fetchEquityHistory(symbol), force),
     getEquityQuotes([symbol]),
     fetchEquityFundamentals(symbol).catch(() => null),
     lite ? skippedNews() : getNewsDigest(meta.ticker, meta.name, meta.news_query, force),
     lite ? skippedYoutube() : getYoutubeDigest(meta.ticker, [meta.ticker, meta.name], "equity", force),
     loadBenchmark("equity", meta.ticker, force),
+    lite ? Promise.resolve(null) : getEarnings(symbol),
   ]);
   const q = quotes.quotes[0];
+  const earningsDate = fund?.next_earnings_date ?? earnings?.next_date ?? null;
+  const earningsSource = fund?.next_earnings_date
+    ? "Finnhub"
+    : earnings?.date_basis === "projected"
+      ? "הערכה שלנו לפי הדוח הקודם"
+      : earnings?.date_basis === "vendor_estimate"
+        ? "Nasdaq (תאריך משוער)"
+        : "Nasdaq";
   const daily = hist.raw.daily;
   const price = q?.price ?? daily[daily.length - 1]?.close ?? null;
   const change = q?.change_24h_pct ?? pctChangeOver(daily.map((c) => c.close), 1);
@@ -373,7 +385,8 @@ async function buildEquity(meta: AssetMeta, force: boolean, lite = false): Promi
     market_cap: fund?.market_cap ?? null,
     sentimentExtras: {
       analyst_target_mean: fund?.analyst_target_mean ?? null,
-      next_earnings_date: fund?.next_earnings_date ?? null,
+      next_earnings_date: earningsDate,
+      earnings_source: earningsSource,
       fear_greed_index: null,
     },
     news,
