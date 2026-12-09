@@ -168,7 +168,8 @@ export async function morningPulseHe(input: PulseInput): Promise<{ items: PulseI
         required: ["items"],
         additionalProperties: false,
       });
-      const items = out.items.slice(0, 5);
+      // Drop empty items the model sometimes returns; with nothing usable, use the rule-based pulse.
+      const items = out.items.filter((i) => i.headline_he?.trim() && i.detail_he?.trim()).slice(0, 5);
       if (items.length >= 1) return { items, origin: "llm" };
     } catch {
       /* fall back */
