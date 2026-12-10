@@ -2,6 +2,7 @@ import "server-only";
 import type { MorningPulsePayload, NewsItem } from "@/types/assetIntel";
 import { CRYPTO_ASSETS, SECTORS, getAssetMeta } from "./assets";
 import { cached, invalidateKey } from "./cache";
+import { isQuotePage } from "./headlineHe";
 import { fetchFearGreed, getCryptoSnapshot, getEquityQuotes } from "./marketData";
 import { isMockMode } from "./mock";
 import { fetchNewsHeadlines, getAllChannelVideos } from "./news";
@@ -19,11 +20,11 @@ function greetingHe(): string {
 }
 
 /** Quote pages and tickers-only titles say nothing about why a price moved. */
-const NOT_A_REASON = /stock price|price today|price chart|price prediction|quote|history & |\(\w+\.US\)\$|^\$?\w+(\.\w+)?\$?$/i;
+const notAReason = (title: string) => isQuotePage(title) || /price prediction/i.test(title);
 
 /** The newest headline that reads like news (not a quote page), or null. */
 function pickReason(items: NewsItem[]): NewsItem | null {
-  const news = items.filter((h) => h.title && !NOT_A_REASON.test(h.title.trim()));
+  const news = items.filter((h) => h.title && !notAReason(h.title));
   news.sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? ""));
   return news[0] ?? null;
 }

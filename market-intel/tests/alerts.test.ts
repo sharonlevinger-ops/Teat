@@ -62,3 +62,13 @@ test("headline topics in Hebrew", () => {
   assert.deepEqual(headlineTopicsHe("Why CrowdStrike Stock Rallied on Tuesday"), ["הסבר לתנועה במחיר", "עלייה חדה"]);
   assert.deepEqual(headlineTopicsHe("Hello world"), []);
 });
+
+import { isQuotePage } from "../src/lib/headlineHe.ts";
+
+test("quote pages are not news", () => {
+  assert.equal(isQuotePage("CrowdStrike Holdings, Inc. (CRWD) Stock Price, News, Quote & History"), true);
+  assert.equal(isQuotePage("$SpaceX (SPCX.US)$"), true);
+  assert.equal(isQuotePage("Bitcoin price today: BTC trades at $50k"), true);
+  assert.equal(isQuotePage("Why CrowdStrike Stock Rallied on Tuesday"), false);
+  assert.equal(isQuotePage("Fortinet raises guidance after strong quarter"), false);
+});

@@ -34,3 +34,10 @@ export function headlineTopicsHe(title: string, max = 2): string[] {
   }
   return out;
 }
+
+/** Stock/crypto quote pages ("... Stock Price, News, Quote & History") that show up in news search but are not news. */
+const QUOTE_PAGE = /stock price|price today|price chart|live price|\bquote\b|history & |\(\w+\.US\)\$|^\$?\w+(\.\w+)?\$?$/i;
+
+export function isQuotePage(title: string): boolean {
+  return QUOTE_PAGE.test(title.trim());
+}
