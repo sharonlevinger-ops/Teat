@@ -38,6 +38,7 @@ import { getEarnings } from "./earnings";
 import { fetchNewsHeadlines, filterVideosFor, getAllChannelVideos, toBriefs } from "./news";
 import { currentSlotId } from "./schedule";
 import { recordHealth } from "./serverHealth";
+import { isQuotePage } from "./headlineHe";
 import { summarizeNewsHe, youtubeTakeawaysHe } from "./summarize";
 
 const SLOT_TTL = 13 * 3600_000;
@@ -53,10 +54,11 @@ export async function getNewsDigest(
   const slot = currentSlotId();
   try {
     const r = await cached(
-      `news:${key}:${slot}`,
+      `news2:${key}:${slot}`,
       SLOT_TTL,
       async (): Promise<DailyNews> => {
-        const headlines = await fetchNewsHeadlines(query, 8);
+        // Quote pages are dropped; ask for a few extra so the list still has up to 8 real headlines.
+        const headlines = (await fetchNewsHeadlines(query, 14)).filter((h) => !isQuotePage(h.title)).slice(0, 8);
         const s = await summarizeNewsHe(label, headlines);
         return { headlines, summary_he: s.bullets, summary_origin: s.origin, generated_at: new Date().toISOString() };
       },
@@ -546,7 +548,7 @@ export async function buildAssetIntel(ticker: string, assetType: AssetType, opts
   if (opts.force) {
     invalidatePrefix(`intel:${assetType}:${ticker}:`);
     invalidatePrefix(`intel-lite:${assetType}:${ticker}:`);
-    invalidatePrefix(`news:${ticker}:`);
+    invalidatePrefix(`news2:${ticker}:`);
     invalidatePrefix(`ytbrief:${ticker}:`);
   }
   const r = await cached(

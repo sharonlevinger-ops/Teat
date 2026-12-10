@@ -17,7 +17,7 @@ export const maxDuration = 300;
 async function refreshAll(): Promise<{ ok: number; failed: string[] }> {
   await bumpCacheEpoch();
   invalidatePrefix("yt:all");
-  invalidatePrefix("news:");
+  invalidatePrefix("news2:");
   invalidatePrefix("ytbrief:");
   invalidatePrefix("intel:");
   invalidatePrefix("pulse3:");
@@ -53,7 +53,7 @@ export async function POST() {
     return NextResponse.json({ error: "rate_limited", message_he: "רוענן ממש עכשיו. אפשר לרענן שוב בעוד כמה דקות." }, { status: 429 });
   }
   await bumpCacheEpoch();
-  invalidatePrefix("news:");
+  invalidatePrefix("news2:");
   invalidatePrefix("ytbrief:");
   invalidatePrefix("intel:");
   invalidatePrefix("pulse3:");
