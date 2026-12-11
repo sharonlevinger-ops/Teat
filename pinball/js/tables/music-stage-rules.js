@@ -20,7 +20,7 @@ function later(g, s, t, fn) {
   g.after(t, () => { if (g.ballSerial === serial && !g.ballOver && g.rules === s) fn(); });
 }
 
-const newStats = () => ({ ramps: 0, pedals: 0, guitars: 0, skill: 0, mb: 0, jackpots: 0, ovations: 0, comboMax: 0, multMax: 1, records: 0, golds: 0, chords: 0, bands: 0 });
+const newStats = () => ({ ramps: 0, pedals: 0, guitars: 0, skill: 0, mb: 0, jackpots: 0, ovations: 0, comboMax: 0, railCombos: 0, multMax: 1, records: 0, golds: 0, chords: 0, bands: 0 });
 const newBallStats = () => ({ ramps: 0, records: 0, keys: 0, band: 0, jackpots: 0, hype: 0 });
 
 export const rules = {
@@ -128,6 +128,8 @@ function majorShot(g, s, id, name, { quiet = false } = {}) {
   if (id === 'pedal') { s.stats.pedals++; s.fx.wah = g.time; g.emit('sfx', { name: 'wah' }); }
   else { s.stats.guitars++; g.emit('sfx', { name: 'riff' }); }
 
+  // RAIL COMBO: the WAH-WAH rail drops the ball to the left flipper; GUITAR from there inside 4 s pays extra
+  const railCombo = id === 'guitar' && s.lastId === 'pedal' && g.time - s.lastShot < 4;
   // combos chain by switching ramps (GUITAR <-> WAH-WAH) inside 4 s; the same ramp again starts over
   s.combo = g.time - s.lastShot < 4 && id !== s.lastId ? s.combo + 1 : 1;
   s.lastShot = g.time; s.lastId = id;
@@ -136,6 +138,13 @@ function majorShot(g, s, id, name, { quiet = false } = {}) {
     const c = Math.min(6, s.combo), v = 2500 * c * c;
     g.award(v, 'COMBO');
     if (s.combo >= 3) g.message(`${s.combo}X COMBO +${fmt(v * g.multiplier)}`, { big: s.combo >= 4, say: s.combo >= 4 ? 'Super combo!' : '' });
+  }
+  if (railCombo) {
+    const v = 15000 * s.level;
+    s.stats.railCombos = (s.stats.railCombos || 0) + 1;
+    g.award(v, 'RAIL COMBO');
+    s.fx.wah = g.time;                                   // the rail lights up again
+    later(g, s, 1.0, () => g.message(`RAIL COMBO +${fmt(v * g.multiplier)}`, { big: true }));
   }
 
   if (s.stage === 'wizard') {

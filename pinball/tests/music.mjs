@@ -40,6 +40,12 @@ step(g, 3); shoot(g, 'guitar');
 { let most = 0; for (let i = 0; i < 10 * 120; i++) { g.update(1 / 120); most = Math.max(most, g.balls.filter((b) => b.mode !== 'gone' && b.mode !== 'plunger').length); }
   ok(s.stats.mb === 1, 'third GUITAR starts Encore multiball'); ok(most >= 3, '...3 balls in play at once'); }
 
+g = fresh(); s = g.rules;
+rideCatch(g, 'pedal'); { const before = g.score; rideCatch(g, 'guitar');
+  ok(s.stats.railCombos === 1 && g.score - before >= 15000, 'RAIL COMBO: GUITAR right after a WAH-WAH ride pays extra'); }
+rideCatch(g, 'guitar'); ok(s.stats.railCombos === 1, '...GUITAR after GUITAR is no RAIL COMBO');
+rideCatch(g, 'pedal'); step(g, 4.5); rideCatch(g, 'guitar'); ok(s.stats.railCombos === 1, '...and none after the 4 s window');
+
 g = fresh(); s = g.rules; s.mb = true; s.stage = 'lock'; s.jackpot = 25000;
 { const extra = g.addBall(330, 720); extra.mode = 'held'; extra.hold = { t: 99 };
   rideCatch(g, 'pedal'); rideCatch(g, 'guitar'); rideCatch(g, 'pedal');

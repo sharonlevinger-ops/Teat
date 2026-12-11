@@ -127,7 +127,7 @@ const table = {
 
   // the band: the bell of the sax and the bass drum
   standups: [
-    { id: 'sax', a: [222, 724], b: [226, 774], score: 1000 },
+    { id: 'sax', a: [212, 730], b: [232, 770], score: 1000 },   // tilted up-right: a hit sends the ball back up, not straight down the middle
     { id: 'drums', a: [172, 842], b: [212, 810], score: 1000 },
   ],
 
@@ -194,8 +194,8 @@ const table = {
   lamps: [
     // the round buttons under the keyboard: one per KEY lit
     ...[265, 306, 347, 388, 430].map((x, i) => ({ x, y: 951, style: 'glow', color: '#ff5a3c', lit: (g) => !!g.lanes[i]?.lit })),
-    // GUITAR insert (in front of the body): lock / jackpot / extra ball
-    { x: 425, y: 806, style: 'glow', color: '#ffb347', blink: true, lit: (g, s) => lockLit(g) || s.mb || s.stage === 'wizard' },
+    // GUITAR insert (in front of the body): lock / jackpot / extra ball / RAIL COMBO window
+    { x: 425, y: 806, style: 'glow', color: '#ffb347', blink: true, lit: (g, s) => lockLit(g) || s.mb || s.stage === 'wizard' || (s.lastId === 'pedal' && g.time - s.lastShot < 4) },
     // PEDAL inserts in the lane up to the wah pedal: combo / super jackpot
     { x: 322, y: 762, style: 'glow', color: '#ff4fd8', blink: true, lit: (g, s) => (s.mb && s.superLit) || (s.lastId === 'guitar' && g.time - s.lastShot < 4) },
     { x: 352, y: 788, style: 'glow', color: '#ff4fd8', blink: true, lit: (g, s) => s.mb || s.stage === 'wizard' },
@@ -264,7 +264,7 @@ const table = {
         <div><b><bdi>KEYS</bdi></b> חמשת הקלידים בפסנתר: כל קליד מנגן תו ומדליק כפתור. כל החמישה (<bdi>Full Chord</bdi>) מעלים את המכפיל, ובמולטיבול מדליקים <bdi>Add-a-Ball</bdi> ב-<bdi>GUITAR</bdi>. הפליפרים מזיזים את הקלידים הדולקים</div>
         <div><b>התקליטים</b> כל מכה מדליקה תקליט. שלושתם (<bdi>Gold Record</bdi>) מדליקים מחדש את ה-<bdi>Kickback</bdi>, ואם הוא כבר דולק מקבלים בונוס</div>
         <div><b><bdi>Tournament</bdi></b> <bdi>Ball save</bdi> של 8 שניות, ה-<bdi>Kickback</bdi> נדלק מחדש רק ב-<bdi>Full Chord</bdi>, וטבלת שיאים נפרדת</div>
-        <div><b>קומבו</b> החלפת רמפות (<bdi>GUITAR</bdi> ↔ <bdi>WAH-WAH</bdi>) תוך 4 שניות, והפרס גדל בריבוע. <bdi><b>Extra Ball</b></bdi> נדלק ב-<bdi>GUITAR</bdi> אחרי <bdi>Standing Ovation</bdi> או 15 רמפות</div>`,
+        <div><b>קומבו</b> החלפת רמפות (<bdi>GUITAR</bdi> ↔ <bdi>WAH-WAH</bdi>) תוך 4 שניות, והפרס גדל בריבוע. <bdi><b>RAIL COMBO</b></bdi>: אחרי רכיבה על מסילת ה-<bdi>WAH-WAH</bdi> הכדור מגיע לפליפר השמאלי; קליעה ל-<bdi>GUITAR</bdi> תוך 4 שניות נותנת בונוס נוסף (נורת הגיטרה מהבהבת). <bdi><b>Extra Ball</b></bdi> נדלק ב-<bdi>GUITAR</bdi> אחרי <bdi>Standing Ovation</bdi> או 15 רמפות</div>`,
     },
   },
 };
