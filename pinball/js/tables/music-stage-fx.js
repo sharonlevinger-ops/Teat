@@ -2,6 +2,8 @@
 // sweep with the crowd, the amp shows the locked balls, light runs along the strings after a WAH-WAH,
 // the keys flash and a trail of notes follows a fast ball.
 
+import { samplePath } from '../engine/geometry.js';
+
 const trails = new WeakMap();      // ball -> recent positions
 const SPOTS = [[133, 316], [204, 300], [304, 300], [400, 300], [507, 300], [576, 307]];
 const AMP_LEDS = [[538, 628], [552, 626], [566, 624]];
@@ -115,6 +117,39 @@ function drawTrails(ctx, g) {
       ctx.lineWidth = g.ballRadius * 1.4 * k;
       ctx.beginPath(); ctx.moveTo(tr[i - 1][0], tr[i - 1][1]); ctx.lineTo(tr[i][0], tr[i][1]); ctx.stroke();
     }
+  }
+  ctx.restore();
+}
+
+// metallic shine on the wires: while a ball rides a rail, a bright glint travels with it and a fading
+// streak of light trails behind it along the rail (drawn above the raised art)
+const SHINE_RAMPS = new Set(['guitar', 'pedal', 'launch', 'encore']);
+export function drawRailShine(ctx, T, g, t) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const b of g.balls) {
+    const st = b.ramp;
+    if (b.mode !== 'ramp' || b.hidden || !st || !SHINE_RAMPS.has(st.r.def.id)) continue;
+    const path = st.r.path, dir = st.back ? 1 : -1;
+    ctx.lineCap = 'round';
+    let prev = samplePath(path, st.s);
+    for (let j = 1; j <= 16; j++) {
+      const s = st.s + dir * j * 8;
+      if (s < 0 || s > path.length) break;
+      const p = samplePath(path, s), a = 1 - j / 17;
+      glow(ctx, p.x, p.y, 16, '#ffd98a', 0.45 * a);
+      // a bright streak of light running along the wire behind the ball
+      ctx.globalAlpha = 0.55 * a; ctx.strokeStyle = '#ffe9b8'; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      ctx.globalAlpha = a; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      prev = p;
+    }
+    // a glint just ahead of the ball, where it is about to roll
+    const ahead = samplePath(path, Math.max(0, Math.min(path.length, st.s - dir * 16)));
+    const flick = 0.8 + 0.2 * Math.sin(t * 40 + b.x * 0.1);
+    glow(ctx, b.x, b.y, 34, '#ffe2a0', 0.6 * flick);
+    glow(ctx, ahead.x, ahead.y, 9, '#ffffff', 0.9 * flick);
   }
   ctx.restore();
 }

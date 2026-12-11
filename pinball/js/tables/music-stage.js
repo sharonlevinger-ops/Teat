@@ -2,7 +2,7 @@
 // Coordinates are pixels of the painted table at 704 x 1520 (assets/music-stage.jpg is the same
 // picture at 2x), so every wall, flipper, record and ramp sits on the artwork.
 // Same scale as Dragon & Castle: its physics, flipper and plunger values carry over.
-import { drawMusicFx } from './music-stage-fx.js';
+import { drawMusicFx, drawRailShine } from './music-stage-fx.js';
 import { rules, status, challenges } from './music-stage-rules.js';
 
 // ---- ride routes, traced on the painted guitar, wah pedal and wires (image px) ----
@@ -160,8 +160,8 @@ const table = {
     },
     {
       // right flipper: up the wah pedal, round its top and down the guitar strings to the right inlane
-      id: 'pedal', name: 'WAH-WAH', minSpeed: 480, score: 5000, height: 0.9,
-      entry: { x1: 236, x2: 324, y1: 540, y2: 616 },
+      id: 'pedal', name: 'WAH-WAH', minSpeed: 600, score: 5000, height: 0.9,
+      entry: { x1: 256, x2: 304, y1: 552, y2: 606 },
       path: [...PEDAL_UP, ...STRINGS], rise: 0.12, fall: 0.25,
       exitVelocity: [0, 160], exitCarry: 0.55, friction: 220, maxSpeed: 900,
     },
@@ -213,8 +213,8 @@ const table = {
       anchors: { launch: [644, 1290, 692, 1384] },
       // cut-outs of raised art: the guitar neck and the strings (balls roll under them, over the flat sax and guitar body)
       overlays: [
-        { image: 'assets/music/over-neck.png', x: 414, y: 516, w: 176, h: 270, shadow: { dx: -7, dy: 12, blur: 7, alpha: 0.6 } },
-        { image: 'assets/music/over-strings.png', x: 190, y: 570, w: 366, h: 260, shadow: { dx: -6, dy: 11, blur: 5, alpha: 0.7 } },
+        { image: 'assets/music/over-neck.png', x: 414, y: 516, w: 176, h: 270, shadow: { dx: -11, dy: 18, blur: 9, alpha: 0.85 } },
+        { image: 'assets/music/over-strings.png', x: 190, y: 570, w: 366, h: 260, shadow: { dx: -10, dy: 17, blur: 7, alpha: 0.9 } },
       ],
     },
     ball: { light: '#ffffff', mid: '#c9c2b8', dark: '#3a2e2a', tint: 'rgba(255,180,90,0.22)' },
@@ -229,6 +229,7 @@ const table = {
     rampRails: { rail: '#e6dccb', shadow: 'rgba(0,0,0,0.38)', base: 'rgba(60,36,20,0.3)', tie: '#9a8a70' },
     rampFlash: ['#ffb347', '#ffd76a', '#fff1d6'],
     drawDynamic: drawMusicFx,
+    drawAbove: drawRailShine,
     audio: 'band',
     quietStops: true,
     samples: {

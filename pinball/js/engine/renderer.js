@@ -244,6 +244,7 @@ export class Renderer {
     for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden && x.under) raisedBall(x); // passing under the overlay art
     if (this.layers.over) ctx.drawImage(this.layers.over, 0, 0, T.width, T.height);
     this._drawRampFlash(ctx);
+    this.T.theme.drawAbove?.(ctx, this.T, g, this.t, this); // table effects that sit on top of the raised art
     for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden && !x.under) this._drawBall(ctx, x.x, x.y, Math.max(0.35, 1 + 0.26 * (x.z || 0)), Math.max(0, x.z || 0), true); // z < 0: sinking into a hole
   }
 
