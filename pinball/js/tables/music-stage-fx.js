@@ -1,5 +1,5 @@
 // Live light effects drawn over the Music Stage artwork: the records glow and spin, the spotlights
-// sweep with the crowd, the amp shows the locked balls, light runs along the strings after a WAH-WAH,
+// sweep with the crowd, the amp shows the locked balls, light runs along the chrome rail after a WAH-WAH,
 // the keys flash and a trail of notes follows a fast ball.
 
 import { samplePath } from '../engine/geometry.js';
@@ -71,7 +71,7 @@ export function drawMusicFx(ctx, T, g, t) {
     if (c) { glow(ctx, x, y, 10, c, a); glow(ctx, x, y, 3, '#ffffff', a * 0.8); }
   });
 
-  // light running down the strings after a WAH-WAH (and while the super jackpot is lit)
+  // light running down the chrome rail after a WAH-WAH (and while the super jackpot is lit)
   if (since(g, fx.wah) < 1.2 || (s.mb && s.superLit)) {
     const r = g.ramps.find((x) => x.def.id === 'pedal');
     if (r) {

@@ -11,10 +11,10 @@ const LOOP_UP = [[566, 560], [584, 552], [599, 535], [606, 510], [606, 475], [59
   [470, 381], [452, 390], [446, 410]];
 // the guitar: up the neck from the mouth in the body to the headstock
 const NECK = [[444, 806], [446, 778], [462, 735], [488, 676], [518, 615], [546, 576]];
-// the wah pedal: up the pedal, round its top, onto the guitar strings (wires) down to the right inlane
+// the wah pedal: up the pedal, round its top, onto the chrome rail down the left side to the left inlane
 const PEDAL_UP = [[262, 596], [250, 566], [236, 534], [220, 512], [200, 502], [180, 507], [170, 524]];
-const STRINGS = [[176, 548], [192, 578], [212, 612], [240, 640], [272, 662], [306, 678], [340, 692], [390, 702], [440, 730],
-  [490, 755], [538, 784], [568, 814], [592, 858], [598, 893], [586, 922], [570, 950], [562, 976]];
+const LEFT_RAIL = [[182, 508], [166, 528], [146, 556], [128, 592], [114, 636], [105, 688], [100, 745], [99, 800], [100, 855],
+  [104, 900], [113, 934], [126, 960], [135, 984], [138, 1002]];   // same points as the art in over-rail.png
 
 const HIDE_AMP = [515, 600, 600, 672];   // inside the amp behind the guitar (BACKSTAGE)
 const AMP_IN = [560, 640];               // where a ball waits inside the amp
@@ -159,10 +159,10 @@ const table = {
       exitVelocity: [-40, 160], exitCarry: 0.35, exitMax: 420,
     },
     {
-      // right flipper: up the wah pedal, round its top and down the guitar strings to the right inlane
+      // right flipper: up the wah pedal, round its top and down the chrome rail on the left to the left inlane
       id: 'pedal', name: 'WAH-WAH', minSpeed: 600, score: 5000, height: 0.9,
       entry: { x1: 256, x2: 304, y1: 552, y2: 606 },
-      path: [...PEDAL_UP, ...STRINGS], rise: 0.12, fall: 0.25,
+      path: [...PEDAL_UP.slice(0, 5), ...LEFT_RAIL], rise: 0.12, fall: 0.2,
       exitVelocity: [0, 160], exitCarry: 0.55, friction: 220, maxSpeed: 900,
     },
     {
@@ -211,10 +211,10 @@ const table = {
       image: 'assets/music-stage.jpg',
       hide: ['walls', 'slings', 'bumpers', 'ramps', 'lanes', 'standups', 'saucerHole', 'plunger', 'labels', 'posts', 'drops'],
       anchors: { launch: [644, 1290, 692, 1384] },
-      // cut-outs of raised art: the guitar neck and the strings (balls roll under them, over the flat sax and guitar body)
+      // raised art drawn over the free balls: the guitar neck (cut out of the artwork) and the chrome WAH-WAH rail on the left
       overlays: [
         { image: 'assets/music/over-neck.png', x: 414, y: 516, w: 176, h: 270, shadow: { dx: -11, dy: 18, blur: 9, alpha: 0.85 } },
-        { image: 'assets/music/over-strings.png', x: 190, y: 570, w: 366, h: 260, shadow: { dx: -10, dy: 17, blur: 7, alpha: 0.9 } },
+        { image: 'assets/music/over-rail.png', x: 52, y: 486, w: 160, h: 538, shadow: { dx: -9, dy: 15, blur: 6, alpha: 0.85 } },
       ],
     },
     ball: { light: '#ffffff', mid: '#c9c2b8', dark: '#3a2e2a', tint: 'rgba(255,180,90,0.22)' },
@@ -251,7 +251,7 @@ const table = {
         <div><b>פליפרים</b> נגיעה בחצי השמאלי או הימני של המסך (אפשר את שניהם יחד)</div>
         <div><b>שיגור</b> החזקה על <bdi>LAUNCH</bdi> ושחרור. הכדור עולה במסילה, מקיף את התקליטים ונופל מהוו. שיגור חלש פוגע ב-<bdi>JAZZ</bdi> וחזק ב-<bdi>POP</bdi>, והתקליט המהבהב הוא <bdi>Skill Shot</bdi></div>
         <div><b><bdi>Nudge</bdi></b> החלקה מהירה של אצבע כלפי מעלה. יותר מדי מוביל ל-<bdi>TILT</bdi></div>
-        <div><b>הרמפות</b> <bdi><b>GUITAR</b></bdi> מהפליפר השמאלי: לתוך גוף הגיטרה, במעלה הצוואר, סביב המסילה ואל התקליטים. <bdi><b>WAH-WAH</b></bdi> מהפליפר הימני: במעלה הפדל ובמורד מיתרי הגיטרה אל המסלול הימני</div>
+        <div><b>הרמפות</b> <bdi><b>GUITAR</b></bdi> מהפליפר השמאלי: לתוך גוף הגיטרה, במעלה הצוואר, סביב המסילה ואל התקליטים. <bdi><b>WAH-WAH</b></bdi> מהפליפר הימני: במעלה הפדל ובמורד מסילת הכרום בצד שמאל אל המסלול השמאלי</div>
         <div><b>המסע</b>
           <ol class="steps">
             <li>🎚️ <bdi>Soundcheck</bdi>: זריקות לרמפות</li>
