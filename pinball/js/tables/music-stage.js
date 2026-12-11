@@ -37,6 +37,7 @@ const lockLit = (g) => { const s = g.rules; return !!s && (s.lockLit || s.extraL
 const table = {
   id: 'music-stage',
   name: 'Music Stage',
+  safeStorage: true, // corrupted saved values (high score, daily record) read as empty instead of breaking the game
   width: 704,
   height: 1520,
   viewport: { x: 0, y: 246, w: 704, h: 1140 },  // the painted backbox at the top is replaced by the real HUD
@@ -114,8 +115,9 @@ const table = {
   ],
 
   slingshots: [
-    { id: 'slingL', points: [[166, 966], [226, 1124], [150, 1070]], kickEdge: 0, kick: 560, score: 10 },
-    { id: 'slingR', points: [[530, 966], [543, 1070], [467, 1124]], kickEdge: 2, kick: 560, score: 10 },
+    // cooldown: one score / sound per hit (the ball could touch the top corner twice within 8 ms)
+    { id: 'slingL', points: [[166, 966], [226, 1124], [150, 1070]], kickEdge: 0, kick: 560, score: 10, cooldown: 0.05 },
+    { id: 'slingR', points: [[530, 966], [543, 1070], [467, 1124]], kickEdge: 2, kick: 560, score: 10, cooldown: 0.05 },
   ],
 
   flippers: [

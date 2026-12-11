@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import path from 'path';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const suites = [['engine.mjs'], ['physics.mjs'], ['rules.mjs'], ['music.mjs'], ['neon.mjs'], ['ui.cjs']];
+const suites = [['engine.mjs'], ['physics.mjs'], ['rules.mjs'], ['music.mjs'], ['music-ui.cjs'], ['neon.mjs'], ['ui.cjs']];
 if (process.argv.includes('--qa')) for (const t of ['dragon-castle', 'dragon-castle-classic', 'neon-grid', 'music-stage']) suites.push(['qa.mjs', t, '20']);
 
 const results = [];

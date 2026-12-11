@@ -35,7 +35,7 @@ export class Game {
     this._ballSeq = 0;
     this.balls = [];
     this.mode = 'casual'; // casual | tournament (shorter ball save, kickbacks re-lit by the lanes, own high scores)
-    this.highScore = Number(this.store.get(this.hsKey) || 0);
+    this.highScore = this._readHighScore();
     this._build();
     this.resetBall();
   }
@@ -51,6 +51,13 @@ export class Game {
   get hsKey() { return `pinball.hs.${this.table.id}${this.tournament ? '.t' : ''}`; }
   /** Ball save after the launch: the table's, or the shorter tournament one. */
   get ballSaveSeconds() { return this.tournament ? (this.table.tournament?.ballSave ?? 8) : (this.table.ballSaveSeconds ?? 10); }
+
+  /** Saved high score. A table with safeStorage reads a missing / corrupted value ("abc", "1e999") as 0. */
+  _readHighScore() {
+    const v = Number(this.store.get(this.hsKey) || 0);
+    if (!this.table.safeStorage) return v;
+    return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+  }
 
   // Balls (multiball): this.ball is the first one, for code that only needs one.
   get ball() { return this.balls[0]; }
@@ -80,7 +87,7 @@ export class Game {
     });
 
     this.slings = (T.slingshots || []).map(s => {
-      const st = { def: s, flash: 0 };
+      const st = { def: s, flash: 0, cool: 0 };
       const pts = s.points;
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i], b = pts[(i + 1) % pts.length];
@@ -153,7 +160,7 @@ export class Game {
   // ---------- game flow ----------
   start(playerCount = 1, { mode } = {}) {
     if (mode) this.mode = mode === 'tournament' ? 'tournament' : 'casual';
-    this.highScore = Number(this.store.get(this.hsKey) || 0);
+    this.highScore = this._readHighScore();
     this.state = 'playing';
     this.totalBalls = this.table.balls ?? 3;
     this._timers = []; this._gen++;
@@ -366,7 +373,7 @@ export class Game {
     }
     const fade = (o) => { if (o.flash > 0) o.flash = Math.max(0, o.flash - dt); };
     this.bumpers.forEach(b => { fade(b); if (b.cool > 0) b.cool -= dt; });
-    this.slings.forEach(fade); this.standups.forEach(fade); this.kickbacks.forEach(fade); this.saucers.forEach(fade); this.ramps.forEach(fade);
+    this.slings.forEach(s => { fade(s); if (s.cool > 0) s.cool -= dt; }); this.standups.forEach(fade); this.kickbacks.forEach(fade); this.saucers.forEach(fade); this.ramps.forEach(fade);
     for (const bank of this.dropBanks) bank.targets.forEach(fade);
     if (this.tilt > 0) this.tilt = Math.max(0, this.tilt - (this.table.nudge?.decay ?? 0.55) * dt);
     if (this.ballSave > 0 && this.balls.some(b => b.mode === 'free')) this.ballSave = Math.max(0, this.ballSave - dt);
@@ -451,7 +458,11 @@ export class Game {
         break;
       }
       case 'sling':
-        if (impact > 60) { c.owner.flash = 0.12; this.award(c.owner.def.score ?? 10); this.emit('sling', { id: c.owner.def.id, impact }); }
+        // a sling with a cooldown fires once per hit even if the ball touches its corner again a few ms later
+        if (impact > 60 && !(c.owner.def.cooldown && c.owner.cool > 0)) {
+          if (c.owner.def.cooldown) c.owner.cool = c.owner.def.cooldown;
+          c.owner.flash = 0.12; this.award(c.owner.def.score ?? 10); this.emit('sling', { id: c.owner.def.id, impact });
+        }
         break;
       case 'drop': {
         const { bank, target } = c.owner;

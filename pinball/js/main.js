@@ -118,7 +118,12 @@ function topHtml(m, marks = []) {
 }
 
 const dailyStoreKey = () => `pinball.daily.${table.id}.${todayKey()}`;
-const dailyDone = () => { try { return JSON.parse(storage.get(dailyStoreKey()) || '[]'); } catch (e) { return []; } };
+const dailyDone = () => {
+  let v; try { v = JSON.parse(storage.get(dailyStoreKey()) || '[]'); } catch (e) { return []; }
+  // safeStorage tables: anything but a list of ids (a corrupted record) counts as nothing done yet
+  if (table.safeStorage) return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  return v;
+};
 let dailyCheckT = 0;
 function checkDaily(dt) {
   dailyCheckT -= dt;

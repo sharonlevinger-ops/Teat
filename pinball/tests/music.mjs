@@ -123,5 +123,32 @@ g = fresh(); s = g.rules;
   ok(/#coach\.at-flip\s*\{\s*bottom:\s*27%/.test(css), 'tutorial bubble moved above the flippers on this page only');
 }
 
+{ // release fixes: corrupted high score reads as 0 and is replaced by a real one
+  for (const bad of ['abc', 'NaN', '1e999', '{"x":1}', '-50']) {
+    const m = new Map([['pinball.hs.music-stage', bad]]);
+    const st = { get: (k) => m.get(k) ?? null, set: (k, v) => m.set(k, String(v)) };
+    const g = new Game(table, { storage: st }); g.start(1);
+    const ok0 = g.highScore === 0;
+    g.award(1234); g._gameOver();
+    ok(ok0 && g.highScore === 1234 && m.get('pinball.hs.music-stage') === '1234', `corrupted high score ${JSON.stringify(bad)} reads as 0, then saves 1,234`);
+  }
+}
+{ // release fixes: a sling fires once per hit (no double trigger on the top corner)
+  let s2 = 5; const rnd = () => ((s2 = (s2 * 16807) % 2147483647) / 2147483647);
+  let dup = 0, slings = 0;
+  for (let n = 0; n < 12; n++) {
+    const g = new Game(table, { rng: rnd, storage: { get: () => null, set() {} } }); const last = {};
+    g.on((t, d) => { if (t !== 'sling') return; slings++; if (g.time - (last[d.id] ?? -9) < 0.03) dup++; last[d.id] = g.time; });
+    g.start(1); let t = 0;
+    while (g.state === 'playing' && t < 300) {
+      const b = g.ball || { mode: 'gone' };
+      if (b.mode === 'plunger') { g.setPlunger(true); for (let i = 0; i < 40; i++) g.update(1 / 60); g.setPlunger(false); }
+      for (const side of ['left', 'right']) { const f = g.flippers[side]; const mx = (f.x + f.tipX) / 2, my = (f.y + f.tipY) / 2; g.setFlipper(side, g.balls.some((q) => q.mode === 'free' && Math.hypot(q.x - mx, q.y - my) < 55)); }
+      g.update(1 / 60); t += 1 / 60;
+    }
+  }
+  ok(slings > 50 && dup === 0, `no sling fires twice within 30 ms (${slings} sling hits, ${dup} doubles)`);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -27,7 +27,12 @@ export class Sfx {
       this.ctx = new AC();
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.5;
-      this.master.connect(this.ctx.destination);
+      if (this.profile === 'band' && this.ctx.createDynamicsCompressor) {
+        // band set: a limiter before the speakers, so a burst of record hits over the music never clips
+        const L = this.limiter = this.ctx.createDynamicsCompressor();
+        L.threshold.value = -10; L.knee.value = 0; L.ratio.value = 12; L.attack.value = 0.003; L.release.value = 0.15;
+        this.master.connect(L); L.connect(this.ctx.destination);
+      } else this.master.connect(this.ctx.destination);
       const b = this.ctx.createBuffer(1, 1, 22050); // iOS unlock
       const s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.master); s.start(0);
     } catch (e) { this.ctx = null; }
