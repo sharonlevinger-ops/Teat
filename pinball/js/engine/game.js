@@ -447,11 +447,11 @@ export class Game {
       case 'bumper': {
         const st = c.owner;
         st.flash = 0.14;
-        if (st.cool <= 0) { st.cool = 0.06; this.award(st.def.score ?? 100); this.emit('bumper', { id: st.def.id }); }
+        if (st.cool <= 0) { st.cool = 0.06; this.award(st.def.score ?? 100); this.emit('bumper', { id: st.def.id, impact }); }
         break;
       }
       case 'sling':
-        if (impact > 60) { c.owner.flash = 0.12; this.award(c.owner.def.score ?? 10); this.emit('sling', { id: c.owner.def.id }); }
+        if (impact > 60) { c.owner.flash = 0.12; this.award(c.owner.def.score ?? 10); this.emit('sling', { id: c.owner.def.id, impact }); }
         break;
       case 'drop': {
         const { bank, target } = c.owner;

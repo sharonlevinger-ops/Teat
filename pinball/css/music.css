@@ -128,3 +128,6 @@ html, body { background: radial-gradient(ellipse at 50% 0%, #3a1a20 0%, #1a0c10 
 .help bdi { unicode-bidi: isolate; white-space: nowrap; } /* an English term never splits across lines */
 .initials::placeholder { color: rgba(255,246,230,0.22); }
 .hs b.hs-empty { color: var(--pink); text-shadow: 0 0 8px rgba(255,90,60,0.5); }
+
+/* tutorial bubble for the flippers: between the center message (top 42%) and the raised flippers, clear of both */
+#coach.at-flip { bottom: 27%; }

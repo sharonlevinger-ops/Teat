@@ -93,6 +93,35 @@ export function drawMusicFx(ctx, T, g, t) {
   ctx.restore();
 
   drawTrails(ctx, g);
+  drawSaveLamp(ctx, g, t);
+}
+
+// BALL SAVE lamp in the drain gap between the flippers: glows while the save runs, blinks fast in its
+// last 3 seconds (the countdown pauses on the ramps, so the lamp is the only honest clock)
+const SAVE_LAMP = { x: 346, y: 1292, w: 92, h: 22 };
+function drawSaveLamp(ctx, g, t) {
+  const left = g.ballSave || 0;
+  if (left <= 0 || g.state !== 'playing') return;
+  const ending = left < 3;
+  const on = ending ? Math.sin(t * 22) > -0.2 : true;
+  const a = ending ? (on ? 1 : 0.22) : 0.72 + 0.28 * Math.sin(t * 4);
+  const { x, y, w, h } = SAVE_LAMP;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  glow(ctx, x, y, 66, ending ? '#ff7a3c' : '#ffc24a', 0.38 * a);
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = 0.55 + 0.45 * a;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
+  else { const r = h / 2; ctx.arc(x - w / 2 + r, y, r, Math.PI / 2, Math.PI * 1.5); ctx.arc(x + w / 2 - r, y, r, -Math.PI / 2, Math.PI / 2); ctx.closePath(); } // older Safari
+  ctx.fillStyle = 'rgba(20,8,6,0.78)'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = ending ? '#ff9a5a' : '#ffd27a'; ctx.stroke();
+  ctx.fillStyle = ending ? '#ffe2c8' : '#fff1d6';
+  ctx.font = '700 13px Righteous, "Righteous Fallback", Arial, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('BALL SAVE', x, y + 1);
+  ctx.restore();
 }
 
 function drawTrails(ctx, g) {

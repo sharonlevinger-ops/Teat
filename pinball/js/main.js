@@ -321,8 +321,8 @@ game.on((type, d) => {
       sfx.play('flipper');
       if (coach?.step === 'flip') { coach.seen.add(d.side); if (coach.seen.size === 2) coachShow('aim'); }
       break;
-    case 'bumper': sfx.play('bumper', d); break;
-    case 'sling': sfx.play('sling'); break;
+    case 'bumper': sfx.play('bumper', d); hitShake('bumper', d); break;
+    case 'sling': sfx.play('sling', d); hitShake('sling', d); break;
     case 'dropTarget': sfx.play('drop'); break;
     case 'standup': sfx.play('standup', d); break;
     case 'lane': sfx.play('lane', d); break;
@@ -366,6 +366,14 @@ game.on((type, d) => {
     case 'gameOver': coachShow(null); setTimeout(() => showGameOver(d), 600); say('Game over'); break;
   }
 });
+
+// light shake on a very hard hit, for tables that ask for it (theme.juice); off with reduced motion
+const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+function hitShake(kind, d) {
+  const J = table.theme.juice;
+  if (!J?.shakeAt?.[kind] || reduceMotion?.matches || !(d?.impact >= J.shakeAt[kind])) return;
+  renderer.shake = Math.max(renderer.shake, J.shake ?? 0.25);
+}
 
 // ---------- first-game tutorial (coach marks; touches pass through to the table) ----------
 const coachEl = document.createElement('div');

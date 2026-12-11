@@ -229,6 +229,8 @@ const table = {
     rampRails: { rail: '#e6dccb', shadow: 'rgba(0,0,0,0.38)', base: 'rgba(60,36,20,0.3)', tie: '#9a8a70' },
     rampFlash: ['#ffb347', '#ffd76a', '#fff1d6'],
     drawDynamic: drawMusicFx,
+    // a light screen shake only on the hardest record / sling hits (about the top 10% measured in play)
+    juice: { shake: 0.25, shakeAt: { bumper: 1400, sling: 900 } },
     drawAbove: drawRailShine,
     audio: 'band',
     quietStops: true,

@@ -108,5 +108,20 @@ g = fresh(); s = g.rules;
   const smp = Object.values(table.theme.samples).filter((u) => !fs.existsSync(new URL('../' + u, import.meta.url)));
   ok(smp.length === 0, 'every sample file exists'); }
 
+{ // juice: hit strength reaches the sound and the shake; only this table asks for the shake
+  const g = fresh(); const got = [];
+  g.on((t, d) => { if (t === 'bumper' || t === 'sling') got.push(d); });
+  const b = ballFor(g); const r = table.bumpers[0]; b.x = r.x; b.y = r.y - r.r - g.ballRadius - 20; b.vx = 0; b.vy = 900;
+  step(g, 0.3);
+  ok(got.length && got.every((d) => Number.isFinite(d.impact) && d.impact >= 0) && got.some((d) => d.impact > 300), 'bumper / sling events carry the hit strength (0 for a touch with no inbound speed)');
+  ok(table.theme.juice?.shakeAt?.bumper > 0 && table.theme.juice?.shakeAt?.sling > 0, 'Music Stage asks for a light shake on hard hits');
+  for (const id of ['dragon-castle', 'dragon-castle-classic', 'neon-grid']) {
+    const other = (await import(`../js/tables/${id}.js`)).default;
+    ok(!other.theme.juice, `${id}: no hit shake (unchanged)`);
+  }
+  const css = fs.readFileSync(new URL('../css/music.css', import.meta.url), 'utf8');
+  ok(/#coach\.at-flip\s*\{\s*bottom:\s*27%/.test(css), 'tutorial bubble moved above the flippers on this page only');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

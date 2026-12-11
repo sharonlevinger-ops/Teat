@@ -106,16 +106,21 @@ export class Sfx {
   // the keys play a pentatonic note by position, slings are snares, the band targets are sax and drums.
   _playBand(name, d = {}) {
     const id = d?.id || '';
+    // records and slings: each hit a little different (±4% pitch), harder hits louder (0.75x .. 1.25x)
+    const hit = (name === 'bumper' || name === 'sling') && Number.isFinite(d?.impact);
+    const pk = hit ? 0.96 + Math.random() * 0.08 : 1;
+    const vk = hit ? 0.75 + 0.5 * Math.min(1, Math.max(0, (d.impact - 150) / 1200)) : 1;
+    const fx = (type, f, dur, vol, o) => this._fx(type, f * pk, dur, vol * vk, o && o.f1 ? { ...o, f1: o.f1 * pk } : o);
     switch (name) {
       case 'flipper': this._noise(0.03, 0.28, 1300); this._fx('sawtooth', 82.4, 0.05, 0.07, { cutoff: 600 }); break; // muted chuck
       case 'bumper': {
         // rock: power chord stab | jazz: vibraphone | pop: synth pluck
-        if (id === 'rock') { for (const f of [164.8, 246.9, 329.6]) this._fx('sawtooth', f, 0.22, 0.07, { cutoff: 1800, q: 2 }); this._noise(0.03, 0.1, 2500); }
-        else if (id === 'jazz') { this._fx('sine', 880, 0.5, 0.16); this._fx('sine', 2640, 0.25, 0.05); this._fx('sine', 1318.5, 0.4, 0.06, { delay: 0.02 }); }
-        else { this._fx('square', 1046.5, 0.12, 0.08, { cutoff: 3500 }); this._fx('square', 1568, 0.1, 0.05, { delay: 0.06, cutoff: 3500 }); }
+        if (id === 'rock') { for (const f of [164.8, 246.9, 329.6]) fx('sawtooth', f, 0.22, 0.07, { cutoff: 1800, q: 2 }); this._noise(0.03, 0.1, 2500); }
+        else if (id === 'jazz') { fx('sine', 880, 0.5, 0.16); fx('sine', 2640, 0.25, 0.05); fx('sine', 1318.5, 0.4, 0.06, { delay: 0.02 }); }
+        else { fx('square', 1046.5, 0.12, 0.08, { cutoff: 3500 }); fx('square', 1568, 0.1, 0.05, { delay: 0.06, cutoff: 3500 }); }
         break;
       }
-      case 'sling': this._noise(0.09, 0.32, 1900); this._fx('triangle', 220, 0.06, 0.1, { f1: 140 }); break; // snare
+      case 'sling': this._noise(0.09, 0.32, 1900); fx('triangle', 220, 0.06, 0.1, { f1: 140 }); break; // snare
       case 'drop': this._fx('sine', 160, 0.2, 0.3, { f1: 70 }); break;
       case 'standup':
         if (id === 'drums') { this._fx('sine', 170, 0.25, 0.4, { f1: 80 }); this._fx('sine', 120, 0.3, 0.3, { f1: 60, delay: 0.09 }); this._noise(0.05, 0.15, 900); }
