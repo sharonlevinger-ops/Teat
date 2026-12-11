@@ -47,7 +47,7 @@ const table = {
   drainY: 1330,
 
   physics: {
-    gravity: 1300, ballRadius: 12, maxSpeed: 2800, rollingFriction: 0.05, wallFriction: 0.08,
+    gravity: 1300, ballRadius: 12, maxSpeed: 3400, rollingFriction: 0.05, wallFriction: 0.08,
     // the guitar and the wires roll for real: climbs cost speed, descents add it
     rampEnergy: { lift: 150000, friction: 70, min: 370, max: 1600 },
   },
@@ -119,8 +119,8 @@ const table = {
   ],
 
   flippers: [
-    { id: 'L', side: 'left', x: pivotL[0], y: pivotL[1], ...FL, rest: deg(28), up: deg(-30), upSpeed: 32, downSpeed: 18, restitution: 0.4 },
-    { id: 'R', side: 'right', x: pivotR[0], y: pivotR[1], ...FL, rest: deg(152), up: deg(210), upSpeed: 32, downSpeed: 18, restitution: 0.4 },
+    { id: 'L', side: 'left', x: pivotL[0], y: pivotL[1], ...FL, rest: deg(28), up: deg(-30), upSpeed: 32, downSpeed: 18, restitution: 0.4, power: 0.77 },
+    { id: 'R', side: 'right', x: pivotR[0], y: pivotR[1], ...FL, rest: deg(152), up: deg(210), upSpeed: 32, downSpeed: 18, restitution: 0.4, power: 0.77 },
   ],
 
   dropBanks: [],
@@ -153,7 +153,7 @@ const table = {
       // left flipper: into the guitar body, up the neck, round the wire loop and off the hook into the records.
       // Lock lit: at the headstock it drops BACKSTAGE into the amp.
       id: 'guitar', name: 'GUITAR', minSpeed: 430, score: 5000, height: 0.9,
-      entry: { x1: 412, x2: 482, y1: 774, y2: 828 },
+      entry: { x1: 412, x2: 482, y1: 774, y2: 828 }, entryCone: 35, // only shots up the neck go in, not balls crossing the mouth
       path: [...NECK, ...LOOP_UP], rise: 0.2, fall: 0.08,
       stops: [{ at: [566, 560], t: 0.01, event: 'backstage', when: lockLit }],
       exitVelocity: [-40, 160], exitCarry: 0.35, exitMax: 420,
@@ -161,7 +161,7 @@ const table = {
     {
       // right flipper: up the wah pedal, round its top and down the chrome rail on the left to the left inlane
       id: 'pedal', name: 'WAH-WAH', minSpeed: 600, score: 5000, height: 0.9,
-      entry: { x1: 256, x2: 304, y1: 552, y2: 606 },
+      entry: { x1: 256, x2: 296, y1: 552, y2: 606 },
       path: [...PEDAL_UP.slice(0, 5), ...LEFT_RAIL], rise: 0.12, fall: 0.2,
       exitVelocity: [0, 160], exitCarry: 0.55, friction: 220, maxSpeed: 900,
     },

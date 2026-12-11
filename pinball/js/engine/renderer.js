@@ -237,15 +237,16 @@ export class Renderer {
     this._drawBumpers(ctx);
     this._drawPlunger(ctx);
     for (const f of Object.values(g.flippers)) this._drawFlipper(ctx, f);
-    for (const x of g.balls) if (x.mode === 'free' || x.mode === 'plunger') this._drawBall(ctx, x.x, x.y, 1, 0);
+    const at = (x) => g.drawPos?.(x) ?? x; // interpolated draw position
+    for (const x of g.balls) if (x.mode === 'free' || x.mode === 'plunger') { const p = at(x); this._drawBall(ctx, p.x, p.y, 1, 0); }
     // balls up on a ramp (or stopped in the castle): their shadow falls on the playfield below the ramp art
-    for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden && (x.z || 0) >= 0) this._drawShadow(ctx, x.x, x.y, x.z || 0);
-    const raisedBall = (x) => this._drawBall(ctx, x.x, x.y, Math.max(0.35, 1 + 0.26 * (x.z || 0)), Math.max(0, x.z || 0), true);
+    for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden && (x.z || 0) >= 0) { const p = at(x); this._drawShadow(ctx, p.x, p.y, x.z || 0); }
+    const raisedBall = (x) => { const p = at(x); this._drawBall(ctx, p.x, p.y, Math.max(0.35, 1 + 0.26 * (x.z || 0)), Math.max(0, x.z || 0), true); };
     for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden && x.under) raisedBall(x); // passing under the overlay art
     if (this.layers.over) ctx.drawImage(this.layers.over, 0, 0, T.width, T.height);
     this._drawRampFlash(ctx);
     this.T.theme.drawAbove?.(ctx, this.T, g, this.t, this); // table effects that sit on top of the raised art
-    for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden && !x.under) this._drawBall(ctx, x.x, x.y, Math.max(0.35, 1 + 0.26 * (x.z || 0)), Math.max(0, x.z || 0), true); // z < 0: sinking into a hole
+    for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden && !x.under) raisedBall(x); // z < 0: sinking into a hole
   }
 
   // dark silhouette of an overlay, offset and softened by stacking shifted copies (no ctx.filter: older Safari lacks it)

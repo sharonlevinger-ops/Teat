@@ -148,7 +148,8 @@ export function drawRailShine(ctx, T, g, t) {
     // a glint just ahead of the ball, where it is about to roll
     const ahead = samplePath(path, Math.max(0, Math.min(path.length, st.s - dir * 16)));
     const flick = 0.8 + 0.2 * Math.sin(t * 40 + b.x * 0.1);
-    glow(ctx, b.x, b.y, 34, '#ffe2a0', 0.6 * flick);
+    const bp = g.drawPos?.(b) ?? b; // where the renderer draws the ball this frame
+    glow(ctx, bp.x, bp.y, 34, '#ffe2a0', 0.6 * flick);
     glow(ctx, ahead.x, ahead.y, 9, '#ffffff', 0.9 * flick);
   }
   ctx.restore();

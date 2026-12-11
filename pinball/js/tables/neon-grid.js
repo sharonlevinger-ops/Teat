@@ -56,7 +56,7 @@ const table = {
 
   // a smaller table than Dragon & Castle (same feel): lengths and speeds scaled by ~0.78
   physics: {
-    gravity: 1040, ballRadius: 9.5, maxSpeed: 2250, rollingFriction: 0.05, wallFriction: 0.08,
+    gravity: 1040, ballRadius: 9.5, maxSpeed: 2800, rollingFriction: 0.05, wallFriction: 0.08,
     // ramps and wires roll for real: speed carries over between rails, climbs cost speed, descents add it
     rampEnergy: { lift: 120000, friction: 70, min: 300, max: 1300 },
   },
@@ -132,8 +132,8 @@ const table = {
   ],
 
   flippers: [
-    { id: 'L', side: 'left', x: pivotL[0], y: pivotL[1], ...FL, rest: deg(33), up: deg(-28), upSpeed: 32, downSpeed: 18, restitution: 0.4 },
-    { id: 'R', side: 'right', x: pivotR[0], y: pivotR[1], ...FL, rest: deg(147), up: deg(208), upSpeed: 32, downSpeed: 18, restitution: 0.4 },
+    { id: 'L', side: 'left', x: pivotL[0], y: pivotL[1], ...FL, rest: deg(33), up: deg(-28), upSpeed: 32, downSpeed: 18, restitution: 0.4, power: 0.9 },
+    { id: 'R', side: 'right', x: pivotR[0], y: pivotR[1], ...FL, rest: deg(147), up: deg(208), upSpeed: 32, downSpeed: 18, restitution: 0.4, power: 0.9 },
   ],
 
   // FIREWALL: the three drop targets along the console under the pink bumper

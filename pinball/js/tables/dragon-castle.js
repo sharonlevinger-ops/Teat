@@ -54,7 +54,7 @@ const table = {
   tournament: { ballSave: 8 },
   drainY: 1450,
 
-  physics: { gravity: 1300, ballRadius: 11, maxSpeed: 2800, rollingFriction: 0.05, wallFriction: 0.08 },
+  physics: { gravity: 1300, ballRadius: 11, maxSpeed: 3400, rollingFriction: 0.05, wallFriction: 0.08 },
   nudge: { side: 150, up: 180, tiltLimit: 3.2, decay: 0.55 },
 
   plunger: {
@@ -124,8 +124,8 @@ const table = {
   ],
 
   flippers: [
-    { id: 'L', side: 'left', x: pivotL[0], y: pivotL[1], ...FL, rest: deg(28), up: deg(-30), upSpeed: 32, downSpeed: 18, restitution: 0.4 },
-    { id: 'R', side: 'right', x: pivotR[0], y: pivotR[1], ...FL, rest: deg(152), up: deg(210), upSpeed: 32, downSpeed: 18, restitution: 0.4 },
+    { id: 'L', side: 'left', x: pivotL[0], y: pivotL[1], ...FL, rest: deg(28), up: deg(-30), upSpeed: 32, downSpeed: 18, restitution: 0.4, power: 0.86 },
+    { id: 'R', side: 'right', x: pivotR[0], y: pivotR[1], ...FL, rest: deg(152), up: deg(210), upSpeed: 32, downSpeed: 18, restitution: 0.4, power: 0.86 },
   ],
 
   dropBanks: [],

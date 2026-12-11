@@ -29,7 +29,7 @@ const table = {
   physics: {
     gravity: 1550,
     ballRadius: 13,
-    maxSpeed: 3300,
+    maxSpeed: 3800,
     rollingFriction: 0.05,
     wallFriction: 0.08,
   },
@@ -81,8 +81,8 @@ const table = {
   ],
 
   flippers: [
-    { id: 'L', side: 'left', x: 180, y: 980, length: 88, r0: 14, r1: 7, rest: deg(30), up: deg(-28), upSpeed: 32, downSpeed: 18, restitution: 0.4 },
-    { id: 'R', side: 'right', x: 2 * CX - 180, y: 980, length: 88, r0: 14, r1: 7, rest: deg(150), up: deg(208), upSpeed: 32, downSpeed: 18, restitution: 0.4 },
+    { id: 'L', side: 'left', x: 180, y: 980, length: 88, r0: 14, r1: 7, rest: deg(30), up: deg(-28), upSpeed: 32, downSpeed: 18, restitution: 0.4, power: 0.93 },
+    { id: 'R', side: 'right', x: 2 * CX - 180, y: 980, length: 88, r0: 14, r1: 7, rest: deg(150), up: deg(208), upSpeed: 32, downSpeed: 18, restitution: 0.4, power: 0.93 },
   ],
 
   dropBanks: [],

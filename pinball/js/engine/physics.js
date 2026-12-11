@@ -15,6 +15,7 @@ export class Flipper {
     this.upSpeed = def.upSpeed ?? 30;     // rad/s
     this.downSpeed = def.downSpeed ?? 18;
     this.e = def.restitution ?? 0.45;
+    this.power = def.power ?? 1;     // share of the blade's surface speed passed to the ball (shot strength along the blade)
     this.angle = this.rest;
     this.omega = 0;
     this.pressed = false;
@@ -212,7 +213,7 @@ export class PhysicsWorld {
     ball.y += ny * (minD - d);
     // Velocity of the flipper surface at the contact point.
     const rx = cx + nx * rr - f.x, ry = cy + ny * rr - f.y;
-    const svx = -f.omega * ry, svy = f.omega * rx;
+    const svx = -f.omega * ry * f.power, svy = f.omega * rx * f.power;
     let rvx = ball.vx - svx, rvy = ball.vy - svy;
     const vn = rvx * nx + rvy * ny;
     if (vn < 0) {

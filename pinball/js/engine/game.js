@@ -112,7 +112,14 @@ export class Game {
         for (let d = 0; d <= path.length; d += 2) { const q = samplePath(path, d), dd = (q.x - st.at[0]) ** 2 + (q.y - st.at[1]) ** 2; if (dd < best) { best = dd; at = d; } }
         return { ...st, s: at };
       });
-      return { def: r, path, points: pts, stops, inside: false, flash: 0 };
+      // optional entry cone: only shots heading up the ramp's mouth (within entryCone degrees of it) go in
+      let dir = null;
+      if (r.entryCone) {
+        const a = samplePath(path, 0), c = samplePath(path, Math.min(40, path.length));
+        const d = r.entryDir ? [Math.cos(r.entryDir * Math.PI / 180), Math.sin(r.entryDir * Math.PI / 180)] : [c.x - a.x, c.y - a.y];
+        const n = Math.hypot(d[0], d[1]) || 1; dir = [d[0] / n, d[1] / n];
+      }
+      return { def: r, path, points: pts, stops, inside: false, flash: 0, dir, cone: r.entryCone ? Math.cos(r.entryCone * Math.PI / 180) : -2 };
     });
     this.orbits = (T.orbits || []).map(o => ({ def: o, inside: false }));
     this.kickbacks = (T.kickbacks || []).map(k => ({ def: k, inside: false, lit: true, flash: 0 }));
@@ -252,7 +259,12 @@ export class Game {
     const f = this.flippers[side];
     if (!f) return;
     if (this.state !== 'playing' || this.paused) { f.pressed = false; if (side === 'right') this._dropPlunger(); return; }
-    if (side === 'right' && this.plungerBall && !this.plungerBall.auto) this.setPlunger(pressed);
+    // The right flipper doubles as the plunger only while nothing else is in play: in multiball
+    // (or after a save with balls still up) it must stay a flipper. A charge already held still releases.
+    if (side === 'right' && this.plungerBall && !this.plungerBall.auto) {
+      const busy = this.balls.some((x) => x !== this.plungerBall && (x.mode === 'free' || x.mode === 'ramp' || x.mode === 'held'));
+      if (pressed ? !busy : this.plungerHeld) this.setPlunger(pressed);
+    }
     if (f.pressed === pressed) return;
     f.pressed = pressed;
     if (pressed && f.enabled) this.emit('flipper', { side });
@@ -323,8 +335,18 @@ export class Game {
     }
   }
 
+  /** Where to draw a ball this frame: between its last two simulated positions, by how far the
+   *  clock has run into the next tick (smooth on 120 Hz screens and uneven frames). Teleports aren't blended. */
+  drawPos(b) {
+    if (b.px === undefined || this.paused) return b;
+    const a = Math.min(1, this._acc / SIM_DT), dx = b.x - b.px, dy = b.y - b.py;
+    if (dx * dx + dy * dy > 1600) return b; // > 40 px in one tick: a jump (lock, serve, kick), draw where it is
+    return { x: b.px + dx * a, y: b.py + dy * a };
+  }
+
   _tick(dt) {
     this.time += dt;
+    for (const b of this.balls) { b.px = b.x; b.py = b.y; }
     // timers
     if (this._timers.length) {
       const due = this._timers.filter(t => t.at <= this.time);
@@ -500,10 +522,18 @@ export class Game {
       const ins = this._inside(r.def.entry, b.x, b.y);
       if (ins && !b.ins.has(r) && b.vy < -50) {
         const sp = Math.hypot(b.vx, b.vy);
+        // Coming in across the mouth instead of up it: glances off the side of the ramp.
+        if (r.dir && (b.vx * r.dir[0] + b.vy * r.dir[1]) < r.cone * sp) {
+          const nx = -r.dir[1], ny = r.dir[0], vn = b.vx * nx + b.vy * ny;
+          b.vx -= 1.5 * vn * nx; b.vy -= 1.5 * vn * ny;                 // side rail, restitution 0.5
+          b.ins.add(r);
+          this.emit('rampFail', { id: r.def.id, side: true });
+          continue;
+        }
         if (sp >= (r.def.minSpeed ?? 800)) {
           b.ins.add(r);
           b.mode = 'ramp';
-          const v0 = Math.max(700, Math.min(r.def.maxEntrySpeed ?? 1250, sp * 0.8)); // a short steep climb caps it (no hard braking)
+          const v0 = Math.max(300, Math.min(r.def.maxEntrySpeed ?? 1250, sp * 0.8)); // follows the shot; a short steep climb caps it
           // pick up the ball where it actually is: nearest point of the first part of the path,
           // then ease the remaining offset away over the first 70 px (no jump onto the rail)
           let s0 = 0, best = Infinity;
@@ -520,7 +550,20 @@ export class Game {
         }
         // A faster route sharing this mouth (listed first) defers to the next ramp.
         if (r.def.fallthrough) { b.ins.add(r); continue; }
-        // Not enough speed: rolls back down off the ramp lip.
+        // A little short of the speed it needs: climbs part of the way up, then rolls back down the ramp.
+        const min = r.def.minSpeed ?? 800, from = r.def.rollbackFrom ?? min * 0.7;
+        if (!r.def.silent && !r.def.hold && sp >= from && r.path.length > 80) {
+          b.ins.add(r);
+          b.mode = 'ramp';
+          const v0 = Math.max(300, sp * 0.8);
+          const reach = 0.2 + 0.4 * (sp - from) / Math.max(1, min - from);       // fraction of the climb it makes
+          const firstStop = r.stops.length ? Math.min(...r.stops.map((x) => x.s)) - 10 : Infinity;
+          b.ramp = { r, s: 0, s0: 0, off: null, v0, speed: v0, failAt: Math.max(75, Math.min(firstStop, r.path.length * reach * 0.6)) };
+          const q0 = samplePath(r.path, 0); b.ramp.off = [b.x - q0.x, b.y - q0.y];
+          this.emit('rampEnter', { id: r.def.id, name: r.def.name, silent: !!r.def.silent, short: true });
+          return;
+        }
+        // Far too slow: bounces off the ramp lip.
         b.vy = Math.abs(b.vy) * 0.35; b.vx *= 0.5;
         this.emit('rampFail', { id: r.def.id });
       }
@@ -570,6 +613,11 @@ export class Game {
       st.pause -= dt; b.rampSpeed = 0;
       if (st.pause <= 0) { if (st.reverseNext) { st.back = true; st.backT = 0; st.reverseNext = false; } else st.resumeT = 0; }
       return;
+    }
+    if (!st.back && st.failAt !== undefined && st.s >= st.failAt) {
+      // a short shot: it stops climbing and rolls back down the way it came
+      st.back = true; st.backT = 0; st.rolledBack = true; st.v0 = Math.max(380, st.speed ?? st.v0);
+      this.emit('rampFail', { id: def.id, rolledBack: true });
     }
     if (!st.back) for (const stop of st.r.stops) {
       if (st.s < stop.s || st.stopped?.has(stop)) continue;
@@ -632,9 +680,15 @@ export class Game {
       return;
     }
     if (st.back && st.s <= 0) {
-      const ex = def.exitVelocity;
+      let ex = def.exitVelocity;
+      if (st.rolledBack || typeof ex === 'function' || !ex) {
+        // rolled back out of the mouth: leaves along the start of the ramp, the way it came
+        const a = samplePath(st.r.path, 12), z = samplePath(st.r.path, 0), d = Math.hypot(z.x - a.x, z.y - a.y) || 1;
+        const v = Math.min(600, Math.max(200, st.speed || 300));
+        ex = [(z.x - a.x) / d * v, (z.y - a.y) / d * v];
+      }
       b.mode = 'free'; b.vx = ex[0] + (this.rng() - 0.5) * 50; b.vy = ex[1];
-      b.ins.delete(st.r); b.ramp = null; b.z = 0; b.rampSpeed = 0; b.hidden = false;
+      b.ins.delete(st.r); b.ramp = null; b.z = 0; b.rampSpeed = 0; b.hidden = false; b.under = false;
       return;
     }
     if (!st.back && st.s >= st.r.path.length) {
@@ -701,7 +755,7 @@ export class Game {
         if (this.state !== 'playing') return;
         // serveBall (not resetBall) so a ball added meanwhile (e.g. a mode starting) isn't wiped
         this.balls = this.balls.filter(x => x.mode !== 'gone');
-        if (this.balls.length) this.serveBall(0); else this.resetBall();
+        if (this.balls.length) this.serveBall(0.8); else this.resetBall(); // balls still up: auto-launch the save
         this.ballSaveArmed = false;
       });
       return;
