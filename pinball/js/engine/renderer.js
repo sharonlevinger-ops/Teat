@@ -53,6 +53,8 @@ export class Renderer {
       if (th.drawOverlay) th.drawOverlay(over.ctx, T, this.game);
       // cut-outs of the art that stand above the playfield (wireforms, buildings): drawn over the balls below them
       const ovs = (th.skin.overlays || []).filter((o, i) => this.overlayImages?.[i]);
+      // optional drop shadow of a raised cut-out, cast on the playfield (under the balls) so it reads as standing above it
+      for (const o of ovs) if (o.shadow) this._castShadow(ctx, this.overlayImages[th.skin.overlays.indexOf(o)], o, k);
       for (const o of ovs) over.ctx.drawImage(this.overlayImages[th.skin.overlays.indexOf(o)], o.x, o.y, o.w, o.h);
       this.layers = { k, under: under.c, over: th.drawOverlay || ovs.length ? over.c : null };
       return;
@@ -243,6 +245,22 @@ export class Renderer {
     if (this.layers.over) ctx.drawImage(this.layers.over, 0, 0, T.width, T.height);
     this._drawRampFlash(ctx);
     for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden && !x.under) this._drawBall(ctx, x.x, x.y, Math.max(0.35, 1 + 0.26 * (x.z || 0)), Math.max(0, x.z || 0), true); // z < 0: sinking into a hole
+  }
+
+  // dark silhouette of an overlay, offset and softened by stacking shifted copies (no ctx.filter: older Safari lacks it)
+  _castShadow(ctx, img, o, k) {
+    const sh = o.shadow, pad = sh.blur || 6;
+    const w = Math.ceil((o.w + pad * 2) * k), h = Math.ceil((o.h + pad * 2) * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    const n = 3, step = (pad * k) / n;
+    x.globalAlpha = 1 / ((n * 2 + 1) ** 2) * 2.2;
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) x.drawImage(img, pad * k + i * step, pad * k + j * step, o.w * k, o.h * k);
+    x.globalAlpha = 1; x.globalCompositeOperation = 'source-in';
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+    ctx.save(); ctx.globalAlpha = sh.alpha ?? 0.55;
+    ctx.drawImage(c, o.x - pad + (sh.dx || 0), o.y - pad + (sh.dy || 0), o.w + pad * 2, o.h + pad * 2);
+    ctx.restore();
   }
 
   _glow(ctx, x, y, r, color, alpha = 1) {

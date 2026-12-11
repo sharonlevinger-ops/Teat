@@ -42,7 +42,7 @@ export const rules = {
 
     switch (type) {
       case 'newBall':
-        s.skillRec = Math.floor((g.rng ?? Math.random)() * 3);
+        s.skillRec = 1 + Math.floor((g.rng ?? Math.random)() * 2); // JAZZ or POP (the plunge can reach those two first)
         s.skillArmed = true;
         s.mb = false; s.combo = 0; s.ball = newBallStats();
         if (s.stage === 'wizard') endWizard(g, s);

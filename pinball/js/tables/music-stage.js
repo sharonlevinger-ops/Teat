@@ -8,7 +8,7 @@ import { rules, status, challenges } from './music-stage-rules.js';
 // ---- ride routes, traced on the painted guitar, wah pedal and wires (image px) ----
 // the big wire loop: from the guitar headstock up the right side, across the top to the hook over the records
 const LOOP_UP = [[566, 560], [584, 552], [599, 535], [606, 510], [606, 475], [597, 442], [578, 412], [550, 394], [512, 384],
-  [455, 381], [415, 384], [396, 392], [382, 404], [374, 418]];
+  [470, 381], [452, 390], [446, 410]];
 // the guitar: up the neck from the mouth in the body to the headstock
 const NECK = [[444, 806], [446, 778], [462, 735], [488, 676], [518, 615], [546, 576]];
 // the wah pedal: up the pedal, round its top, onto the guitar strings (wires) down to the right inlane
@@ -62,30 +62,28 @@ const table = {
     pull: 0,
     // the plunge drops off the hook into the records: plunger strength picks the record (skill shot)
     marks: [
-      { at: 0.68, label: 'R', lit: (g, s) => s.skillArmed && s.skillRec === 0 },
-      { at: 0.82, label: 'J', lit: (g, s) => s.skillArmed && s.skillRec === 1 },
-      { at: 0.95, label: 'P', lit: (g, s) => s.skillArmed && s.skillRec === 2 },
+      { at: 0.72, label: 'J', lit: (g, s) => s.skillArmed && s.skillRec === 1 },
+      { at: 0.92, label: 'P', lit: (g, s) => s.skillArmed && s.skillRec === 2 },
     ],
   },
 
   walls: [
     // ---- the records stage: wooden arc round the top and the right side ----
-    { points: [[352, 398], [480, 398], [532, 406], [558, 428], [574, 466], [579, 508], [578, 540], [590, 610]], r: 4 },
-    // mixing console: right side and bottom (the records sit against it)
-    { points: [[352, 398], [356, 503], [283, 506]], r: 4 },
+    { points: [[440, 402], [480, 398], [532, 406], [558, 428], [574, 466], [579, 508], [578, 540], [590, 610]], r: 4 },
+    // a wooden wedge over the left of the stage: JAZZ sits against it, so no pocket can trap a ball
+    // between the console, JAZZ and ROCK (or above JAZZ under the arc)
+    { points: [[440, 402], [404, 412], [378, 428], [366, 452], [362, 480], [356, 503]], r: 4 },
+    // mixing console bottom (ROCK sits against it)
+    { points: [[356, 503], [283, 506]], r: 4 },
     // ---- wah pedal: its sides, the mouth's back wall, then down to the sax ----
     { points: [[283, 506], [286, 566]], r: 4 },
     { points: [[208, 506], [236, 598]], r: 4 },
     { points: [[240, 594], [248, 568], [278, 556], [286, 566]], r: 4, style: 'hidden' },
-    // ---- saxophone (bell and body) and the drum kit: the left wall of the stage (the bell slopes off: no ledge) ----
-    { points: [[236, 598], [288, 660], [290, 700], [287, 742], [284, 772], [270, 790], [246, 794]], r: 4 },
-    { points: [[246, 794], [216, 806], [196, 828], [168, 842], [130, 842], [120, 862], [118, 900]], r: 4 },
+    // ---- the drum kit: the left wall of the stage (the sax is flat art: balls roll over it) ----
+    { points: [[236, 598], [212, 636], [198, 676], [210, 708], [218, 752], [216, 806], [196, 828], [168, 842], [130, 842], [120, 862], [118, 900]], r: 4 },
     // ---- the amp and the guitar-pick plastic: the right wall of the stage ----
     { points: [[590, 610], [524, 618], [528, 662], [542, 690], [538, 726], [546, 772], [560, 800], [552, 830], [546, 936], [584, 946]], r: 4 },
-    // ---- the guitar body (the neck above is raised: balls roll under it); the mouth is in its lower edge ----
-    { points: [[520, 688], [452, 706], [372, 734], [372, 760], [396, 786], [422, 797]], r: 4 },
-    { points: [[470, 816], [492, 826], [512, 820], [534, 780], [536, 740], [520, 688]], r: 4 },
-    { points: [[422, 797], [430, 772], [462, 782], [470, 816]], r: 4, style: 'hidden' },
+    // ---- the guitar body is flat art (balls roll over it, under the raised neck); the ramp mouth is in its lower edge ----
     // ---- left side: outer wall, outlane, guitar-shaped guide onto the flipper, apron ----
     { points: [[46, 900], [46, 1168]], r: 4 },
     { points: [[46, 1168], [212, 1292]], r: 4 },
@@ -129,7 +127,7 @@ const table = {
 
   // the band: the bell of the sax and the bass drum
   standups: [
-    { id: 'sax', a: [250, 795], b: [286, 778], score: 1000 },
+    { id: 'sax', a: [222, 724], b: [226, 774], score: 1000 },
     { id: 'drums', a: [172, 842], b: [212, 810], score: 1000 },
   ],
 
@@ -154,7 +152,7 @@ const table = {
     {
       // left flipper: into the guitar body, up the neck, round the wire loop and off the hook into the records.
       // Lock lit: at the headstock it drops BACKSTAGE into the amp.
-      id: 'guitar', name: 'GUITAR', minSpeed: 520, score: 5000, height: 0.9,
+      id: 'guitar', name: 'GUITAR', minSpeed: 430, score: 5000, height: 0.9,
       entry: { x1: 412, x2: 482, y1: 774, y2: 828 },
       path: [...NECK, ...LOOP_UP], rise: 0.2, fall: 0.08,
       stops: [{ at: [566, 560], t: 0.01, event: 'backstage', when: lockLit }],
@@ -185,13 +183,10 @@ const table = {
       entry: { x1: 644, x2: 690, y1: 560, y2: 650 },
       path: [[667, 640], [667, 590], [662, 548], [648, 520], [628, 502], [610, 482], ...LOOP_UP.slice(5)],
       profile: 'tunnel', height: 0.9,
-      exitAt: (g) => {
-        // soft: down the console side onto ROCK; medium: onto JAZZ; hard: across onto POP
-        const k = Math.max(0, Math.min(1, (g.lastLaunchPower - 0.6) / 0.4)), j = ((g.rng ?? Math.random)() - 0.5) * 4;
-        return [k < 0.38 ? 370 : k < 0.72 ? 404 + j : 470 + j, 420];
-      },
-      blend: 50,
-      exitVelocity: [-20, 120],
+      exitAt: [448, 418],
+      blend: 40,
+      // plunger strength sets how the ball leaves the wire (skill shot: the lit record)
+      exitVelocity: (g) => { const k = Math.max(0, Math.min(1, (g.lastLaunchPower - 0.6) / 0.4)); return k < 0.5 ? [-200, 120] : [180, 160]; },
     },
   ],
 
@@ -216,10 +211,10 @@ const table = {
       image: 'assets/music-stage.jpg',
       hide: ['walls', 'slings', 'bumpers', 'ramps', 'lanes', 'standups', 'saucerHole', 'plunger', 'labels', 'posts', 'drops'],
       anchors: { launch: [644, 1290, 692, 1384] },
-      // cut-outs of raised art: the guitar neck (balls roll under it) and the strings over the lane by the sax
+      // cut-outs of raised art: the guitar neck and the strings (balls roll under them, over the flat sax and guitar body)
       overlays: [
-        { image: 'assets/music/over-neck.png', x: 438, y: 516, w: 152, h: 190 },
-        { image: 'assets/music/over-strings.png', x: 284, y: 620, w: 162, h: 140 },
+        { image: 'assets/music/over-neck.png', x: 414, y: 516, w: 176, h: 270, shadow: { dx: -7, dy: 12, blur: 7, alpha: 0.6 } },
+        { image: 'assets/music/over-strings.png', x: 190, y: 570, w: 366, h: 260, shadow: { dx: -6, dy: 11, blur: 5, alpha: 0.7 } },
       ],
     },
     ball: { light: '#ffffff', mid: '#c9c2b8', dark: '#3a2e2a', tint: 'rgba(255,180,90,0.22)' },
@@ -253,7 +248,7 @@ const table = {
       coachAim: { he: 'כוונו לגיטרה (פליפר שמאלי) ולפדל (פליפר ימני). השורה למעלה אומרת מה המטרה הבאה', en: 'SHOOT THE GUITAR AND THE PEDAL' },
       help: `
         <div><b>פליפרים</b> נגיעה בחצי השמאלי או הימני של המסך (אפשר את שניהם יחד)</div>
-        <div><b>שיגור</b> החזקה על <bdi>LAUNCH</bdi> ושחרור. הכדור עולה במסילה, מקיף את התקליטים ונופל מהוו. כוח השיגור בוחר תקליט, והתקליט המהבהב הוא <bdi>Skill Shot</bdi></div>
+        <div><b>שיגור</b> החזקה על <bdi>LAUNCH</bdi> ושחרור. הכדור עולה במסילה, מקיף את התקליטים ונופל מהוו. שיגור חלש פוגע ב-<bdi>JAZZ</bdi> וחזק ב-<bdi>POP</bdi>, והתקליט המהבהב הוא <bdi>Skill Shot</bdi></div>
         <div><b><bdi>Nudge</bdi></b> החלקה מהירה של אצבע כלפי מעלה. יותר מדי מוביל ל-<bdi>TILT</bdi></div>
         <div><b>הרמפות</b> <bdi><b>GUITAR</b></bdi> מהפליפר השמאלי: לתוך גוף הגיטרה, במעלה הצוואר, סביב המסילה ואל התקליטים. <bdi><b>WAH-WAH</b></bdi> מהפליפר הימני: במעלה הפדל ובמורד מיתרי הגיטרה אל המסלול הימני</div>
         <div><b>המסע</b>

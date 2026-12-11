@@ -32,8 +32,9 @@ ok(s.stage === 'band', 'three ramps: soundcheck complete -> band');
 hit(g, 'sax'); hit(g, 'drums'); ok(s.band.sax && s.band.drums && s.stage === 'band', 'sax and drums join the band');
 chord(g); ok(s.band.keys && g.multiplier === 2, 'full chord: keys join, multiplier 2X');
 ride(g, 'guitar', 6); ok(s.stage === 'lock' && s.lockLit, 'guitar joins: full band -> lock lit');
-ride(g, 'guitar', 6); ok(s.locks === 1, 'GUITAR drops BACKSTAGE into the amp and locks');
-ok(g.balls.some((b) => b.mode !== 'gone'), 'a new ball is served after the lock');
+{ let launched = 0; g.on((t) => { if (t === 'launch') launched++; });
+  ride(g, 'guitar', 6); ok(s.locks === 1, 'GUITAR drops BACKSTAGE into the amp and locks');
+  ok(launched >= 1, 'a new ball is served (and auto-launched) after the lock'); }
 step(g, 3); ride(g, 'guitar', 6); ok(s.locks === 2, 'second lock');
 step(g, 3); shoot(g, 'guitar');
 { let most = 0; for (let i = 0; i < 10 * 120; i++) { g.update(1 / 120); most = Math.max(most, g.balls.filter((b) => b.mode !== 'gone' && b.mode !== 'plunger').length); }
@@ -79,7 +80,7 @@ g = fresh(); s = g.rules;
   ok(s.stats.golds === 2 && g.score - sc >= 5000, '...or pays a bonus when it is lit'); }
 
 // skill shot: plunger strength picks the record; the lit one scores
-for (const [charge, rec] of [[0.68, 0], [0.82, 1], [0.95, 2]]) {
+for (const [charge, rec] of [[0.72, 1], [0.92, 2]]) {
   g = fresh(); s = g.rules; g.balls = []; g.serveBall(); s.skillRec = rec; s.skillArmed = true;
   g.setPlunger(true); for (let i = 0; i < Math.round(charge * 0.9 * 120); i++) g.update(1 / 120); g.setPlunger(false);
   step(g, 5); ok(s.stats.skill === 1, `skill shot: power ${charge} hits ${['ROCK', 'JAZZ', 'POP'][rec]}`);
