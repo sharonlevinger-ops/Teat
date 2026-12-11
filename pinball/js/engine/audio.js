@@ -1,5 +1,5 @@
 // Tiny synthesized sound effects (no audio files). Unlocked on first touch.
-// profile: 'classic' (Dragon & Castle) or 'cyber' (Neon Grid) picks the effect set and the music.
+// profile: 'classic' (Dragon & Castle), 'cyber' (Neon Grid) or 'band' (Music Stage) picks the effect set and the music.
 export class Sfx {
   constructor() { this.ctx = null; this.enabled = true; this.musicOn = true; }
 
@@ -63,8 +63,9 @@ export class Sfx {
     src.connect(f); f.connect(g); g.connect(this.master);
     src.start();
   }
-  play(name) {
+  play(name, d) {
     if (this.profile === 'cyber') { this._playCyber(name); return; }
+    if (this.profile === 'band') { this._playBand(name, d); return; }
     switch (name) {
       case 'flipper': this._noise(0.05, 0.35, 900); this._tone('square', 120, 60, 0.05, 0.08); break;
       case 'bumper': this._tone('triangle', 520, 180, 0.12, 0.35); this._noise(0.04, 0.2, 2500); break;
@@ -82,6 +83,60 @@ export class Sfx {
       case 'wall': this._noise(0.03, 0.08, 1200); break;
       case 'clack': this._noise(0.04, 0.25, 3200); this._tone('square', 900, 500, 0.03, 0.06); break; // ball onto a ramp
       case 'land': this._tone('sine', 120, 60, 0.12, 0.3, 0.02); this._noise(0.05, 0.18, 700); break;  // ball drops back onto the playfield
+    }
+  }
+
+  // A filtered note on the effects bus (guitar plucks, brass, keys for the 'band' set).
+  _fx(type, f, dur, vol, { delay = 0, cutoff = 2000, q = 1, f1 = null, attack = 0.004 } = {}) {
+    if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain(), fl = this.ctx.createBiquadFilter();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    fl.type = 'lowpass'; fl.Q.value = q;
+    fl.frequency.setValueAtTime(cutoff, t); fl.frequency.exponentialRampToValueAtTime(Math.max(200, cutoff * 0.3), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(fl); fl.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  // Music set (Music Stage): every hit is an instrument. The records play a chord stab each,
+  // the keys play a pentatonic note by position, slings are snares, the band targets are sax and drums.
+  _playBand(name, d = {}) {
+    const id = d?.id || '';
+    switch (name) {
+      case 'flipper': this._noise(0.03, 0.28, 1300); this._fx('sawtooth', 82.4, 0.05, 0.07, { cutoff: 600 }); break; // muted chuck
+      case 'bumper': {
+        // rock: power chord stab | jazz: vibraphone | pop: synth pluck
+        if (id === 'rock') { for (const f of [164.8, 246.9, 329.6]) this._fx('sawtooth', f, 0.22, 0.07, { cutoff: 1800, q: 2 }); this._noise(0.03, 0.1, 2500); }
+        else if (id === 'jazz') { this._fx('sine', 880, 0.5, 0.16); this._fx('sine', 2640, 0.25, 0.05); this._fx('sine', 1318.5, 0.4, 0.06, { delay: 0.02 }); }
+        else { this._fx('square', 1046.5, 0.12, 0.08, { cutoff: 3500 }); this._fx('square', 1568, 0.1, 0.05, { delay: 0.06, cutoff: 3500 }); }
+        break;
+      }
+      case 'sling': this._noise(0.09, 0.32, 1900); this._fx('triangle', 220, 0.06, 0.1, { f1: 140 }); break; // snare
+      case 'drop': this._fx('sine', 160, 0.2, 0.3, { f1: 70 }); break;
+      case 'standup':
+        if (id === 'drums') { this._fx('sine', 170, 0.25, 0.4, { f1: 80 }); this._fx('sine', 120, 0.3, 0.3, { f1: 60, delay: 0.09 }); this._noise(0.05, 0.15, 900); }
+        else { this._fx('sawtooth', 311, 0.28, 0.12, { cutoff: 1400, q: 3, attack: 0.03 }); this._fx('sawtooth', 392, 0.24, 0.1, { cutoff: 1600, q: 3, attack: 0.03, delay: 0.12 }); } // sax blip
+        break;
+      case 'lane': {
+        // keys: C D E G A (pentatonic) by key; the bonus rows (no id) climb the same scale
+        const scale = [523.3, 587.3, 659.3, 784, 880], i = /^K(\d)$/.test(id) ? +id[1] - 1 : (this._laneStep = ((this._laneStep ?? -1) + 1) % 5);
+        this._fx('triangle', scale[i], 0.45, 0.16, { cutoff: 4000 }); this._fx('sine', scale[i] * 2, 0.25, 0.05);
+        break;
+      }
+      case 'launch': this._fx('sawtooth', 82.4, 0.35, 0.12, { f1: 330, cutoff: 1500, q: 3 }); this._noise(0.15, 0.15, 900); break; // guitar slide
+      case 'ramp': [329.6, 392, 493.9, 659.3].forEach((f, i) => this._fx('sawtooth', f, 0.16, 0.08, { delay: i * 0.06, cutoff: 2600, q: 2 })); break;
+      case 'saucer': this._fx('sine', 82.4, 0.4, 0.4, { f1: 60 }); break;
+      case 'big': [[261.6, 329.6, 392], [349.2, 440, 523.3]].forEach((ch, k) => ch.forEach((f) => this._fx('sawtooth', f, 0.3, 0.06, { delay: k * 0.16, cutoff: 2200, q: 2, attack: 0.02 }))); break; // brass hit
+      case 'drain': [[311, 293.7], [293.7, 277.2], [277.2, 207.7]].forEach(([a, b], i) => this._fx('sawtooth', a, i === 2 ? 0.8 : 0.3, 0.12, { f1: b, delay: i * 0.34, cutoff: 900, q: 4, attack: 0.04 })); break; // sad trombone
+      case 'nudge': this._noise(0.08, 0.3, 200); break;
+      case 'tilt': this._fx('sawtooth', 110, 0.9, 0.18, { cutoff: 3000, q: 8 }); this._fx('square', 116.5, 0.9, 0.08); break; // feedback
+      case 'wall': this._noise(0.025, 0.07, 1500); break;
+      case 'clack': this._noise(0.03, 0.22, 4200); this._fx('square', 1800, 0.03, 0.04); break; // rim click
+      case 'land': this._fx('sine', 130, 0.14, 0.32, { f1: 45, delay: 0.02 }); break; // kick
     }
   }
 
@@ -211,9 +266,35 @@ export class Sfx {
       this._step++;
     }
   }
+  // Funk-rock groove in E minor (Em7 - A7 - Cmaj7 - B7): syncopated bass, drums, electric piano;
+  // a guitar lick on top in multiball and a faster, brighter band in World Tour.
+  _scheduleBand() {
+    const I = this.intensity || 0;
+    const bpm = [96, 112, 126][I], step = 60 / bpm / 4; // sixteenth notes
+    const roots = [82.41, 110, 65.41, 61.74];
+    const chords = [[329.6, 392, 493.9, 587.3], [277.2, 329.6, 392, 554.4], [329.6, 392, 493.9, 523.3], [311.1, 370, 440, 493.9]];
+    const bass = [0, -1, -1, 1, -1, -1, 0, -1, 2, -1, 0, -1, -1, 1, -1, 3]; // 0 root, 1 octave, 2 fifth, 3 seventh
+    const lick = [659.3, 587.3, 493.9, 587.3, 440, 493.9, 392, 329.6];
+    while (this._next < this.ctx.currentTime + 0.15) {
+      const t = this._next, i = this._step % 16, bar = Math.floor(this._step / 16) % 4;
+      const bn = bass[i];
+      if (bn >= 0) this._synth('sawtooth', roots[bar] * [1, 2, 1.5, 1.782][bn], t, step * 1.6, 0.12, 500 + I * 150, 5);
+      if (i === 0 || i === 10 || (I > 0 && i === 7)) this._kick(t, 0.36);
+      if (i === 4 || i === 12) this._snare(t, I > 0 ? 0.18 : 0.12);
+      if (i % 2 === 0) this._hat(t, i % 4 === 2 ? 0.07 : 0.04);
+      if (I > 0 && i % 2 === 1) this._hat(t, 0.03);
+      // electric piano: chord on the off-beats (stabs)
+      if (i === 2 || i === 6 || i === 11 || (I === 0 && i === 14)) for (const f of chords[bar]) this._synth('triangle', f, t, step * 1.8, 0.02, 2600, 1);
+      if (i === 0) for (const f of chords[bar]) this._synth('sine', f / 2, t, step * 15, 0.02, 1200, 1); // pad
+      if (I > 0 && i % 2 === 0) { const k = (this._step >> 1) % 8; if (I === 2 || bar % 2 === 1) this._synth('square', lick[k] * (I === 2 ? 2 : 1), t, step * 1.6, 0.022, 3000, 2); }
+      this._next += step;
+      this._step++;
+    }
+  }
   _schedule() {
     if (!this.musicBus || this.ctx.state !== 'running' || this.musicPaused) return;
     if (this.profile === 'cyber') { this._scheduleCyber(); return; }
+    if (this.profile === 'band') { this._scheduleBand(); return; }
     const I = this.intensity || 0;
     const bpm = [92, 124, 140][I], step = 60 / bpm / 2; // eighth notes
     // D minor: Dm - Bb - C - A

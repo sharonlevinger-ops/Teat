@@ -7,8 +7,9 @@ import { storage } from './engine/storage.js';
 import dragonCastle from './tables/dragon-castle.js';
 import dragonCastleClassic from './tables/dragon-castle-classic.js';
 import neonGrid from './tables/neon-grid.js';
+import musicStage from './tables/music-stage.js';
 
-const TABLES = { [dragonCastle.id]: dragonCastle, [dragonCastleClassic.id]: dragonCastleClassic, [neonGrid.id]: neonGrid };
+const TABLES = { [dragonCastle.id]: dragonCastle, [dragonCastleClassic.id]: dragonCastleClassic, [neonGrid.id]: neonGrid, [musicStage.id]: musicStage };
 // ?table=<id>, or the page's own <html data-table="..."> (each game has its own page)
 const table = TABLES[new URLSearchParams(location.search).get('table')] || TABLES[document.documentElement.dataset.table] || dragonCastle;
 // what the menus and the announcer say for this table (Dragon & Castle's words by default)
@@ -320,11 +321,11 @@ game.on((type, d) => {
       sfx.play('flipper');
       if (coach?.step === 'flip') { coach.seen.add(d.side); if (coach.seen.size === 2) coachShow('aim'); }
       break;
-    case 'bumper': sfx.play('bumper'); break;
+    case 'bumper': sfx.play('bumper', d); break;
     case 'sling': sfx.play('sling'); break;
     case 'dropTarget': sfx.play('drop'); break;
-    case 'standup': sfx.play('standup'); break;
-    case 'lane': sfx.play('lane'); break;
+    case 'standup': sfx.play('standup', d); break;
+    case 'lane': sfx.play('lane', d); break;
     case 'launch':
       sfx.play('launch');
       if (game.ballSave >= game.ballSaveSeconds - 0.1) showMessage(`BALL SAVE ${game.ballSaveSeconds}s`, false, 1.4);
