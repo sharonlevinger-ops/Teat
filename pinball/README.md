@@ -17,7 +17,7 @@ Create `js/tables/<name>.js` exporting the same shape (walls, flippers, bumpers,
 register it in `TABLES` in `js/main.js`, and open `index.html?table=<id>`.
 
 ## Tests
-`node tests/rules.mjs` (rules/engine, deterministic) · `node tests/ui.cjs` (Playwright, real page) ·
+`node tests/run-all.mjs` (every suite; `--qa` adds the AI games) · `node tests/engine.mjs` (physics, flippers & input, reset, state machine; all tables) · `node tests/physics.mjs` (ramp/flipper/plunger regressions) · `node tests/rules.mjs` (rules/engine, deterministic) · `node tests/ui.cjs` (Playwright, real page) ·
 `node tests/qa.mjs` (40 AI games: stuck/escape/tunnel detection) · `node tests/ramps.mjs` (ramp ride metrics).
 
 ## Controls

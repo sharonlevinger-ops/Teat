@@ -1,5 +1,5 @@
 // App wiring: picks a table, connects engine, renderer, input, HUD and overlays.
-import { Game } from './engine/game.js';
+import { Game, frameDelta } from './engine/game.js';
 import { Renderer } from './engine/renderer.js';
 import { Input } from './engine/input.js';
 import { Sfx } from './engine/audio.js';
@@ -583,7 +583,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && gam
 // ---------- loop ----------
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = frameDelta(now, last);
   last = now;
   if (game.state === 'playing') { game.update(dt); if (!game.paused) { checkDaily(dt); coachTick(dt); } }
   // rolling rumble follows the fastest ball riding a ramp

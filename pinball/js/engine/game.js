@@ -7,6 +7,14 @@ import { storage } from './storage.js';
 const SIM_DT = 1 / 240;
 const SUBSTEPS = 3;
 
+/** Seconds between two animation-frame timestamps (ms), as the game loop feeds Game.update:
+ *  clamped to [0, 0.05] (a stalled or hidden tab doesn't fast-forward), 0 for a timestamp that
+ *  goes backwards or isn't a number. */
+export function frameDelta(now, last) {
+  const dt = (now - last) / 1000;
+  return dt > 0 ? Math.min(0.05, dt) : 0;
+}
+
 export class Game {
   /**
    * @param table  table definition (js/tables/*.js)
@@ -327,7 +335,7 @@ export class Game {
 
   // ---------- simulation ----------
   update(frameDt) {
-    if (this.paused) return;
+    if (this.paused || !(frameDt > 0) || !Number.isFinite(frameDt)) return; // negative / NaN / Infinity / zero frame: nothing to simulate
     this._acc += Math.min(frameDt, 0.05);
     while (this._acc >= SIM_DT) {
       this._tick(SIM_DT);
