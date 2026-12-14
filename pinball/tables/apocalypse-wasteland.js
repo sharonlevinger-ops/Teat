@@ -81,7 +81,13 @@ function build(b) {
   b.bumper('barrel3', 427, 584, 16);   // small radiation sign
 
   // biohazard standup targets
-  for (const [id, pts] of Object.entries(BIO)) b.targetShape(id, pts);
+  // bio1/bio2 are standups; bio3 sits in the centre lane in front of the WARNING
+  // drops, so it is a roll-over target: a solid one there sealed the lane and
+  // made the drops and the skull mouth unreachable.
+  for (const [id, pts] of Object.entries(BIO)) {
+    if (id === 'bio3') { const r = b.rollover(id, 351, 692, 16); r.pts = pts; r.lit = false; }
+    else b.targetShape(id, pts);
+  }
 
   // ruined buildings
   for (const [id, pts] of Object.entries(BUILDINGS)) b.block(id, pts);
@@ -93,7 +99,7 @@ function build(b) {
   // glance in instead of bouncing off, plus a
   // gentle aim assist for shots that are already almost on target
   b.ramp('industrial', { lip: { x: 249, y: 691, axis: [-0.61, -0.79], width: 72 }, funnel: { plus: [299, 703] }, assist: { range: 170, cone: 0.32, rate: 2.2 }, path: LEFT_RAMP, minSpeed: 700, speed: 1500, exitSpeed: 480 });
-  b.wall([[221, 713], [228, 763]], { style: 'none', e: 0.3, metal: true });   // left rail down to the radiation box
+  b.wall([[221, 713], [245, 763]], { style: 'none', e: 0.3, metal: true });   // left rail down to the radiation box's peak (no V-pocket)
   b.ramp('highway', { lip: { x: 468, y: 646, axis: [0.47, -0.88], width: 72 }, funnel: { plus: [497, 703] }, assist: { range: 170, cone: 0.32, rate: 2.2 }, path: RIGHT_RAMP, minSpeed: 700, speed: 1800, exitSpeed: 760 });
 
   // rollovers (the orange slots) + statue kickback
@@ -168,28 +174,7 @@ const rules = {
         }
         break;
       }
-      case 'target': {
-        g.addScore(25000); S.bio++;
-        if (!el.lit) {
-          el.lit = true; g.sfx.play('targetLit');
-          const bios = BIO_IDS.map((id) => g.el[id]);
-          if (bios.every((t) => t.lit)) {
-            v.nuclearLevel++;
-            const pts = g.addScore(1_000_000 + 250_000 * (v.nuclearLevel - 1), ball);
-            g.stat('jackpots');
-            g.sfx.play('jackpot'); g.flash('#b6ff3a', 0.5); g.shake(12); g.hitStop(0.1); g.haptic('heavy');
-            g.lightshow('nuclear', 2.4);
-            g.sparks(ball.x, ball.y, '#d6ff4a', 30, 420);
-            g.message(['NUCLEAR JACKPOT', fmt(pts)], 2.6, { blink: true, prio: 6, color: '#d6ff4a' });
-            bios.forEach((t) => (t.lit = false));
-            if (!v.multiball && !v.meltdownReady) {
-              v.meltdownReady = true;
-              g.after(2.7, () => g.message(['MELTDOWN READY', 'SHOOT THE SKULL'], 2.2, { prio: 4 }));
-            }
-          }
-        }
-        break;
-      }
+      case 'target': bioHit(g, el, ball); break;
       case 'block':
         if (el.id === 'skull') {
           g.addScore(2500); v.eye = Math.max(v.eye, 0.7);
@@ -219,7 +204,8 @@ const rules = {
 
   rollover(g, s, b) {
     const v = g.vars;
-    if (s.id === 'inL' || s.id === 'inR') g.addScore(5000);
+    if (s.id === 'bio3') bioHit(g, s, b);
+    else if (s.id === 'inL' || s.id === 'inR') g.addScore(5000);
     else if (s.id === 'outL' || s.id === 'outR') g.addScore(25000);
     else if (s.id === 'kickback' && v.kickback && !g.tilted && b.vy > 0) {
       v.kickback = false;
@@ -304,6 +290,29 @@ const rules = {
 };
 
 function ejectFromMouth() { return { x: CX + 5 + (Math.random() - 0.5) * 10, y: 503, vx: (Math.random() - 0.5) * 360, vy: 430 }; }
+
+function bioHit(g, el, ball) {
+  const v = g.vars, S = v.stats;
+  g.addScore(25000); S.bio++;
+  if (!el.lit) {
+    el.lit = true; g.sfx.play('targetLit');
+    const bios = BIO_IDS.map((id) => g.el[id]);
+    if (bios.every((t) => t.lit)) {
+      v.nuclearLevel++;
+      const pts = g.addScore(1_000_000 + 250_000 * (v.nuclearLevel - 1), ball);
+      g.stat('jackpots');
+      g.sfx.play('jackpot'); g.flash('#b6ff3a', 0.5); g.shake(12); g.hitStop(0.1); g.haptic('heavy');
+      g.lightshow('nuclear', 2.4);
+      g.sparks(ball.x, ball.y, '#d6ff4a', 30, 420);
+      g.message(['NUCLEAR JACKPOT', fmt(pts)], 2.6, { blink: true, prio: 6, color: '#d6ff4a' });
+      bios.forEach((t) => (t.lit = false));
+      if (!v.multiball && !v.meltdownReady) {
+        v.meltdownReady = true;
+        g.after(2.7, () => g.message(['MELTDOWN READY', 'SHOOT THE SKULL'], 2.2, { prio: 4 }));
+      }
+    }
+  }
+}
 
 function tryResetDrops(g) {
   const v = g.vars;
