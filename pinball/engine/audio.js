@@ -117,7 +117,6 @@ export class Sfx {
       case 'tiltWarn': this.tone('square', 1500, 1500, 0.08, 0.12); this.tone('square', 1500, 1500, 0.08, 0.12, 0.12); break;
       case 'tilt': this.tone('sawtooth', 120, 40, 1.2, 0.25); this.tone('square', 1200, 1200, 0.5, 0.06); break;
       case 'rollover': this.tone('sine', 1500 * r, 1900, 0.06, 0.12); break;
-      case 'skull': this.tone('sawtooth', 70, 45, 0.7, 0.3); this.noise(0.6, 0.2, 250, 0.7, 0, 'lowpass'); break;
       case 'bonusTick': this.tone('square', 1046 + k * 40, 1046 + k * 40, 0.05, 0.1); break;
       case 'bonusTotal': [523, 659, 784].forEach((f, i) => this.tone('square', f, f, 0.2, 0.13, i * 0.1)); break;
       case 'highscore': [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => this.tone('square', f, f, 0.18, 0.13, i * 0.12)); break;
