@@ -22,19 +22,29 @@ const arc = (cx, cy, r, a0, a1, n = 14) => Array.from({ length: n + 1 }, (_, i) 
 const ngon = (x, y, r, n = 10) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2 - Math.PI / 2 + 0.2; return [x + Math.cos(a) * r, y + Math.sin(a) * r]; });
 
 const WATCH = { x: 352, y: 572, r: 56 };                 // the golden pocket watch
-const SCOOP = { x0: 327, x1: 377, y0: 630, y1: 662 };    // its open lid = Time Lock scoop
+const SCOOP = { x0: 330, x1: 374, y0: 632, y1: 662 };    // its open lid = Time Lock scoop
 const CRYSTAL = { x: 352, y: 326, r: 22 };               // crystal heart of the tree
-const PLANETS = { earth: [235, 515, 30], saturn: [482, 512, 29] };
+const PLANETS = { earth: [235, 515, 32], saturn: [482, 512, 30] };
+const SATURN_RING = { x: 482, y: 514, rx: 63, ry: 12 };   // the ring is solid too, so nothing passes through it
 const MOONS = { moon1: [348, 843], moon2: [408, 852], moon3: [293, 885], moon4: [453, 906], moon5: [272, 950], moon6: [330, 997] };
-const GUARDIANS = { gTL: [150, 372, 20], gTR: [566, 360, 20], gR: [552, 842, 14] };
+const GUARDIANS = { gTL: [157, 366, 22], gTR: [553, 352, 22] };
 // the left statue juts out of the rail: a sloped bump, so nothing can rest on it
 const STATUE_L = [[79, 700], [113, 742], [119, 790], [84, 832]];
+// the lower-right statue does the same on the right rail: it turns balls that
+// roll down the wall back toward the inlane instead of straight into the outlane
+const STATUE_R = [[LANE_X0, 805], [566, 832], [550, 870], [562, 912], [LANE_X0, 935]];
 const VORTEX = [[352, 1118, 2], [300, 1168, 3], [398, 1168, 4], [350, 1245, 5]];   // multiplier lamps (the spiral discs)
 
-// Two crossing wire orbits (the silver DNA rails in the art). Each one
-// returns the ball to the opposite inlane, feeding a flipper.
-const HELIX = [[190, 715], [160, 668], [132, 610], [118, 540], [128, 470], [165, 420], [235, 392], [352, 382], [470, 390], [548, 425], [590, 490], [594, 570], [582, 660], [566, 760], [552, 860], [545, 960]];
-const BRIDGE = [[500, 680], [530, 630], [565, 570], [590, 500], [570, 440], [510, 402], [420, 386], [352, 382], [260, 390], [180, 415], [135, 465], [118, 540], [122, 620], [128, 700], [134, 790], [138, 880], [140, 960]];
+// The two painted paths (traced from the art):
+//  ORBIT – the silver DNA wire. Starts where the wire meets the floor on the
+//          left, climbs the left rail, crosses over the tree, comes down the
+//          right rail, runs back across the low bridge in front of the watch and
+//          drops the ball down the left rail into the left inlane (by the moon).
+//  PATH  – the mossy stone walkway that rings Earth, the watch and Saturn:
+//          enter at its lower-right end, around behind the planets, out at the
+//          lower-left end toward the left flipper.
+const ORBIT = [[198, 780], [188, 730], [160, 680], [128, 630], [110, 580], [104, 520], [110, 465], [140, 425], [200, 400], [280, 390], [352, 388], [440, 392], [520, 410], [575, 450], [598, 510], [598, 560], [578, 605], [545, 652], [505, 688], [468, 710], [430, 732], [392, 750], [345, 760], [298, 754], [258, 736], [222, 712], [202, 735], [188, 790], [170, 860], [148, 920], [136, 962]];
+const PATH = [[470, 640], [500, 580], [527, 520], [538, 465], [508, 432], [440, 420], [352, 424], [262, 426], [196, 442], [156, 482], [156, 542], [190, 600], [230, 650], [260, 690], [276, 724]];
 
 function build(b) {
   // outer boundary: left rail, rounded top corners, shooter-lane outer wall
@@ -45,8 +55,8 @@ function build(b) {
 
   // inlane / outlane guides (mossy rails feeding the flippers)
   b.wall([[107, 990], [107, 1120], [226, 1188]], { style: 'none', e: 0.25, metal: true });
-  b.wall([[566, 990], [566, 1120], [470, 1188]], { style: 'none', e: 0.25, metal: true });
-  b.post('postL', 107, 990, 5); b.post('postR', 566, 990, 5);
+  b.wall([[569, 990], [569, 1120], [470, 1188]], { style: 'none', e: 0.25, metal: true });
+  b.post('postL', 107, 990, 5); b.post('postR', 569, 990, 5);
 
   // flippers (the art's ivory flippers with magenta trim)
   const fl = { len: 66, r0: 12, r1: 8, rest: 0.5, up: -0.46, upSpeed: 33, downSpeed: 21, e: 0.4, aim: [0.95, 1.95] };
@@ -59,42 +69,46 @@ function build(b) {
 
   // the golden pocket watch + its open lid (scoop) with two short guides
   b.block('watch', ngon(WATCH.x, WATCH.y, WATCH.r, 20), { e: 0.45 });
-  b.wall([[322, 614], [322, 668]], { style: 'none', e: 0.3, metal: true });
-  b.wall([[382, 614], [382, 668]], { style: 'none', e: 0.3, metal: true });
-  b.post(null, 322, 668, 4); b.post(null, 382, 668, 4);
+  // the open lid: its two halves are solid, the middle is the scoop
+  b.wall([[298, 647], [320, 632], [328, 666], [306, 662]], { closed: true, style: 'none', e: 0.35 });
+  b.wall([[406, 647], [384, 632], [376, 666], [398, 662]], { closed: true, style: 'none', e: 0.35 });
+  b.post(null, WATCH.x, 500, 11, { e: 0.4 });   // the watch's crown / bow
   b.hole('scoop', { x0: SCOOP.x0, x1: SCOOP.x1, y0: SCOOP.y0, y1: SCOOP.y1, open: true, holdX: WATCH.x, holdY: 646 });
 
   // pop bumpers: Earth, Saturn and the crystal heart of the tree
   for (const [id, [x, y, r]] of Object.entries(PLANETS)) b.bumper(id, x, y, r, 1000);
+  const R = SATURN_RING, ring = Array.from({ length: 16 }, (_, i) => { const a = i / 16 * Math.PI * 2 - Math.PI / 2 + 0.1; return [R.x + Math.cos(a) * R.rx, R.y + Math.sin(a) * R.ry]; });
+  b.block('saturnRing', ring, { e: 0.5 });
   b.bumper('crystal', CRYSTAL.x, CRYSTAL.y, CRYSTAL.r, 950);
 
   // garden guardians (statues): standup targets
   for (const [id, [x, y, r]] of Object.entries(GUARDIANS)) b.targetShape(id, ngon(x, y, r, 10));
   b.targetShape('gL', STATUE_L);
+  b.targetShape('gR', STATUE_R);
 
   // moon-phase inserts: roll-overs on the constellation
   for (const [id, [x, y]] of Object.entries(MOONS)) b.rollover(id, x, y, 16);
 
-  // wire orbits: Starlight Helix (left lip) and Celestial Bridge (right lip)
-  b.ramp('helix', { lip: { x: 212, y: 748, axis: [-0.55, -0.83], width: 68 }, assist: { range: 170, cone: 0.32, rate: 2.2 }, path: HELIX, minSpeed: 680, speed: 1700, exitSpeed: 560 });
-  b.ramp('bridge', { lip: { x: 476, y: 722, axis: [0.5, -0.866], width: 68 }, assist: { range: 170, cone: 0.32, rate: 2.2 }, path: BRIDGE, minSpeed: 680, speed: 1700, exitSpeed: 560 });
+  // Starlight Orbit (wire, left lip) and Garden Path (stone walkway, right lip)
+  b.ramp('orbit', { lip: { x: 204, y: 832, axis: [-0.36, -0.93], width: 70 }, assist: { range: 180, cone: 0.34, rate: 2.4 }, path: ORBIT, climb: 0.28, minSpeed: 650, speed: 1800, exitSpeed: 520 });
+  b.ramp('path', { lip: { x: 446, y: 700, axis: [0.45, -0.89], width: 70 }, assist: { range: 200, cone: 0.36, rate: 2.6 }, path: PATH, climb: 0.35, height: 0.35, minSpeed: 620, speed: 1300, exitSpeed: 480 });
 
   // lane roll-overs, the moon kickback (left) and the angel-wing save (right)
   b.rollover('outL', 86, 1050, 13);
   b.rollover('inL', 132, 1050, 13);
-  b.rollover('inR', 541, 1050, 13);
-  b.rollover('outR', 586, 1050, 13);
+  b.rollover('inR', 546, 1050, 13);
+  b.rollover('outR', 589, 1050, 13);
   b.rollover('kickL', 86, 1112, 14);
-  b.rollover('kickR', 586, 1112, 14);
+  b.rollover('kickR', 589, 1112, 14);
   // an outlane ball that was not kicked back disappears under the apron
   b.hole('drainL', { x0: 60, x1: 106, y0: 1172, y1: 1240, open: true });
-  b.hole('drainR', { x0: 567, x1: LANE_X0, y0: 1172, y1: 1240, open: true });
+  b.hole('drainR', { x0: 570, x1: LANE_X0, y0: 1172, y1: 1240, open: true });
 }
 
 // ---------------------------------------------------------------------------
 //  Rules
 // ---------------------------------------------------------------------------
-const MOON_IDS = Object.keys(MOONS), GUARD_IDS = [...Object.keys(GUARDIANS), 'gL'];
+const MOON_IDS = Object.keys(MOONS), GUARD_IDS = [...Object.keys(GUARDIANS), 'gL', 'gR'];
 const WATCH_PT = { x: WATCH.x, y: WATCH.y };
 const MAX_MULT = 5;
 const LOCK_HITS = 3;
@@ -139,6 +153,10 @@ const rules = {
       case 'sling': g.addScore(1010); break;
       case 'target': guardianHit(g, el, ball); break;
       case 'block':
+        if (el.id === 'saturnRing') {
+          g.addScore(3000); S.pops++; g.el.saturn.flash = 1; g.sfx.play('bumper');
+          break;
+        }
         if (el.id === 'watch') {
           g.addScore(5000); S.watch++;
           if (speed > 900) { g.shake(Math.min(6, speed / 300)); g.hitStop(0.03); g.haptic('light'); }
@@ -162,7 +180,7 @@ const rules = {
     if (s.id === 'outL' || s.id === 'outR') { g.addScore(25000); return; }
     if (b.vy <= 0 || g.tilted) return;
     if (s.id === 'kickL' && v.kickL) { v.kickL = false; kick(g, b, 'MOON KICKBACK', '#c9d8ff', 86); }
-    else if (s.id === 'kickR' && v.kickR) { v.kickR = false; kick(g, b, 'ANGEL SAVE', '#ffb7f0', 586); }
+    else if (s.id === 'kickR' && v.kickR) { v.kickR = false; kick(g, b, 'ANGEL SAVE', '#ffb7f0', 589); }
   },
 
   hole(g, hole, b) {
@@ -198,10 +216,10 @@ const rules = {
   rampComplete(g, r, b) {
     const v = g.vars;
     v.stats.ramps++; g.stat('ramps'); v.rampCount++;
-    const pts = g.addScore(r.id === 'bridge' ? 100000 : 75000, b);
+    const pts = g.addScore(r.id === 'orbit' ? 100000 : 75000, b);
     g.sfx.play('rampDone');
     if (v.multiball) { v.jackpot += 250_000; g.popup(b.x, b.y - 30, 'JACKPOT +250K', { color: '#ffd27a', size: 18 }); }
-    // STARLIGHT COMBO: alternate Helix <-> Bridge within 5 seconds
+    // STARLIGHT COMBO: alternate Orbit <-> Garden Path within 5 seconds
     if (v.combo.last && v.combo.last !== r.id && g.time - v.combo.t < 5) {
       v.combo.n++;
       const c = g.addScore(250000 * v.combo.n);
@@ -211,10 +229,10 @@ const rules = {
       g.message(['STARLIGHT COMBO x' + (v.combo.n + 1), fmt(c)], 2, { prio: 5, color: '#9fe8ff' });
     } else {
       v.combo.n = 0;
-      g.message([r.id === 'bridge' ? 'CELESTIAL BRIDGE' : 'STARLIGHT HELIX', fmt(pts)], 1.4, { prio: 2 });
+      g.message([r.id === 'orbit' ? 'STARLIGHT ORBIT' : 'GARDEN PATH', fmt(pts)], 1.4, { prio: 2 });
     }
     v.combo.last = r.id; v.combo.t = g.time;
-    v.comboLit = r.id === 'bridge' ? 'helix' : 'bridge';
+    v.comboLit = r.id === 'orbit' ? 'path' : 'orbit';
     if (v.rampCount % 6 === 0) raiseMult(g, 'ORBIT MASTER');
   },
 
@@ -329,16 +347,16 @@ function startMultiball(g, b, hole) {
 //  Artwork: the image + light/animation overlays
 // ---------------------------------------------------------------------------
 const ARROWS = {
-  helix: { x: 262, y: 800, to: [214, 750] },
+  orbit: { x: 252, y: 905, to: [205, 835] },
   center: { x: 352, y: 760, to: [352, 680] },
-  bridge: { x: 440, y: 790, to: [476, 724] },
+  path: { x: 415, y: 790, to: [446, 705] },
 };
 for (const a of Object.values(ARROWS)) a.ang = Math.atan2(a.to[1] - a.y, a.to[0] - a.x);
 
 const LAMPS = [
-  ...Object.values(MOONS), ...Object.values(GUARDIANS).map(([x, y]) => [x, y]), [112, 768], ...VORTEX.map(([x, y]) => [x, y]),
-  ...Object.values(PLANETS).map(([x, y]) => [x, y]), [CRYSTAL.x, CRYSTAL.y], [WATCH.x, WATCH.y], [125, 975], [555, 975],
-  [86, 1050], [132, 1050], [541, 1050], [586, 1050], [212, 748], [476, 722], ...Object.values(ARROWS).map((a) => [a.x, a.y]),
+  ...Object.values(MOONS), ...Object.values(GUARDIANS).map(([x, y]) => [x, y]), [112, 768], [570, 870], ...VORTEX.map(([x, y]) => [x, y]),
+  ...Object.values(PLANETS).map(([x, y]) => [x, y]), [CRYSTAL.x, CRYSTAL.y], [WATCH.x, WATCH.y],
+  [86, 1050], [132, 1050], [546, 1050], [589, 1050], [204, 832], [446, 700], ...Object.values(ARROWS).map((a) => [a.x, a.y]),
   [175, 553], [588, 428], [352, 420], [260, 640], [450, 640],
 ];
 const SHOW_COL = { eclipse: '200,230,255', multiball: '255,210,120', jackpot: '255,200,90', combo: '140,230,255', mult: '110,245,225', watch: '255,200,110', moon: '220,230,255', garden: '170,255,160', bonus: '180,220,255' };
@@ -382,9 +400,9 @@ function hints(g, t) {
   if (v.multiball) out.center = ['255,210,110', fast, 'JACKPOT'];
   else if (v.lockLit) out.center = ['255,210,110', fast, 'LOCK ' + (v.locks + 1)];
   else out.center = ['255,210,110', slow * 0.6, (LOCK_HITS - v.watchHits) + ' TO LOCK'];
-  for (const id of ['helix', 'bridge']) {
-    const rgb = id === 'bridge' ? '255,170,240' : '140,230,255';
-    out[id] = v.comboLit === id ? [rgb, fast, 'COMBO'] : [rgb, 0.14 + 0.08 * Math.sin(t * 2 + (id === 'bridge' ? 2 : 0)), ''];
+  for (const id of ['orbit', 'path']) {
+    const rgb = id === 'path' ? '170,255,160' : '140,230,255';
+    out[id] = v.comboLit === id ? [rgb, fast, 'COMBO'] : [rgb, 0.14 + 0.08 * Math.sin(t * 2 + (id === 'path' ? 2 : 0)), ''];
   }
   return out;
 }
@@ -400,7 +418,8 @@ function drawDynamic(ctx, g, t) {
 
   // pocket watch: golden aura, brighter when the lock is lit / multiball
   const wa = v.multiball ? 0.55 + 0.35 * Math.sin(t * 10) : v.lockLit ? 0.45 + 0.3 * Math.sin(t * 6) : 0.12 + 0.05 * Math.sin(t * 2);
-  glow(ctx, WATCH.x, WATCH.y, 95, '255,200,110', wa);
+  glow(ctx, WATCH.x, WATCH.y, 95, '255,200,110', wa + el.watch.flash * 0.7);
+  if (el.watch.flash > 0.05) { ctx.strokeStyle = `rgba(255,220,150,${el.watch.flash})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(WATCH.x, WATCH.y, WATCH.r + 4 + (1 - el.watch.flash) * 16, 0, 7); ctx.stroke(); }
   glow(ctx, WATCH.x, 648, 40, '255,220,140', v.lockLit || v.multiball ? 0.6 + 0.3 * Math.sin(t * 8) : 0.08);
   // lock lamps on the lid
   for (let i = 0; i < 3; i++) {
@@ -439,7 +458,7 @@ function drawDynamic(ctx, g, t) {
   for (const r of g.builder.ramps) {
     const s = r.sensor, mx = (s.ax + s.bx) / 2, my = (s.ay + s.by) / 2;
     const on = v.comboLit === r.id && Math.sin(t * 10) > -0.2;
-    glow(ctx, mx, my, 40, r.id === 'bridge' ? '255,170,240' : '140,230,255', on ? 0.85 : r.flash * 0.8);
+    glow(ctx, mx, my, 40, r.id === 'path' ? '170,255,160' : '140,230,255', on ? 0.85 : r.flash * 0.8);
   }
   // multiplier vortex discs: reached = solid, next one pulses
   for (const [x, y, m] of VORTEX) {
@@ -448,8 +467,6 @@ function drawDynamic(ctx, g, t) {
     glow(ctx, x, y, 34, '110,245,225', a);
   }
   // kickback / save crescent moons
-  glow(ctx, 125, 975, 34, '200,220,255', v.kickL ? 0.55 + 0.25 * Math.sin(t * 4) : 0.04);
-  glow(ctx, 555, 975, 34, '255,170,240', v.kickR ? 0.55 + 0.25 * Math.sin(t * 4) : 0.04);
   glow(ctx, 100, 1000, 12, '255,120,60', v.kickL ? 0.8 : 0.1);
   glow(ctx, 575, 1005, 12, '255,120,60', v.kickR ? 0.8 : 0.1);
   for (const id of ['outL', 'inL', 'inR', 'outR']) glow(ctx, el[id].x, el[id].y, 20, '255,230,170', el[id].flash);
@@ -479,7 +496,7 @@ function drawDynamic(ctx, g, t) {
   pill(ctx, 86, 1160, 16, 70, 'KICKBACK', '190,215,255', v.kickL && play, t);
   const saveLeft = g.ballSaveUntil - g.time;
   const rOn = (v.kickR || saveLeft > 0) && play;
-  pill(ctx, 586, 1160, 16, 70, saveLeft > 0 ? 'SAVE ' + Math.ceil(saveLeft) : 'ANGEL', '255,160,240', rOn, t);
+  pill(ctx, 589, 1160, 16, 70, saveLeft > 0 ? 'SAVE ' + Math.ceil(saveLeft) : 'ANGEL', '255,160,240', rOn, t);
 
   // plunger
   const P = g.table.plunger, py = P.restY + g.plunger.pull * P.maxPull;
@@ -563,7 +580,8 @@ export default {
   rulesSheet: [
     ['Time Lock / Cosmic Multiball', '3 פגיעות בשעון הכיס מדליקות TIME LOCK. ירייה לתוך המכסה הפתוח של השעון נועלת כדור (500,000). הנעילה השלישית מפעילה COSMIC MULTIBALL עם 3 כדורים.'],
     ['Time Jackpot', 'בזמן Multiball כל כדור לשעון = TIME JACKPOT ‏(1,500,000+). כל מסילה במולטיבול מוסיפה 250,000 לג׳קפוט.'],
-    ['Starlight Combo', 'Starlight Helix (שמאל) ← → Celestial Bridge (ימין) ברצף בתוך 5 שניות. החץ של המסילה הבאה מהבהב COMBO.'],
+    ['Starlight Orbit / Garden Path', 'מסילת התיל הכסופה (כניסה משמאל, בתחתית המסילה): הכדור עולה בצד שמאל, עובר מעל העץ, יורד בצד ימין, חוצה את הגשר מול השעון ונוחת ב-inlane השמאלי. שביל האבן (כניסה מימין): מקיף את כדור הארץ, השעון ושבתאי ויוצא לכיוון הפליפר השמאלי.'],
+    ['Starlight Combo', 'Orbit ← → Garden Path ברצף בתוך 5 שניות. החץ של המסלול הבא מהבהב COMBO.'],
     ['Full Moon / Eclipse Jackpot', 'גלגלו מעל 6 מופעי הירח בקונסטלציה. ירח מלא = +1X למכפיל ומדליק ECLIPSE JACKPOT ‏(1,000,000+) בגביש שבראש עץ החיים.'],
     ['Garden Guardians', 'פגעו ב-4 הפסלים (שומרי הגן). כולם = GARDEN AWAKENED: ‏+1X למכפיל ומדליק מחדש Kickback ו-Angel Save.'],
     ['Multiplier', 'המכפיל עולה עד 5X: ירח מלא, שומרי הגן וכל 6 מסילות. עיגולי המערבולת בין הפליפרים מראים אותו. בונוס הגן בסוף הכדור מוכפל בו.'],

@@ -316,7 +316,7 @@ export class Game {
         const p = pointAt(r.path, Math.max(0, rd.s));
         const k = Math.exp(-Math.max(0, rd.s) / 35);          // entry offset fades out over ~35 units
         b.x = p.x + rd.ox * k; b.y = p.y + rd.oy * k; b.roll += Math.abs(rd.v) * dt / b.r;
-        b.z = Math.sin(Math.PI * clamp(rd.s / r.path.length, 0, 1));
+        b.z = Math.sin(Math.PI * clamp(rd.s / r.path.length, 0, 1)) * (r.height ?? 1);   // low ramps (e.g. a stone path) lift the ball less
         if (rd.s <= 0) {
           // not enough speed: rolls back down out of the entrance
           b.ride = null; b.z = 0;
