@@ -117,10 +117,13 @@ function showPanel(id, { push = false, light = false } = {}) {
 function back() { const prev = stack.pop(); showPanel(prev || null); }
 
 function refreshMenu() {
-  const set = (id, on, label) => { $(id).classList.toggle('on', on); $(id).querySelector('b').textContent = label ?? (on ? 'פועל' : 'כבוי'); };
+  const set = (id, on, label) => {
+    const el = $(id); el.classList.toggle('on', on); el.querySelector('b').textContent = label ?? (on ? 'פועל' : 'כבוי');
+    if (label === undefined) { el.setAttribute('role', 'switch'); el.setAttribute('aria-checked', String(!!on)); }
+  };
   set('tgMusic', sfx.musicOn); set('tgSfx', sfx.enabled); set('tgHaptics', haptics.enabled); set('tgShake', input.motion);
   set('tgCam', true, CAMS[camIdx].label); set('tgCreator', creator);
-  $('hiText').textContent = game.highScore ? 'HIGH SCORE ' + fmt(game.highScore) : '';
+  $('hiText').textContent = game.highScore ? 'שיא אישי: ' + fmt(game.highScore) : '';
   $('pauseScore').textContent = fmt(game.score);
   $('btnEndPractice').classList.toggle('hidden', !game.practice);
   $('btnRestart').textContent = game.practice ? '↻ התחל אימון מחדש' : '↻ התחל מחדש';
@@ -200,7 +203,7 @@ tap($('btnExplainReset'), () => { progress.resetExplain(); toast('ההסברים
 
 // --- practice mode ---------------------------------------------------------------------
 const PT = table.practice?.targets || [];
-$('practiceList').innerHTML = PT.map((t, i) => `<button class="tcard" data-pi="${i}"><div><b>${t.name}</b><small>${t.hint || ''}</small></div><em>אימון</em></button>`).join('') || '<p class="note">אין יעדי אימון לשולחן הזה</p>';
+$('practiceList').innerHTML = PT.map((t, i) => `<button class="tcard" data-pi="${i}"><div><b>${t.name}</b></div><em class="side ${t.flipper === 'L' ? 'l' : 'r'}">${t.hint || ''}</em></button>`).join('') || '<p class="note">אין יעדי אימון לשולחן הזה</p>';
 tap($('practiceList'), (e) => {
   const b = e.target.closest('[data-pi]'); if (!b) return;
   showPanel(null); recorder.clear();
@@ -242,12 +245,12 @@ document.querySelectorAll('[data-open="progressPanel"]').forEach((b) => b.addEve
 
 // --- feel tuning -------------------------------------------------------------------------
 function renderTune() {
-  $('tuneList').innerHTML = TUNE_PARAMS.map((p) => `<label class="tune"><span>${p.label}</span><b id="tv-${p.k}" dir="ltr">${tune[p.k].toFixed(2)}</b>
-    <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${tune[p.k]}" data-k="${p.k}"></label>`).join('');
+  $('tuneList').innerHTML = TUNE_PARAMS.map((p) => `<label class="tune"><span>${p.label}</span><b id="tv-${p.k}" dir="ltr" class="${Math.abs(tune[p.k] - TUNE_DEFAULTS[p.k]) > 1e-6 ? 'mod' : ''}">${tune[p.k].toFixed(2)}</b>
+    <span class="rng" dir="ltr" style="--p:${(TUNE_DEFAULTS[p.k] - p.min) / (p.max - p.min)}"><input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${tune[p.k]}" data-k="${p.k}"><i class="def" aria-hidden="true"></i></span></label>`).join('');
 }
 $('tuneList').addEventListener('input', (e) => {
   const k = e.target.dataset.k; if (!k) return;
-  tune[k] = +e.target.value; $('tv-' + k).textContent = tune[k].toFixed(2);
+  tune[k] = +e.target.value; $('tv-' + k).textContent = tune[k].toFixed(2); $('tv-' + k).classList.toggle('mod', Math.abs(tune[k] - TUNE_DEFAULTS[k]) > 1e-6);
   saveTune(table.id, tune); applyTune(game, tune);
 });
 document.querySelectorAll('[data-open="tunePanel"]').forEach((b) => b.addEventListener('click', renderTune));
@@ -411,7 +414,7 @@ game.onBallSummary = (s) => {
   $('btnReplay').classList.toggle('hidden', !canReplay);
   $('btnClip').classList.toggle('hidden', !canReplay || !window.MediaRecorder);
   later(900, () => {
-    $('bonusTitle').textContent = s.tilted ? 'TILT' : 'BALL ' + s.ball + ' BONUS';
+    $('bonusTitle').textContent = s.tilted ? 'TILT · אין בונוס' : 'בונוס כדור ' + s.ball;
     $('bonusRows').innerHTML = s.tilted ? '<div class="brow in"><span>NO BONUS</span><span>0</span></div>'
       : s.items.map((i) => `<div class="brow"><span>${i.label}${i.n ? ' ×' + i.n : ''}</span><span>${fmt(i.value)}</span></div>`).join('');
     $('bonusMult').textContent = ''; $('bonusTotal').textContent = '';
