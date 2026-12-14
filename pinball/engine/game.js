@@ -10,6 +10,7 @@ export class Game {
     this.table = table; this.sfx = sfx; this.input = input;
     this.state = 'attract'; this.paused = false;
     this.time = 0; this.score = 0; this.ballNo = 0;
+    this.assets = {};
     this.highScore = +(store.get('pb-hi-' + table.id) || 0);
     this.fx = []; this.shakeAmt = 0; this.flashColor = null; this.flashT = 0;
     this.timers = [];
@@ -118,7 +119,7 @@ export class Game {
   // ---- physics callbacks ---------------------------------------------------
   handleHit(b, o, speed) {
     const now = this.world.time;
-    const key = o.blockId ? this.el[o.blockId] : o;
+    const key = o.blockId ? this.el[o.blockId] : o.groupId ? this.el[o.groupId] : o;
     if (now - (key._lt || 0) < 0.09 && o.kind !== 'bumper' && o.kind !== 'sling') return;
     key._lt = now;
     const R = this.table.rules;
@@ -130,10 +131,12 @@ export class Game {
       case 'bumper': o.flash = 1; this.sfx.play('bumper'); this.sparks(b.x, b.y, '#d8ff4a', 8); this.shake(3); break;
       case 'sling': o.flash = 1; this.sfx.play('sling'); this.shake(2); break;
       case 'drop':
-        if (o.down) return;
-        o.down = true; o.active = false; this.sfx.play('drop'); this.sparks(b.x, b.y - 10, '#ffd23c', 6);
+        if (key.down) return;
+        key.down = true;
+        if (key.segs) key.segs.forEach((sg) => (sg.active = false)); else o.active = false;
+        this.sfx.play('drop'); this.sparks(b.x, b.y - 10, '#ffd23c', 6);
         break;
-      case 'target': o.flash = 1; this.sfx.play('target'); this.sparks(b.x, b.y, '#9dff4a', 6); break;
+      case 'target': key.flash = 1; this.sfx.play('target'); this.sparks(b.x, b.y, '#9dff4a', 6); break;
       case 'block': key.flash = 1; this.sfx.play('target'); break;
       case 'spinner': if (speed > 150) this.sfx.play('wall', 0.5); break;
       default: break;
@@ -257,7 +260,7 @@ export class Game {
     // drains + stuck balls
     for (const b of [...this.balls]) {
       if (!b.free) continue;
-      if (b.y > T.drainY) { this.drain(b); continue; }
+      if (b.y > T.drainY && b.x < P.x0) { this.drain(b); continue; }
       const sp = Math.hypot(b.vx, b.vy);
       const inLane = b.x > P.x0;
       if (sp < 10 && !inLane && !this.flippers.some((f) => f.pressed)) {

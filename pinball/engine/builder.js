@@ -65,6 +65,19 @@ export class TableBuilder {
     s.lit = false; s.flash = 0;
     return this._reg(id, 'target', s);
   }
+  // drop target / standup target with an arbitrary outline (all edges act as one)
+  dropShape(id, pts) {
+    const w = this.wall(pts, { closed: true, style: 'none', e: 0.3, kind: 'drop' });
+    w.segs.forEach((s) => (s.groupId = id));
+    w.down = false; w.pts = pts;
+    return this._reg(id, 'drop', w);
+  }
+  targetShape(id, pts) {
+    const w = this.wall(pts, { closed: true, style: 'none', e: 0.35, kind: 'target' });
+    w.segs.forEach((s) => (s.groupId = id));
+    w.lit = false; w.flash = 0; w.pts = pts;
+    return this._reg(id, 'target', w);
+  }
   // scoring solid block (e.g. a ruined building)
   block(id, pts, opts = {}) {
     const w = this.wall(pts, { closed: true, style: 'none', e: opts.e ?? 0.4, kind: 'block' });

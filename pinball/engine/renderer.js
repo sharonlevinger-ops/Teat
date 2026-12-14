@@ -10,6 +10,7 @@ export class Renderer {
     this.staticLayer = null;
   }
   get table() { return this.game.table; }
+  get view() { return this.table.view || { y0: 0, y1: this.table.height }; }
 
   setMode(mode) { this.mode = mode; this.resize(); }
 
@@ -17,7 +18,8 @@ export class Renderer {
     const T = this.table;
     const vw = this.stage.clientWidth, vh = this.stage.clientHeight;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    const fit = Math.min(vw / T.width, vh / T.height);
+    const V = this.view, Hh = V.y1 - V.y0;
+    const fit = Math.min(vw / T.width, vh / Hh);
     const c = this.canvas;
     c.style.transform = ''; c.style.left = '0px'; c.style.top = '0px';
     let cw = vw, ch = vh;
@@ -34,7 +36,7 @@ export class Renderer {
       const proj = (h) => h * Math.cos(theta) * p / (p + h * Math.sin(theta));
       let lo = 10, hi = vh * 6;
       for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (proj(m) < vh * 0.985) lo = m; else hi = m; }
-      ch = lo; this.sy = ch / T.height;
+      ch = lo; this.sy = ch / Hh;
       c.style.left = (vw - cw) / 2 + 'px'; c.style.top = (vh - ch) + 'px';
       c.style.transformOrigin = '50% 100%';
       c.style.transform = `perspective(${Math.round(p)}px) rotateX(${theta}rad)`;
@@ -47,11 +49,11 @@ export class Renderer {
   }
 
   buildStatic() {
-    const T = this.table, s = this.scale * this.dpr, sy = (this.sy || this.scale) * this.dpr;
+    const T = this.table, V = this.view, s = this.scale * this.dpr, sy = (this.sy || this.scale) * this.dpr;
     const cv = document.createElement('canvas');
-    cv.width = Math.ceil(T.width * s); cv.height = Math.ceil(T.height * sy);
+    cv.width = Math.ceil(T.width * s); cv.height = Math.ceil((V.y1 - V.y0) * sy);
     const ctx = cv.getContext('2d');
-    ctx.scale(s, sy);
+    ctx.scale(s, sy); ctx.translate(0, -V.y0);
     T.art.drawStatic(ctx, this.game);
     this.staticLayer = cv;
   }
@@ -74,7 +76,7 @@ export class Renderer {
   // camera follows the most "urgent" ball (lowest on the table)
   updateCamera(dt) {
     const T = this.table;
-    let tx = T.width / 2, ty = T.height * 0.62;
+    let tx = T.width / 2, ty = this.view.y0 + (this.view.y1 - this.view.y0) * 0.62;
     const balls = this.game.balls;
     if (balls.length) {
       let best = balls[0];
@@ -86,16 +88,16 @@ export class Renderer {
   }
 
   transform() {
-    const T = this.table, s = this.scale;
+    const T = this.table, s = this.scale, V = this.view, sY = this.sy || s;
     let ox, oy;
     if (this.mode === 'follow') {
       const vwU = this.vw / s, vhU = this.vh / s;
       const cx = Math.max(vwU / 2, Math.min(T.width - vwU / 2, this.cam.x));
-      const cy = Math.max(vhU / 2, Math.min(T.height - vhU / 2, this.cam.y));
+      const cy = Math.max(V.y0 + vhU / 2, Math.min(V.y1 - vhU / 2, this.cam.y));
       ox = this.vw / 2 - cx * s; oy = this.vh / 2 - cy * s;
       if (vwU >= T.width) ox = (this.vw - T.width * s) / 2;
     } else {
-      ox = (this.vw - T.width * s) / 2; oy = (this.vh - T.height * (this.sy || s)) / 2;
+      ox = (this.vw - T.width * s) / 2; oy = (this.vh - (V.y1 - V.y0) * sY) / 2 - V.y0 * sY;
     }
     return { ox, oy, s };
   }
@@ -110,7 +112,7 @@ export class Renderer {
     ctx.fillStyle = '#050405'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(dpr, 0, 0, dpr, (ox + sx * s) * dpr, (oy + sy * (this.sy || s)) * dpr);
     const sY = this.sy || s;
-    ctx.drawImage(this.staticLayer, 0, 0, T.width * s, T.height * sY);
+    ctx.drawImage(this.staticLayer, 0, this.view.y0 * sY, T.width * s, (this.view.y1 - this.view.y0) * sY);
     ctx.scale(s, sY);
     const t = g.time;
 

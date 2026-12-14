@@ -6,6 +6,7 @@ import { Sfx } from './engine/audio.js';
 import { DotMatrix } from './engine/dmd.js';
 import { TABLES, DEFAULT_TABLE } from './tables/index.js';
 import { store } from './engine/store.js';
+import { loadAssets } from './engine/assets.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -30,10 +31,16 @@ $('helpList').innerHTML = (table.help || []).map((h) => `<li>${h}</li>`).join(''
 
 // --- HUD frame ---------------------------------------------------------------
 function drawHudFrame() {
+  const F = table.hud.frame, hud = $('hud');
+  if (F) {
+    const w = hud.clientWidth, k = w / F.w, [x0, y0, x1, y1] = F.display;
+    hud.style.setProperty('--hud-h', Math.round(F.h * k) + 'px');
+    Object.assign($('disp').style, { left: x0 * k + 'px', top: y0 * k + 'px', width: (x1 - x0) * k + 'px', height: (y1 - y0) * k + 'px' });
+  }
   const c = $('hudFrame'), r = c.getBoundingClientRect(), dpr = Math.min(3, devicePixelRatio || 1);
   c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
   const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
-  table.hud.drawFrame(ctx, r.width, r.height);
+  table.hud.drawFrame(ctx, r.width, r.height, game.assets);
 }
 
 // --- camera modes ------------------------------------------------------------
@@ -89,7 +96,7 @@ function updateHud() {
   let lines;
   if (g.msg) {
     const bl = g.msg.blink && Math.floor(t * 6) % 2 === 0;
-    lines = g.msg.lines.length === 1 ? [{ text: g.msg.lines[0], size: 20, y: 16 }] : [{ text: g.msg.lines[0], size: 13, y: 8.5 }, { text: g.msg.lines[1], size: 13, y: 23 }];
+    lines = g.msg.lines.length === 1 ? [{ text: g.msg.lines[0], size: 22, y: 16 }] : [{ text: g.msg.lines[0], size: 13, y: 8.5 }, { text: g.msg.lines[1], size: 13, y: 23 }];
     dmd.render(lines, { color: g.msg.color || table.theme.led, blink: bl });
   } else if (g.state === 'attract') {
     const alt = Math.floor(performance.now() / 2500) % 2;
@@ -97,12 +104,12 @@ function updateHud() {
   } else if (g.state === 'over') {
     dmd.render([{ text: 'GAME OVER', size: 13, y: 8.5 }, { text: g.score.toLocaleString('en-US'), size: 14, y: 23 }]);
   } else {
-    dmd.render([{ text: g.score.toLocaleString('en-US'), size: 25, y: 16 }]);
+    dmd.render([{ text: g.score.toLocaleString('en-US'), size: 27, y: 16 }]);
   }
   const mult = table.hud.multLabel(g.mult);
   if (mult !== last.mult) { $('multText').textContent = mult; $('multText').classList.toggle('hot', g.mult > 1); last.mult = mult; }
   const n = g.balls.length;
-  const ball = g.state === 'attract' ? 'BALL: -' : n > 1 ? 'MULTIBALL ×' + n : 'BALL: ' + Math.max(1, g.ballNo) + '/' + (table.ballsPerGame || 3);
+  const ball = g.state === 'attract' ? 'Ball: -' : n > 1 ? 'Multiball ×' + n : 'Ball: ' + Math.max(1, g.ballNo) + '/' + (table.ballsPerGame || 3);
   if (ball !== last.ball) { $('ballText').textContent = ball; $('ballText').classList.toggle('hot', n > 1); last.ball = ball; }
   const tilt = Math.round(g.tilt);
   if (tilt !== last.tilt) { $('tiltMeter').firstElementChild.style.width = tilt + '%'; $('tiltMeter').classList.toggle('warn', tilt >= 60); last.tilt = tilt; }
@@ -114,8 +121,9 @@ function layout() {
 }
 let rz;
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(layout, 120); });
-layout(); applyCam(); refreshMenu();
 showPanel('startPanel');
+game.assets = await loadAssets(table.assets);
+layout(); applyCam(); refreshMenu();
 
 // --- main loop -------------------------------------------------------------------
 let prev = performance.now();

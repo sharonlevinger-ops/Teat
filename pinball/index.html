@@ -20,18 +20,20 @@
 <div id="app">
   <header id="hud">
     <canvas id="hudFrame"></canvas>
-    <button id="btnPause" class="hudBtn" aria-label="השהיה">
-      <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
-    </button>
-    <div id="dmdWrap"><canvas id="dmd"></canvas></div>
-    <button id="btnCam" class="hudBtn" aria-label="מצלמה">
-      <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" fill="none" stroke-width="2"/><circle cx="12" cy="13" r="3.5" fill="none" stroke-width="2"/></svg>
-      <span id="camLabel">2D</span>
-    </button>
-    <div id="subRow" dir="ltr">
-      <span id="multText">SURVIVAL MULTIPLIER: 1X</span>
-      <span id="tiltMeter" title="Tilt"><i></i></span>
-      <span id="ballText">BALL: 1</span>
+    <div id="disp" dir="ltr">
+      <button id="btnPause" class="hudBtn" aria-label="השהיה">
+        <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+      </button>
+      <div id="dmdWrap"><canvas id="dmd"></canvas></div>
+      <button id="btnCam" class="hudBtn" aria-label="מצלמה">
+        <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" fill="none" stroke-width="2"/><circle cx="12" cy="13" r="3.5" fill="none" stroke-width="2"/></svg>
+        <span id="camLabel">3D</span>
+      </button>
+      <div id="subRow" dir="ltr">
+        <span id="multText">Survival Multiplier: 1X</span>
+        <span id="tiltMeter" title="Tilt"><i></i></span>
+        <span id="ballText">Ball: 1</span>
+      </div>
     </div>
   </header>
   <main id="stage"><canvas id="pf"></canvas></main>
