@@ -1,7 +1,7 @@
 // Offline support. Network-first so a new deploy is picked up as soon as the
 // phone is online; every successful same-origin GET is cached, and the cache
 // answers when the network is unavailable.
-const VERSION = '1.2.2';
+const VERSION = '1.3.0';
 const CACHE = 'pinball-' + VERSION;
 const CORE = ['./', './index.html', './main.js', './manifest.json', './css/pinball.css',
   './engine/artkit.js', './engine/assets.js', './engine/audio.js', './engine/builder.js', './engine/dmd.js', './engine/game.js',
@@ -20,8 +20,13 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  e.respondWith(fetch(req).then((res) => {
+  // network first (fresh versions), but a slow network falls back to the cached copy after 3 s
+  const net = fetch(req).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
     return res;
-  }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./index.html'))));
+  });
+  net.catch(() => {});   // a late network failure after the cache answered is not an error
+  const cached = () => caches.match(req, { ignoreSearch: true });
+  const slow = new Promise((res) => setTimeout(res, 3000)).then(cached).then((r) => r || net);
+  e.respondWith(Promise.race([net, slow]).catch(() => cached().then((r) => r || caches.match('./index.html'))));
 });

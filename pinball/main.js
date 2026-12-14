@@ -8,7 +8,7 @@ import { Sfx } from './engine/audio.js';
 import { Haptics } from './engine/haptics.js';
 import { DotMatrix } from './engine/dmd.js';
 import { TABLES, DEFAULT_TABLE, CATALOG, resolveTable, myTables } from './tables/index.js';
-import { customStore, validDef, slugify, CUSTOM_PREFIX } from './engine/custom.js';
+import { customStore, validDef, slugify, CUSTOM_PREFIX, LIMITS } from './engine/custom.js';
 import { store } from './engine/store.js';
 import { loadAssets } from './engine/assets.js';
 import { VERSION } from './engine/version.js';
@@ -25,9 +25,32 @@ const table = resolveTable(wanted) || resolveTable(store.get('pb-table')) || TAB
 const tableMissing = !!wanted && wanted !== table.id;   // e.g. a challenge link for a table made on another phone
 store.set('pb-table', table.id);
 
+// pinch-zoom is allowed while a menu is open (reading), locked again while playing
+const viewport = document.querySelector('meta[name=viewport]');
+const VP_LOCK = viewport?.content || '', VP_FREE = 'width=device-width, initial-scale=1, viewport-fit=cover';
+let zoomable = false;
+function setZoomable(on) {
+  if (on === zoomable || !viewport) return; zoomable = on;
+  viewport.setAttribute('content', on ? VP_FREE : VP_LOCK);   // re-locking also resets any zoom on iOS
+}
+// shared state used by several sections below (declared first: no use before definition)
+let challenge = null;                                            // challenge from a friend's link
+let bonusTimers = [];                                            // end-of-ball bonus count-up timers
+const clip = { rec: null, blob: null, url: null, ret: null };    // the clip being recorded / shown
+// open another table: remember it first, so it also opens where the page address can't
+// carry ?table= (e.g. inside the Claude app, where query strings are dropped)
+function goTable(id) { store.set('pb-table', id); location.search = '?table=' + encodeURIComponent(id); }
+// The tab that last started/resumed a game owns the save slot (see autosave): it writes its id
+// to an owner key, and any other open tab of the same table stops writing or clearing the slot.
+const TAB_ID = Math.random().toString(36).slice(2, 10);
+const OWNER_KEY = 'pb-save-owner-' + table.id;
+const claimSave = () => store.set(OWNER_KEY, TAB_ID);
+const ownsSave = () => { const o = store.get(OWNER_KEY); return !o || o === TAB_ID; };
+
 // --- block every iOS gesture that would scroll / zoom the page ----------------
-for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
-document.addEventListener('touchmove', (e) => { if (!e.target.closest('.scroll, .panel')) e.preventDefault(); }, { passive: false });
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(ev, (e) => { if (!zoomable) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', (e) => { if (!zoomable && !e.target.closest('.scroll, .panel')) e.preventDefault(); }, { passive: false });
+setZoomable($('overlay').classList.contains('show'));
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // --- services + saved preferences ---------------------------------------------
@@ -54,7 +77,7 @@ const dmd = new DotMatrix($('dmd'), { color: table.theme.led });
 
 document.title = table.name + ' Pinball';
 const brand = table.brand || { line1: table.name, line2: '', tag: table.subtitle };
-$('brandLogo').innerHTML = `${brand.line1}<br><span>${brand.line2}</span>`;
+$('brandLogo').innerHTML = `${esc(brand.line1)}<br><span>${esc(brand.line2)}</span>`;
 $('brandTag').textContent = brand.tag || '';
 document.body.dataset.table = table.custom ? 'time-garden' : table.id;   // editor tables share the Time Garden menu skin
 // player mode hides the creator tools (issue report, feel tuning, table editor)
@@ -63,8 +86,8 @@ document.body.classList.toggle('creator', creator);
 document.documentElement.style.setProperty('--accent', table.theme.accent || '#ff6a2a');
 input.launchEl = $('launchBtn');
 $('versionText').textContent = table.name + ' Pinball · v' + VERSION;
-$('helpList').innerHTML = (table.help || []).map((h) => `<li>${h}</li>`).join('');
-$('rulesList').innerHTML = (table.rulesSheet || []).map(([h, p]) => `<h4>${h}</h4><p>${p}</p>`).join('') || (table.help || []).map((h) => `<p>${h}</p>`).join('');
+$('helpList').innerHTML = (table.help || []).map((h) => `<li>${esc(h)}</li>`).join('');
+$('rulesList').innerHTML = (table.rulesSheet || []).map(([h, p]) => `<h4>${esc(h)}</h4><p>${esc(p)}</p>`).join('') || (table.help || []).map((h) => `<p>${esc(h)}</p>`).join('');
 
 // --- HUD frame ---------------------------------------------------------------
 function drawHudFrame() {
@@ -107,13 +130,30 @@ let stack = [];
 const currentPanel = () => document.querySelector('.panel.show')?.id || null;
 function showPanel(id, { push = false, light = false } = {}) {
   if (push) stack.push(currentPanel()); else stack = [];
-  for (const p of document.querySelectorAll('.panel')) p.classList.toggle('show', p.id === id);
+  for (const p of document.querySelectorAll('.panel')) { p.classList.toggle('show', p.id === id); p.setAttribute('aria-hidden', String(p.id !== id)); }
   $('overlay').classList.toggle('show', !!id);
   $('overlay').classList.toggle('light', light);
   input.enabled = !id;
   input.reset();
-  if (id) refreshMenu();
+  setZoomable(!!id);
+  if (id) { refreshMenu(); focusPanel($(id)); }
 }
+// menus are dialogs: screen readers hear the title, keyboard focus moves into the panel
+for (const p of document.querySelectorAll('.panel')) {
+  p.setAttribute('role', 'dialog'); p.setAttribute('aria-modal', 'true');
+  const t = p.querySelector('.logo'); if (t) { t.id ||= p.id + 'Title'; p.setAttribute('aria-labelledby', t.id); }
+}
+function focusPanel(p) {
+  const f = p.querySelector('button.big:not(.hidden), button:not(.hidden):not(.x)');
+  if (f) try { f.focus({ preventScroll: true }); } catch { /* old browsers */ }
+}
+// buttons start with an emoji icon: give them a clean spoken label
+for (const b of document.querySelectorAll('.panel button, .panel label.btn')) {
+  const t = b.textContent.trim(), clean = t.replace(/^[^\p{L}\p{N}]+/u, '').replace(/[^\p{L}\p{N})]+$/u, '').trim();
+  if (clean && clean !== t && !b.hasAttribute('aria-label')) b.setAttribute('aria-label', clean);
+}
+// short spoken status for screen readers (ball / game over), not every score change
+function say(text) { const el = $('srStatus'); if (el) { el.textContent = ''; setTimeout(() => { el.textContent = text; }, 50); } }
 function back() { const prev = stack.pop(); showPanel(prev || null); }
 
 function refreshMenu() {
@@ -130,16 +170,16 @@ function refreshMenu() {
   refreshResume();
   renderDaily();
   renderMyTables();
-  $('tableList').innerHTML = CATALOG.map((t) => `<button class="tcard ${t.id === table.id ? 'cur' : ''} ${t.available ? '' : 'soon'}" data-table="${t.id}">
-      <i style="background:radial-gradient(circle at 35% 30%, #fff8, transparent 50%), ${t.color}"></i>
-      <div><b>${t.name}</b><small>${t.subtitle}</small></div>
+  $('tableList').innerHTML = CATALOG.map((t) => `<button class="tcard ${t.id === table.id ? 'cur' : ''} ${t.available ? '' : 'soon'}" data-table="${esc(t.id)}">
+      <i style="background:radial-gradient(circle at 35% 30%, #fff8, transparent 50%), ${esc(t.color)}"></i>
+      <div><b>${esc(t.name)}</b><small>${esc(t.subtitle)}</small></div>
       <em>${t.id === table.id ? 'עכשיו' : t.available ? 'שחק' : 'בקרוב'}</em></button>`).join('');
 }
 
 const tap = (el, fn) => el.addEventListener('click', (e) => { e.preventDefault(); sfx.unlock(); sfx.play('ui'); fn(e); });
 for (const b of document.querySelectorAll('[data-open]')) tap(b, () => showPanel(b.dataset.open, { push: true }));
 for (const b of document.querySelectorAll('.panel .back')) tap(b, back);
-function startGame() { showPanel(null); progress.clearSave(); recorder.clear(); if (challenge) challenge.beaten = false; game.newGame(); }
+function startGame() { claimSave(); showPanel(null); progress.clearSave(); recorder.clear(); if (challenge) challenge.beaten = false; game.newGame(); }
 tap($('btnStart'), startGame);
 tap($('btnAgain'), startGame);
 tap($('btnMenu'), () => { game.state = 'attract'; showPanel('startPanel'); });
@@ -169,7 +209,7 @@ tap($('tableList'), (e) => {
   if (!t.available) { card.querySelector('em').textContent = 'בקרוב!'; return; }
   if (t.id === table.id) { back(); return; }
   store.set('pb-table', t.id);
-  location.search = '?table=' + encodeURIComponent(t.id);
+  goTable(t.id);
 });
 
 // --- first-hit explanations + mission toasts -------------------------------------------
@@ -203,7 +243,7 @@ tap($('btnExplainReset'), () => { progress.resetExplain(); toast('ההסברים
 
 // --- practice mode ---------------------------------------------------------------------
 const PT = table.practice?.targets || [];
-$('practiceList').innerHTML = PT.map((t, i) => `<button class="tcard" data-pi="${i}"><div><b>${t.name}</b></div><em class="side ${t.flipper === 'L' ? 'l' : 'r'}">${t.hint || ''}</em></button>`).join('') || '<p class="note">אין יעדי אימון לשולחן הזה</p>';
+$('practiceList').innerHTML = PT.map((t, i) => `<button class="tcard" data-pi="${i}"><div><b>${esc(t.name)}</b></div><em class="side ${t.flipper === 'L' ? 'l' : 'r'}">${esc(t.hint || '')}</em></button>`).join('') || '<p class="note">אין יעדי אימון לשולחן הזה</p>';
 tap($('practiceList'), (e) => {
   const b = e.target.closest('[data-pi]'); if (!b) return;
   showPanel(null); recorder.clear();
@@ -331,7 +371,6 @@ function endReplayTap() { if (!renderer.replay || clip.rec) return false; endRep
 tap($('btnReplay'), () => startReplay(retBonus));
 
 // --- share a clip: the drain replay recorded from the playfield canvas ----------------------
-const clip = { rec: null, blob: null, url: null, ret: null };
 const CLIP_TYPES = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
 function recordClip(ret) {
   const cv = $('pf');
@@ -377,10 +416,12 @@ function refreshResume() {
   b.classList.toggle('hidden', !ok);
   if (ok) b.textContent = `▶ המשך משחק · Ball ${s.ballNo} · ${fmt(s.score)}`;
 }
-tap($('btnResumeSaved'), () => { const s = progress.saved; if (!s) return; showPanel(null); recorder.clear(); game.restore(s); });
+tap($('btnResumeSaved'), () => { const s = progress.saved; if (!s) return; claimSave(); showPanel(null); recorder.clear(); game.restore(s); });
 let saveT = 0;
+// another tab saved: keep this tab's "resume" button up to date
+window.addEventListener('storage', (e) => { if (e.key === 'pb-save-' + table.id && currentPanel() === 'startPanel') refreshResume(); });
 function autosave(now, force) {
-  if (game.state !== 'play' || game.practice || game.tilted) return;
+  if (!ownsSave() || game.state !== 'play' || game.practice || game.tilted) return;
   if (!force && now - saveT < 5000) return;
   saveT = now; progress.save(game.snapshot());
 }
@@ -399,7 +440,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 // --- end-of-ball bonus summary ----------------------------------------------------
-let bonusTimers = [];
 const later = (ms, fn) => bonusTimers.push(setTimeout(fn, ms));
 function bonusDone() {
   bonusTimers.forEach(clearTimeout); bonusTimers = [];
@@ -456,7 +496,6 @@ function renderOverNext() {
 }
 
 // --- challenge a friend (score + name travel in the link; no server) ---------------------------
-let challenge = null;
 try { challenge = JSON.parse(sessionStorage.getItem('pb-challenge') || 'null'); } catch { challenge = null; }
 {
   const ch = parseInt(params.get('ch'), 10), by = (params.get('by') || '').trim().slice(0, 16);
@@ -506,22 +545,23 @@ function renderMyTables() {
 tap($('myTableList'), (e) => {
   const c = e.target.closest('[data-my]'); if (!c) return;
   if (c.dataset.my === table.id) { back(); return; }
-  location.search = '?table=' + encodeURIComponent(c.dataset.my);
+  goTable(c.dataset.my);
 });
 tap($('btnNewTable'), () => { location.href = 'editor.html?new=1'; });
 $('importFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   let def;
+  if (f.size > LIMITS.fileBytes) { toast('הקובץ גדול מדי (עד 8MB)'); return; }
   try { def = JSON.parse(await f.text()); } catch { toast('הקובץ לא תקין'); return; }
-  if (!validDef(def)) { toast('זה לא קובץ שולחן'); return; }
+  if (!validDef(def)) { toast(`זה לא קובץ שולחן תקין (עד ${LIMITS.els} אלמנטים)`); return; }
   if (!def.id || !String(def.id).startsWith(CUSTOM_PREFIX)) def.id = slugify(def.name);
-  try { customStore.save(def); } catch { toast('אין מספיק מקום במכשיר לשולחן הזה'); return; }
-  location.search = '?table=' + encodeURIComponent(def.id);
+  try { await customStore.save(def); } catch { toast('אין מספיק מקום במכשיר לשולחן הזה'); return; }
+  goTable(def.id);
 });
 
 // --- game over ---------------------------------------------------------------------
 game.onGameOver = () => {
-  progress.clearSave();
+  if (ownsSave()) progress.clearSave();
   progress.addHistory(game.score);
   $('overSpark').innerHTML = sparkline(progress.history);
   setTimeout(() => {
@@ -529,11 +569,12 @@ game.onGameOver = () => {
     $('overBadge').textContent = game.newHigh ? '★ NEW HIGH SCORE ★' : '';
     $('overBadge').classList.toggle('show', !!game.newHigh);
     $('overHi').textContent = 'שיא אישי: ' + fmt(game.highScore);
-    $('overStats').innerHTML = (table.rules.summary?.(game) || []).map(([k, v]) => `<div>${k} <b>${v}</b></div>`).join('');
+    $('overStats').innerHTML = (table.rules.summary?.(game) || []).map(([k, v]) => `<div>${esc(k)} <b>${esc(v)}</b></div>`).join('');
     $('topList').innerHTML = (game.top || []).map((e, i) => `<li class="${i + 1 === game.rank ? 'me' : ''}">${fmt(e.s)}</li>`).join('');
     renderOverNext();
     $('btnClipOver').classList.toggle('hidden', !lastDrain || lastDrain.length < 5 || !window.MediaRecorder);
     showPanel('overPanel');
+    say('סוף המשחק · ' + fmt(game.score) + ' נקודות');
   }, 900);
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { autosave(performance.now(), true); pause(); } });
@@ -589,7 +630,7 @@ function frame(now) {
   game.update(dt);
   recorder.sample(game, dt);
   if (renderer.replay) { renderer.replay.pos += dt * RECORD_HZ * 0.45; if (renderer.replay.pos >= renderer.replay.frames.length) endReplay(); }
-  if (game.ballNo !== last.ballNo) { if (game.ballNo <= 1) progress.resetGame(); else progress.resetBall(); last.ballNo = game.ballNo; }
+  if (game.ballNo !== last.ballNo) { if (game.ballNo <= 1) progress.resetGame(); else progress.resetBall(); last.ballNo = game.ballNo; if (game.ballNo >= 1 && !game.practice) say('כדור ' + game.ballNo + ' · ' + fmt(game.score) + ' נקודות'); }
   if (game.state === 'play' && !game.practice) {
     progress.score(game.score); autosave(now);
     if (challenge && !challenge.beaten && game.score > challenge.score) {

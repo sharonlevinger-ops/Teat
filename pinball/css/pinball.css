@@ -227,3 +227,13 @@ body:not(.creator) .creator { display: none !important; }
 #rotate { display: none; position: fixed; inset: 0; z-index: 20; background: #05060d; color: #fff; align-items: center; justify-content: center; font-size: 20px; }
 @media (orientation: landscape) and (max-height: 500px) { #rotate { display: flex; } }
 @keyframes blink { 50% { opacity: .25; } }
+
+/* screen-reader-only status line */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+/* crash screen (shown only by the error safety net) */
+#crash { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(4,4,14,.92); }
+#crash.hidden { display: none; }
+#crash > div { width: min(88vw, 340px); padding: 20px 18px; text-align: center; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(var(--panel-top), var(--panel-bot)); }
+#crash b { display: block; font-size: 20px; margin-bottom: 6px; }
+#crash p { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+#crash button { width: 100%; min-height: 50px; border: 0; border-radius: 12px; font: 800 17px -apple-system, Arial, sans-serif; color: #06121a; background: linear-gradient(#b4fff5, #3ac8d8); }

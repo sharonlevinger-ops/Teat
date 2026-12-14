@@ -9,7 +9,7 @@ import { Game } from './engine/game.js';
 import { TABLES } from './tables/index.js';
 import { store } from './engine/store.js';
 import { VERSION } from './engine/version.js';
-import { makeCustomTable, customStore, templateEls, validDef, missingParts, slugify, DEFAULT_POINTS, GROUPS, CUSTOM_VERSION } from './engine/custom.js';
+import { makeCustomTable, customStore, imageStore, templateEls, validDef, missingParts, slugify, SAFE_ID, LIMITS, DEFAULT_POINTS, GROUPS, CUSTOM_VERSION } from './engine/custom.js';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
@@ -51,13 +51,30 @@ function loadDraft() {
   } catch { els = []; }
   ensureIds();
 }
+let draftImgSaved = null, warnedFull = false;
+function warnFull(what) {
+  if (warnedFull) return; warnedFull = true;
+  $('help').textContent = `⚠️ אין מקום במכשיר: ${what} לא נשמר/ה. שמרו קובץ ("⤴ שתף כקובץ") או מחקו שולחן ישן.`;
+}
 function saveDraft() {
-  try { localStorage.setItem(draftKey(), JSON.stringify(custom ? { custom, els } : els)); }
-  catch { if (custom) try { localStorage.setItem(draftKey(), JSON.stringify({ custom: { ...custom, image: null }, els })); } catch { /* full */ } }
+  let rec = custom ? { custom, els } : els;
+  // the draft's image lives in IndexedDB (big), the rest in localStorage (small)
+  if (custom?.image && imageStore.ok) {
+    rec = { custom: { ...custom, image: 'idb' }, els };
+    if (draftImgSaved !== custom.image) {
+      const img = custom.image; draftImgSaved = img;
+      imageStore.put('draft', img).then((ok) => { if (!ok) { draftImgSaved = null; warnFull('התמונה'); } });
+    }
+  }
+  try { localStorage.setItem(draftKey(), JSON.stringify(rec)); warnedFull = false; }
+  catch {
+    if (custom) try { localStorage.setItem(draftKey(), JSON.stringify({ custom: { ...custom, image: null }, els })); warnFull('התמונה'); return; } catch { /* full */ }
+    warnFull('הטיוטה');
+  }
 }
 function ensureIds() {
   const used = new Set();
-  for (const e of els) { if (!e.id || used.has(e.id)) e.id = nextId(e.type, used); used.add(e.id); }
+  for (const e of els) { if (!e.id || !SAFE_ID.test(e.id) || used.has(e.id)) e.id = nextId(e.type, used); used.add(e.id); }
 }
 function nextId(type, used = new Set(els.map((e) => e.id))) { let n = 1; while (used.has(type + n)) n++; return type + n; }
 
@@ -116,6 +133,7 @@ function openCustom(def, { fromDraft = false } = {}) {
 function openDraft() {
   let d = null;
   try { d = JSON.parse(store.get('pb-editor-custom') || 'null'); } catch { d = null; }
+  if (d?.custom?.image === 'idb') { d.custom.image = imageStore.get('draft'); draftImgSaved = d.custom.image; }
   if (d?.custom) openCustom({ ...d.custom, els: d.els }, { fromDraft: true });
   else openCustom({ name: 'השולחן שלי', w: IMG_W, h: 1130, image: null, els: [] }, { fromDraft: true });
 }
@@ -159,7 +177,8 @@ $('zIn').onclick = () => { zoom = Math.min(3, zoom * 1.25); resize(); };
 $('zOut').onclick = () => { zoom = Math.max(0.3, zoom / 1.25); resize(); };
 
 // ---- input: taps add points, select mode picks + drags points --------------------------
-const toImg = (e) => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / zoom), Math.round((e.clientY - r.top) / zoom + y0)]; };
+// image coordinates, kept inside the image so a saved/exported table always passes validDef
+const toImg = (e) => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(W, Math.round((e.clientX - r.left) / zoom))), Math.max(0, Math.min(H, Math.round((e.clientY - r.top) / zoom + y0)))]; };
 let drag = null, dragged = false;
 function vertexAt([x, y]) {
   let best = null, bd = 18 / zoom;
@@ -254,7 +273,7 @@ function renderProps() {
 $('props').addEventListener('change', (e) => {
   const k = e.target.dataset.p, el = els[selected]; if (!k || !el) return;
   if (e.target.type === 'checkbox') el[k] = e.target.checked;
-  else if (e.target.type === 'number') { const v = Math.max(0, Math.round(+e.target.value || 0)); el[k] = k === 'lockN' ? Math.min(5, Math.max(1, v)) : v; }
+  else if (e.target.type === 'number') { const v = Math.max(0, Math.round(+e.target.value || 0)); el[k] = k === 'lockN' ? Math.min(5, Math.max(1, v)) : Math.min(1e7, v); }
   else el[k] = e.target.value || undefined;
   saveDraft(); renderProps(); draw();
 });
@@ -272,7 +291,7 @@ $('btnTemplate').onclick = () => {
 // ---- elements -> builder calls (built-in tables: code export) -------------------------
 const R = (v) => Math.round(v);
 function elementCode(el, i) {
-  const p = el.pts, id = el.id || `${el.type}${i + 1}`, pts = (a) => '[' + a.map(([x, y]) => `[${x}, ${y}]`).join(', ') + ']';
+  const p = el.pts, id = JSON.stringify(SAFE_ID.test(el.id || '') ? el.id : `${el.type}${i + 1}`).slice(1, -1), pts = (a) => '[' + a.map(([x, y]) => `[${x}, ${y}]`).join(', ') + ']';
   const rad = () => R(Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]));
   switch (el.type) {
     case 'wall': return `b.wall(${pts(p)}, { style: 'none', e: 0.3 });`;
@@ -311,14 +330,14 @@ function checkPlayable() {
   if (miss.length) { alert('חסר כדי לשחק: ' + miss.join(', ') + '.\nאפשר להוסיף "✨ פריסה בסיסית".'); return false; }
   return true;
 }
-$('btnSave').onclick = () => {
+$('btnSave').onclick = async () => {
   stopTest();
   if (!checkPlayable()) return;
   const name = (prompt('שם השולחן', custom.name) ?? '').trim().slice(0, 30);
   if (!name) return;
   custom.name = name;
   if (!custom.id) custom.id = slugify(name);
-  try { customStore.save(currentDef()); }
+  try { await customStore.save(currentDef()); }
   catch { alert('אין מספיק מקום במכשיר. מחקו שולחן ישן (בחרו אותו ולחצו "🗑 מחק שולחן") ונסו שוב.'); return; }
   saveDraft();
   location.href = 'index.html?table=' + encodeURIComponent(custom.id);
@@ -336,8 +355,9 @@ $('btnShareFile').onclick = async () => {
 $('importFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   let def;
+  if (f.size > LIMITS.fileBytes) { alert('הקובץ גדול מדי (עד 8MB)'); return; }
   try { def = JSON.parse(await f.text()); } catch { alert('הקובץ לא תקין'); return; }
-  if (!validDef(def)) { alert('זה לא קובץ שולחן'); return; }
+  if (!validDef(def)) { alert(`זה לא קובץ שולחן תקין (עד ${LIMITS.els} אלמנטים, בתוך גבולות התמונה)`); return; }
   stopTest(); def.id = null;   // an import becomes a new table on this device when saved
   openCustom(def);
 });

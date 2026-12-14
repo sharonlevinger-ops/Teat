@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="google" content="notranslate">
-<meta name="app-version" content="1.2.2">
+<meta name="app-version" content="1.3.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -189,6 +189,21 @@
   </div>
 </div>
 <div id="rotate">סובבו את המכשיר לאורך 📱</div>
+<div id="srStatus" class="sr" role="status" aria-live="polite"></div>
+<div id="crash" class="hidden" role="alertdialog" aria-labelledby="crashTitle"><div><b id="crashTitle">משהו השתבש</b><p>המשחק נתקל בשגיאה. הנתונים שלך שמורים במכשיר.</p><button id="btnCrashReload">טען מחדש</button></div></div>
+<script>
+  // Safety net: an uncaught error from the game's own code shows a reload screen instead of a frozen page.
+  (() => {
+    const own = (f) => !f || f.startsWith(location.origin) || f.startsWith('blob:') || f === location.href;
+    const show = () => { const c = document.getElementById('crash'); if (c) c.classList.remove('hidden'); };
+    window.addEventListener('error', (e) => {
+      if (e.target && e.target !== window) return;                    // a failed image/resource, not a crash
+      if (/ResizeObserver loop/.test(e.message || '')) return;          // harmless browser notice
+      if (own(e.filename)) show();
+    }, true);
+    document.getElementById('btnCrashReload').addEventListener('click', () => location.reload());
+  })();
+</script>
 <script type="module" src="main.js"></script>
 </body>
 </html>

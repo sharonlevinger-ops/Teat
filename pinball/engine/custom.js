@@ -2,7 +2,9 @@
 //   { v, id, name, w, h, image (data URL), els: [{ id, type, pts, ...props }] }
 // and makeCustomTable() turns it into a full table definition (geometry, generic
 // rules, missions, art) that the normal engine runs like any hand-written table.
-// Definitions live on this device (localStorage) and travel as .json files.
+// Definitions live on this device and travel as .json files. The (large) image is kept in
+// IndexedDB when it is available, the rest in localStorage; without IndexedDB all of it
+// stays in localStorage as before. Older definitions (image inside) keep loading.
 
 const fmt = (n) => n.toLocaleString('en-US');
 export const CUSTOM_PREFIX = 'custom-';
@@ -15,28 +17,93 @@ const MAX_MULT = 5;
 
 // ---- storage ---------------------------------------------------------------------
 const LIST_KEY = 'pb-custom-list';
+const IDB_MARK = 'idb';                         // def.image value meaning "the image is in IndexedDB"
 function readJSON(k, d) { try { return JSON.parse(localStorage.getItem(k) || '') ?? d; } catch { return d; } }
+
+// tiny IndexedDB key/value store for images; every call resolves (never throws)
+const IMG = new Map();                          // id -> data URL, loaded once at start
+let idb = null;
+function idbOpen() {
+  return new Promise((res) => {
+    try {
+      const r = indexedDB.open('pinball', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('images');
+      r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null);
+    } catch { res(null); }
+  });
+}
+function idbDo(mode, fn) {
+  return new Promise((res) => {
+    if (!idb) { res(false); return; }
+    try { const tx = idb.transaction('images', mode); const r = fn(tx.objectStore('images')); tx.oncomplete = () => res(r?.result ?? true); tx.onerror = tx.onabort = () => res(false); }
+    catch { res(false); }
+  });
+}
+export const imageStore = {
+  get ok() { return !!idb; },
+  get: (key) => IMG.get(key) || null,
+  async put(key, dataUrl) { const ok = await idbDo('readwrite', (st) => st.put(dataUrl, key)); if (ok) IMG.set(key, dataUrl); return !!ok; },
+  async del(key) { IMG.delete(key); await idbDo('readwrite', (st) => st.delete(key)); },
+};
+// load every stored image before any module that reads tables runs (top-level await)
+await Promise.race([
+  (async () => {
+    if (typeof indexedDB === 'undefined') return;
+    idb = await idbOpen(); if (!idb) return;
+    await new Promise((res) => {
+      try {
+        const tx = idb.transaction('images', 'readonly'), st = tx.objectStore('images'), req = st.openCursor();
+        req.onsuccess = () => { const c = req.result; if (c) { IMG.set(c.key, c.value); c.continue(); } else res(); };
+        req.onerror = () => res();
+      } catch { res(); }
+    });
+  })(),
+  new Promise((res) => setTimeout(res, 2500)),   // never hold the game hostage to storage
+]);
+
 export const customStore = {
   list() { return readJSON(LIST_KEY, []); },                       // [{ id, name, at }]
-  get(id) { return readJSON('pb-custom-' + id, null); },
-  // throws when the device storage is full, so the editor can tell the user
-  save(def) {
-    localStorage.setItem('pb-custom-' + def.id, JSON.stringify(def));
+  get(id) {
+    const d = readJSON('pb-custom-' + id, null);
+    if (d && d.image === IDB_MARK) { d.image = imageStore.get('table:' + id); if (!d.image) return null; }
+    return d;
+  },
+  // Resolves when stored; throws when the device storage is full, so callers can tell the user.
+  async save(def) {
+    let rec = def;
+    if (imageStore.ok && typeof def.image === 'string' && def.image.startsWith('data:')) {
+      if (await imageStore.put('table:' + def.id, def.image)) rec = { ...def, image: IDB_MARK };
+    }
+    localStorage.setItem('pb-custom-' + def.id, JSON.stringify(rec));
     const l = this.list().filter((e) => e.id !== def.id);
     l.unshift({ id: def.id, name: def.name, at: Date.now() });
     localStorage.setItem(LIST_KEY, JSON.stringify(l));
   },
   remove(id) {
     try { localStorage.removeItem('pb-custom-' + id); localStorage.setItem(LIST_KEY, JSON.stringify(this.list().filter((e) => e.id !== id))); } catch { /* ignore */ }
+    imageStore.del('table:' + id);
   },
 };
 export const slugify = (name) => CUSTOM_PREFIX + ((name || 'table').toLowerCase().replace(/[^a-z0-9א-ת]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'table') + '-' + Date.now().toString(36).slice(-4);
 
+// limits for a definition that came from a file (a hostile or broken file must not freeze the phone)
+export const LIMITS = { fileBytes: 8 * 1024 * 1024, els: 500, pts: 200, nameLen: 40, margin: 60 };
+export const SAFE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+const COLOR = /^#[0-9a-fA-F]{3,8}$/;
 // minimal shape check for a definition that came from a file
 export function validDef(d) {
-  return !!(d && typeof d === 'object' && typeof d.name === 'string' && typeof d.image === 'string' && d.image.startsWith('data:image/')
-    && d.w > 100 && d.w < 3000 && d.h > 100 && d.h < 6000 && Array.isArray(d.els)
-    && d.els.every((e) => e && typeof e.type === 'string' && Array.isArray(e.pts) && e.pts.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))));
+  if (!(d && typeof d === 'object' && typeof d.name === 'string' && d.name.length <= LIMITS.nameLen && typeof d.image === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(d.image)
+    && d.w > 100 && d.w < 3000 && d.h > 100 && d.h < 6000 && Array.isArray(d.els) && d.els.length <= LIMITS.els)) return false;
+  if (d.accent != null && !(typeof d.accent === 'string' && COLOR.test(d.accent))) return false;
+  if (d.id != null && !(typeof d.id === 'string' && d.id.startsWith(CUSTOM_PREFIX) && d.id.length <= 64 && /^[\w֐-׿-]+$/.test(d.id))) return false;
+  const m = LIMITS.margin, inX = (x) => x >= -m && x <= d.w + m, inY = (y) => y >= -m && y <= d.h + m;
+  return d.els.every((e) => e && typeof e === 'object' && typeof e.type === 'string' && e.type.length < 20
+    && (e.id == null || (typeof e.id === 'string' && SAFE_ID.test(e.id)))
+    && (e.points == null || (Number.isFinite(e.points) && e.points >= 0 && e.points <= 1e7))
+    && (e.lockN == null || (Number.isInteger(e.lockN) && e.lockN >= 1 && e.lockN <= 9))
+    && (e.group == null || GROUPS.includes(e.group))
+    && Array.isArray(e.pts) && e.pts.length <= LIMITS.pts
+    && e.pts.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && inX(p[0]) && inY(p[1])));
 }
 // what a definition still needs before it can be played
 export function missingParts(d) {
