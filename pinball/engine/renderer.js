@@ -188,6 +188,14 @@ export class Renderer {
       ctx.fillStyle = g.flashColor; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
+    // title strip burned into a recorded clip
+    if (this.caption) {
+      const w = this.canvas.width, h = this.canvas.height, fs = Math.round(w * 0.045);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, h - fs * 2.2, w, fs * 2.2);
+      ctx.font = `900 ${fs}px Impact, "Arial Black", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = this.table.theme?.led || '#fff'; ctx.fillText(this.caption, w / 2, h - fs * 1.1);
+    }
   }
 
   // motion trail behind fast balls (ramp exits, multiball, hard flips)

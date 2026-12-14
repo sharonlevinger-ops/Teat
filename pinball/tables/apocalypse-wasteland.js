@@ -51,8 +51,11 @@ function build(b) {
   b.wall([[LANE_X0, 645], [588, 690], [LANE_X0, 735]], { style: 'none', e: 0.5 });
 
   // inlane / outlane guides (follow the flipper's top edge)
-  b.wall([[110, 960], [110, 1114], [241, 1172]], { style: 'none', e: 0.25, metal: true });
-  b.wall([[574, 960], [574, 1114], [449, 1172]], { style: 'none', e: 0.25, metal: true });
+  // The diagonal ends exactly on top of the flipper pivot (tangent, same slope as
+  // the flipper at rest), so the ball rolls off the inlane onto the flipper with no step.
+  const fTop = (x, side) => { const n = side === 'L' ? [0.497, -0.868] : [-0.497, -0.868]; return [x + n[0] * 13, 1200 + n[1] * 13]; };
+  b.wall([[110, 960], [110, 1114], fTop(238, 'L')], { style: 'none', e: 0.2, f: 0.005, metal: true });
+  b.wall([[574, 960], [574, 1114], fTop(452, 'R')], { style: 'none', e: 0.2, f: 0.005, metal: true });
   b.post('postL', 110, 960, 5); b.post('postR', 574, 960, 5);
 
   // flippers (the art's white scrap flippers)
@@ -152,6 +155,7 @@ const rules = {
         g.sfx.play('mult'); g.flash('#38f8e0', 0.3); g.lightshow('survival', 1.4);
         g.popup(352, 1040, 'SURVIVAL ' + next.m + 'X', { color: '#7ff2e0', size: 24, life: 1.5 });
         g.message(['SURVIVAL', 'MULTIPLIER ' + next.m + 'X'], 2, { prio: 4 });
+        if (next.m >= 5) g.event('survival5');
       }
     }
     if (v.comboLit && g.time - v.combo.t > 5) v.comboLit = null;
@@ -165,8 +169,10 @@ const rules = {
       case 'bumper': g.addScore(5130); break;
       case 'sling': g.addScore(1010); break;
       case 'drop': {
-        g.addScore(15000); S.drops++;
+        g.addScore(15000); S.drops++; g.event('drop');
         if (DROP_IDS.every((id) => g.el[id].down)) {
+          g.event('dropsDown');
+          if (g.practice) g.after(1.2, () => { v.dropResetPending = true; });   // practice: the targets come back up
           g.addScore(50000, SKULL_PT); v.eye = 1; g.sfx.play('skull'); g.shake(6); g.hitStop(0.05);
           g.lightshow('skull', 1.2);
           g.popup(SKULL_PT.x, 540, v.meltdownReady ? 'MELTDOWN READY!' : 'MOUTH OPEN!', { color: '#ff7a3a', size: 22, life: 1.4 });
@@ -192,7 +198,7 @@ const rules = {
             g.message(['CITY SCAVENGED', was ? '+250,000' : 'KICKBACK LIT'], 2, { prio: 4 });
             if (!was) { g.popup(110, 1020, 'KICKBACK READY!', { color: '#ffb347', size: 18, life: 1.8 }); g.sfx.play('ready'); }
             else g.sfx.play('mult');
-            g.lightshow('city', 1.2);
+            g.lightshow('city', 1.2); g.event('city');
           }
         }
         break;
@@ -213,6 +219,7 @@ const rules = {
       g.sfx.play('kickback'); g.shake(8); g.flash('#ff7a1a', 0.2); g.hitStop(0.05); g.haptic('medium');
       g.popup(110, 1060, 'KICKBACK!', { color: '#ff9a3a', size: 22 });
       g.message(['STATUE', 'KICKBACK!'], 1.5, { prio: 5 });
+      g.event('kickback');
     }
   },
 
@@ -229,6 +236,7 @@ const rules = {
       g.sfx.play('combo'); g.flash('#ffb020', 0.25); g.lightshow('combo', 1.3); g.haptic('medium');
       g.popup(b.x, b.y - 40, 'COMBO x' + (v.combo.n + 1), { color: '#ffc240', size: 26, life: 1.5 });
       g.message(['SCAVENGER COMBO x' + (v.combo.n + 1), fmt(c)], 2, { prio: 5, color: '#ffc240' });
+      g.event('combo');
     } else {
       v.combo.n = 0;
       g.message([r.id === 'highway' ? 'HIGHWAY OVERPASS' : 'INDUSTRIAL RAMP', fmt(pts)], 1.4, { prio: 2 });
@@ -246,19 +254,23 @@ const rules = {
       g.stat('jackpots');
       g.sfx.play('jackpot'); g.flash('#ff2a2a', 0.4); g.lightshow('jackpot', 2); g.haptic('heavy');
       g.message(['SKULL JACKPOT', fmt(pts)], 2.2, { blink: true, prio: 7, color: '#ff5050' });
+      g.event('jackpot');
       g.holdBall(b, hole, 0.7, ejectFromMouth);
       return true;
     }
     if (v.meltdownReady) { v.meltdownReady = false; startMultiball(g, b, hole, 'NUCLEAR MELTDOWN'); return true; }
     v.locks++;
     g.addScore(500000, SKULL_PT);
-    if (v.locks >= 3) { v.locks = 0; startMultiball(g, b, hole, 'DOOMSDAY'); return true; }
+    if (v.locks >= 3) { g.event('lock'); v.locks = 0; startMultiball(g, b, hole, 'DOOMSDAY'); return true; }
     g.sfx.play('lock'); g.lightshow('skull', 1.4);
     g.popup(SKULL_PT.x, 545, 'BALL LOCKED ' + v.locks + '/3', { color: '#ff5a4a', size: 20, life: 1.5 });
     g.message(['SKULL LOCK', v.locks + ' / 3'], 1.8, { prio: 5 });
+    g.event('lock');
     g.holdBall(b, hole, 1.4, ejectFromMouth, () => { v.dropResetPending = true; });
     return true;
   },
+
+  restore(g) { const v = g.vars; v.multiball = false; v.jackpot = 2_000_000; v.comboLit = null; v.combo = { last: null, t: -99, n: 0 }; v.dropResetPending = true; },
 
   multiballEnd(g) {
     const v = g.vars;
@@ -293,7 +305,7 @@ function ejectFromMouth() { return { x: CX + 5 + (Math.random() - 0.5) * 10, y: 
 
 function bioHit(g, el, ball) {
   const v = g.vars, S = v.stats;
-  g.addScore(25000); S.bio++;
+  g.addScore(25000); S.bio++; g.event('bio');
   if (!el.lit) {
     el.lit = true; g.sfx.play('targetLit');
     const bios = BIO_IDS.map((id) => g.el[id]);
@@ -305,6 +317,7 @@ function bioHit(g, el, ball) {
       g.lightshow('nuclear', 2.4);
       g.sparks(ball.x, ball.y, '#d6ff4a', 30, 420);
       g.message(['NUCLEAR JACKPOT', fmt(pts)], 2.6, { blink: true, prio: 6, color: '#d6ff4a' });
+      g.event('nuclear');
       bios.forEach((t) => (t.lit = false));
       if (!v.multiball && !v.meltdownReady) {
         v.meltdownReady = true;
@@ -330,6 +343,7 @@ function startMultiball(g, b, hole, name) {
   g.lightshow('multiball', 3.4);
   g.popup(SKULL_PT.x, 560, name + ' MULTIBALL!', { color: name === 'DOOMSDAY' ? '#ff5050' : '#d6ff4a', size: 24, life: 2.2 });
   g.message([name, 'MULTIBALL'], 3, { blink: true, prio: 8, color: name === 'DOOMSDAY' ? '#ff5050' : '#d6ff4a' });
+  g.event('multiball');
   g.holdBall(b, hole, 2.0, ejectFromMouth);
   for (let i = 0; i < 2; i++) {
     g.scheduleBall(2.6 + i * 0.8, () => {
@@ -600,6 +614,58 @@ export default {
     ['Kickback', 'הפסל השמאלי מחזיר כדור מה-outlane כשהנורית KICKBACK דולקת. פגיעה בכל הבניינים ההרוסים מדליקה אותו מחדש.'],
     ['Ball Save', 'ב-10 השניות הראשונות של כל כדור (ו-15 בתחילת Multiball) כדור שנופל חוזר. הנורית SAVE מימין מראה את הזמן.'],
     ['Nudge / Tilt', 'החלקה כלפי מעלה מנערת את השולחן. מד ה-TILT בתצוגה מתמלא; בכתום מגיעה אזהרה, במלא – TILT: הפליפרים כבים ואין בונוס.'],
+  ],
+  // first time the player touches an element: what is it for? (key groups similar parts)
+  explainFor(el) {
+    const id = el.id || '';
+    if (id.startsWith('drop')) return { key: 'drop', title: 'משולש WARNING', text: 'הפילו את 3 המשולשים כדי לפתוח את פה הגולגולת' };
+    if (id.startsWith('bio')) return { key: 'bio', title: 'מטרת קרינה', text: '3 מטרות קרינה = NUCLEAR JACKPOT ומכין Meltdown Multiball' };
+    if (id.startsWith('bld')) return { key: 'bld', title: 'בניין הרוס', text: 'פגעו בכל הבניינים: +250,000 ומדליק מחדש את ה-Kickback' };
+    if (id.startsWith('barrel')) return { key: 'barrel', title: 'חבית', text: 'באמפר: נקודות בכל פגיעה' };
+    if (id.startsWith('gear')) return { key: 'gear', title: 'גלגל שיניים', text: 'מסתובב מפגיעה וצובר נקודות לבונוס' };
+    const M = {
+      skull: ['הגולגולת', 'הפה נפתח אחרי 3 משולשי WARNING. בזמן Multiball – SKULL JACKPOT'],
+      mouth: ['פה הגולגולת', 'נעילת כדור. נעילה שלישית = DOOMSDAY MULTIBALL'],
+      highway: ['Highway Overpass', 'הכביש המהיר: 100,000. אחריו הרמפה התעשייתית תוך 5 שניות = קומבו'],
+      industrial: ['Industrial Ramp', 'הרמפה התעשייתית: 75,000. אחריה הכביש המהיר תוך 5 שניות = קומבו'],
+      kickback: ['Kickback', 'כשנורית KICKBACK דולקת, הפסל מחזיר את הכדור מה-outlane השמאלי'],
+      slingL: ['סלינגשוט', 'הודף את הכדור'],
+    };
+    const k = id === 'slingR' ? 'slingL' : id;
+    return M[k] ? { key: k, title: M[k][0], text: M[k][1] } : null;
+  },
+  practice: {
+    serve: { L: { x: 140, y: 990, vy: 60 }, R: { x: 552, y: 990, vy: 60 } },
+    targets: [
+      { id: 'highway', name: 'Highway Overpass', flipper: 'L', event: 'ramp:highway', hint: 'פליפר שמאלי' },
+      { id: 'industrial', name: 'Industrial Ramp', flipper: 'R', event: 'ramp:industrial', hint: 'פליפר ימני' },
+      { id: 'drop', name: 'WARNING Drops', flipper: 'L', event: 'drop', hint: 'פליפר שמאלי' },
+      { id: 'bio', name: 'Radiation Targets', flipper: 'R', event: 'bio', hint: 'פליפר ימני' },
+    ],
+  },
+  missions: [
+    { id: 'hw3', text: '{n} Highway Overpass בכדור אחד', event: 'ramp:highway', count: 3, scope: 'ball' },
+    { id: 'ind2', text: '{n} Industrial Ramps בכדור אחד', event: 'ramp:industrial', count: 2, scope: 'ball' },
+    { id: 'combo', text: 'Scavenger Combo', event: 'combo' },
+    { id: 'drops', text: 'להפיל את 3 משולשי WARNING', event: 'dropsDown' },
+    { id: 'lock', text: 'לנעול כדור בגולגולת', event: 'lock' },
+    { id: 'mb', text: 'להפעיל Multiball', event: 'multiball' },
+    { id: 'jackpot', text: 'Skull Jackpot', event: 'jackpot' },
+    { id: 'nuclear', text: 'Nuclear Jackpot', event: 'nuclear' },
+    { id: 'city', text: 'City Scavenged', event: 'city' },
+    { id: 'surv', text: 'להגיע ל-Survival 5X', event: 'survival5' },
+    { id: 'kick', text: 'להינצל ב-Kickback', event: 'kickback' },
+    { id: 's5', text: '{s} נקודות במשחק', score: 5_000_000 },
+  ],
+  daily: [
+    { id: 'hw', text: '{n} Highway Overpass במשחק אחד', event: 'ramp:highway', count: 5 },
+    { id: 'ind', text: '{n} Industrial Ramps במשחק אחד', event: 'ramp:industrial', count: 4 },
+    { id: 'combo', text: '{n} Scavenger Combos במשחק אחד', event: 'combo', count: 2 },
+    { id: 'mb', text: 'להפעיל Multiball', event: 'multiball' },
+    { id: 'nuclear', text: 'Nuclear Jackpot', event: 'nuclear' },
+    { id: 'city', text: 'City Scavenged', event: 'city' },
+    { id: 'surv', text: 'להגיע ל-Survival 5X', event: 'survival5' },
+    { id: 's3', text: '{s} נקודות במשחק אחד', score: 3_000_000 },
   ],
   build,
   rules,

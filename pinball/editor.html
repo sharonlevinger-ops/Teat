@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="google" content="notranslate">
-<meta name="app-version" content="1.1.0">
+<meta name="app-version" content="1.2.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#05060d">
 <title>Pinball – עורך שולחנות</title>
@@ -32,6 +32,14 @@
   dialog { background: #0d0c22; color: #e8ecff; border: 1px solid #3e3a78; border-radius: 12px; width: min(94vw, 640px); }
   dialog textarea { width: 100%; height: 50vh; font: 11px/1.4 ui-monospace, Menlo, monospace; background: #05070f; color: #cfe; border: 1px solid #3e3a78; border-radius: 8px; }
   .hint { color: #a9a6d8; }
+  .hidden { display: none !important; }
+  body:not(.custom) .customOnly { display: none !important; }
+  body.custom .builtinOnly { display: none !important; }
+  button.go { background: var(--led); color: #021; border-color: var(--led); }
+  #props { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 6px 8px; background: #141236; border-top: 1px solid #2e2a60; }
+  #props b { color: var(--led); } #props small { opacity: .6; }
+  #props input[type=number] { width: 90px; } #props input, #props select { font: 700 13px Arial; color: #fff; background: #0a0920; border: 1px solid #4e4a90; border-radius: 6px; padding: 5px; }
+  body.testing #props { display: none; }
 </style>
 </head>
 <body>
@@ -39,13 +47,21 @@
   <a href="index.html" style="color:var(--led);text-decoration:none;font-weight:800">← למשחק</a>
   <select id="tableSel"></select>
   <label class="file">🖼 תמונה חדשה<input type="file" id="imgFile" accept="image/*"></label>
+  <label class="file">📂 ייבוא<input type="file" id="importFile" accept=".json,application/json"></label>
   <span class="grow"></span>
   <button id="zOut">−</button><button id="zIn">+</button>
   <button id="btnTest">▶ בדיקה</button>
-  <button id="btnExport">⤓ ייצוא קוד</button>
+  <button id="btnExport" class="builtinOnly">⤓ ייצוא קוד</button>
 </header>
+<div id="customBar" class="customOnly" style="display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px;background:#100e2a;border-bottom:1px solid #2e2a60">
+  <button id="btnTemplate">✨ פריסה בסיסית</button>
+  <button id="btnSave" class="go">💾 שמור ושחק</button>
+  <button id="btnShareFile">⤴ שתף כקובץ</button>
+  <button id="btnDeleteTable" class="warn hidden">🗑 מחק שולחן</button>
+</div>
 <div id="tools"></div>
 <div id="wrap"><canvas id="cv"></canvas></div>
+<div id="props" class="hidden"></div>
 <div id="status"><span id="pos">x – , y –</span><span id="help" class="hint"></span><span class="grow"></span>
   <button id="btnDone">✓ סיים צורה</button><button id="btnUndo">↶ בטל נקודה</button><button id="btnDel" class="warn">🗑 מחק נבחר</button><button id="btnClear" class="warn">נקה הכול</button></div>
 <div id="testPad"><button id="tL">◀ פליפר</button><button id="tR">פליפר ▶</button></div>

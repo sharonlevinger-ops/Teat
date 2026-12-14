@@ -7,7 +7,8 @@ import { Input } from './engine/input.js';
 import { Sfx } from './engine/audio.js';
 import { Haptics } from './engine/haptics.js';
 import { DotMatrix } from './engine/dmd.js';
-import { TABLES, DEFAULT_TABLE, CATALOG } from './tables/index.js';
+import { TABLES, DEFAULT_TABLE, CATALOG, resolveTable, myTables } from './tables/index.js';
+import { customStore, validDef, slugify, CUSTOM_PREFIX } from './engine/custom.js';
 import { store } from './engine/store.js';
 import { loadAssets } from './engine/assets.js';
 import { VERSION } from './engine/version.js';
@@ -16,14 +17,17 @@ import { TUNE_PARAMS, TUNE_DEFAULTS, loadTune, saveTune, applyTune } from './eng
 import { Progress } from './engine/progress.js';
 
 const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n) => n.toLocaleString('en-US');
 const params = new URLSearchParams(location.search);
-const table = TABLES[params.get('table')] || TABLES[store.get('pb-table')] || TABLES[DEFAULT_TABLE];
+const wanted = params.get('table');
+const table = resolveTable(wanted) || resolveTable(store.get('pb-table')) || TABLES[DEFAULT_TABLE];
+const tableMissing = !!wanted && wanted !== table.id;   // e.g. a challenge link for a table made on another phone
 store.set('pb-table', table.id);
 
 // --- block every iOS gesture that would scroll / zoom the page ----------------
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
-document.addEventListener('touchmove', (e) => { if (!e.target.closest('.scroll')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', (e) => { if (!e.target.closest('.scroll, .panel')) e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // --- services + saved preferences ---------------------------------------------
@@ -52,7 +56,10 @@ document.title = table.name + ' Pinball';
 const brand = table.brand || { line1: table.name, line2: '', tag: table.subtitle };
 $('brandLogo').innerHTML = `${brand.line1}<br><span>${brand.line2}</span>`;
 $('brandTag').textContent = brand.tag || '';
-document.body.dataset.table = table.id;
+document.body.dataset.table = table.custom ? 'time-garden' : table.id;   // editor tables share the Time Garden menu skin
+// player mode hides the creator tools (issue report, feel tuning, table editor)
+let creator = store.get('pb-creator') === '1';
+document.body.classList.toggle('creator', creator);
 document.documentElement.style.setProperty('--accent', table.theme.accent || '#ff6a2a');
 input.launchEl = $('launchBtn');
 $('versionText').textContent = table.name + ' Pinball · v' + VERSION;
@@ -112,12 +119,14 @@ function back() { const prev = stack.pop(); showPanel(prev || null); }
 function refreshMenu() {
   const set = (id, on, label) => { $(id).classList.toggle('on', on); $(id).querySelector('b').textContent = label ?? (on ? 'פועל' : 'כבוי'); };
   set('tgMusic', sfx.musicOn); set('tgSfx', sfx.enabled); set('tgHaptics', haptics.enabled); set('tgShake', input.motion);
-  set('tgCam', true, CAMS[camIdx].label);
+  set('tgCam', true, CAMS[camIdx].label); set('tgCreator', creator);
   $('hiText').textContent = game.highScore ? 'HIGH SCORE ' + fmt(game.highScore) : '';
   $('pauseScore').textContent = fmt(game.score);
   $('btnEndPractice').classList.toggle('hidden', !game.practice);
   $('btnRestart').textContent = game.practice ? '↻ התחל אימון מחדש' : '↻ התחל מחדש';
   refreshResume();
+  renderDaily();
+  renderMyTables();
   $('tableList').innerHTML = CATALOG.map((t) => `<button class="tcard ${t.id === table.id ? 'cur' : ''} ${t.available ? '' : 'soon'}" data-table="${t.id}">
       <i style="background:radial-gradient(circle at 35% 30%, #fff8, transparent 50%), ${t.color}"></i>
       <div><b>${t.name}</b><small>${t.subtitle}</small></div>
@@ -127,7 +136,7 @@ function refreshMenu() {
 const tap = (el, fn) => el.addEventListener('click', (e) => { e.preventDefault(); sfx.unlock(); sfx.play('ui'); fn(e); });
 for (const b of document.querySelectorAll('[data-open]')) tap(b, () => showPanel(b.dataset.open, { push: true }));
 for (const b of document.querySelectorAll('.panel .back')) tap(b, back);
-function startGame() { showPanel(null); progress.clearSave(); recorder.clear(); game.newGame(); }
+function startGame() { showPanel(null); progress.clearSave(); recorder.clear(); if (challenge) challenge.beaten = false; game.newGame(); }
 tap($('btnStart'), startGame);
 tap($('btnAgain'), startGame);
 tap($('btnMenu'), () => { game.state = 'attract'; showPanel('startPanel'); });
@@ -148,10 +157,12 @@ tap($('tgCam'), () => { cycleCam(); refreshMenu(); });
 tap($('tgSfx'), () => { sfx.enabled = !sfx.enabled; store.set('pb-sound', sfx.enabled ? '1' : '0'); refreshMenu(); });
 tap($('tgMusic'), () => { sfx.musicOn = !sfx.musicOn; store.set('pb-music', sfx.musicOn ? '1' : '0'); refreshMenu(); });
 tap($('tgHaptics'), () => { haptics.enabled = !haptics.enabled; store.set('pb-haptics', haptics.enabled ? '1' : '0'); if (haptics.enabled) haptics.pulse('medium'); refreshMenu(); });
+tap($('tgCreator'), () => { creator = !creator; store.set('pb-creator', creator ? '1' : '0'); document.body.classList.toggle('creator', creator); refreshMenu(); });
 tap($('tgShake'), async () => { if (input.motion) input.motion = false; else await input.enableMotion(); refreshMenu(); });
 tap($('tableList'), (e) => {
   const card = e.target.closest('[data-table]'); if (!card) return;
   const t = CATALOG.find((c) => c.id === card.dataset.table);
+  if (!t) return;
   if (!t.available) { card.querySelector('em').textContent = 'בקרוב!'; return; }
   if (t.id === table.id) { back(); return; }
   store.set('pb-table', t.id);
@@ -167,7 +178,7 @@ function nextExplain() {
   exBusy = true;
   el.querySelector('b').textContent = ex.title; el.querySelector('span').textContent = ex.text;
   el.classList.toggle('mission', !!ex.mission); el.classList.add('show');
-  setTimeout(() => { el.classList.remove('show'); setTimeout(nextExplain, 300); }, ex.mission ? 2600 : 3400);
+  setTimeout(() => { el.classList.remove('show'); setTimeout(nextExplain, 250); }, ex.mission ? 2400 : 2600);
 }
 game.onTouch = (el) => {
   if (game.practice) return;
@@ -175,6 +186,8 @@ game.onTouch = (el) => {
   if (ex && progress.firstTime(ex.key)) showExplain(ex);
 };
 progress.onMission = (m) => { sfx.play('ready'); showExplain({ title: '🏅 משימה הושלמה', text: m.text, mission: true }); };
+progress.onLevel = (lv) => showExplain({ title: '🌟 כל המשימות הושלמו!', text: 'רמה ' + (lv + 1) + ': אותן משימות, יעדים גבוהים יותר', mission: true });
+progress.onDaily = (d, streak) => { sfx.play('mult'); showExplain({ title: '🗓 אתגר היום הושלם!', text: d.text + (streak > 1 ? ' · 🔥 רצף ' + streak + ' ימים' : ''), mission: true }); };
 game.onEvent = (name) => {
   const P = game.practice;
   if (P) {
@@ -204,10 +217,22 @@ function sparkline(hist) {
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')}" />
     <circle cx="${pts[bi][0]}" cy="${pts[bi][1]}" r="4" /><circle class="last" cx="${pts[pts.length - 1][0]}" cy="${pts[pts.length - 1][1]}" r="3.5" /></svg>`;
 }
+function dailyHtml() {
+  const d = progress.daily; if (!d) return '';
+  return `<b>🗓 אתגר היום</b>${esc(d.text)} ${progress.dailyDone ? '<em>✓ הושלם</em>' : ''}${progress.streak ? ` <em>🔥 ${progress.streak}</em>` : ''}`;
+}
+function renderDaily() {
+  const d = progress.daily, c = $('dailyCard');
+  c.classList.toggle('hidden', !d);
+  if (d) c.innerHTML = dailyHtml();
+}
 function renderProgress() {
-  const ms = progress.missions;
-  $('missionCount').textContent = progress.done.size + '/' + ms.length;
-  $('missionList').innerHTML = ms.map((m) => `<li class="${progress.done.has(m.id) ? 'done' : ''}"><i>${progress.done.has(m.id) ? '✓' : '○'}</i>${m.text}</li>`).join('');
+  const vs = progress.views;
+  $('streakText').textContent = progress.streak ? '🔥 ' + progress.streak + ' ימים ברצף' : '';
+  $('dailyBox').innerHTML = progress.daily ? esc(progress.daily.text) + (progress.dailyDone ? ' <em>✓ הושלם היום</em>' : ' <em>מתחדש בחצות</em>') : 'אין אתגר לשולחן הזה';
+  $('missionLevel').textContent = progress.level ? '· רמה ' + (progress.level + 1) : '';
+  $('missionCount').textContent = progress.done.size + '/' + vs.length;
+  $('missionList').innerHTML = vs.map((m) => `<li class="${progress.done.has(m.id) ? 'done' : ''}"><i>${progress.done.has(m.id) ? '✓' : '○'}</i>${esc(m.text)}</li>`).join('');
   const h = progress.history;
   $('progSpark').innerHTML = sparkline(h);
   const last10 = h.slice(-10), avg = last10.length ? Math.round(last10.reduce((a, e) => a + e.s, 0) / last10.length) : 0;
@@ -279,21 +304,68 @@ tap($('btnReportShare'), async () => {
 });
 
 // --- drain replay ------------------------------------------------------------------------
-let lastDrain = null, lastSummary = null;
-function startReplay() {
-  if (!lastDrain || lastDrain.length < 5) { toast('אין הקלטה להצגה'); return; }
+let lastDrain = null, lastSummary = null, replayRet = null;
+// back to where the replay was started from: the bonus count-up or the game-over screen
+const retBonus = () => { if (game.state === 'ballEnd' && lastSummary) game.onBallSummary(lastSummary); };
+const retOver = () => showPanel('overPanel');
+function startReplay(ret, record = false) {
+  if (!lastDrain || lastDrain.length < 5) { toast('אין הקלטה להצגה'); return false; }
   bonusTimers.forEach(clearTimeout); bonusTimers = [];
   showPanel(null);
+  replayRet = ret;
   renderer.replay = { frames: lastDrain, pos: 0 };
-  $('replayBar').classList.add('show');
+  renderer.caption = record ? `${table.name} · ${fmt(lastDrain[lastDrain.length - 1].score)}` : null;
+  $('replayBar').classList.toggle('show', !record);
+  return true;
 }
 function endReplay() {
   if (!renderer.replay) return;
-  renderer.replay = null; $('replayBar').classList.remove('show');
-  if (game.state === 'ballEnd' && lastSummary) game.onBallSummary(lastSummary);
+  renderer.replay = null; renderer.caption = null; $('replayBar').classList.remove('show');
+  if (clip.rec) { clip.rec.stop(); return; }   // the recorder's onstop opens the clip panel
+  const r = replayRet; replayRet = null; r?.();
 }
-function endReplayTap() { if (!renderer.replay) return false; endReplay(); return true; }
-tap($('btnReplay'), startReplay);
+function endReplayTap() { if (!renderer.replay || clip.rec) return false; endReplay(); return true; }
+tap($('btnReplay'), () => startReplay(retBonus));
+
+// --- share a clip: the drain replay recorded from the playfield canvas ----------------------
+const clip = { rec: null, blob: null, url: null, ret: null };
+const CLIP_TYPES = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+function recordClip(ret) {
+  const cv = $('pf');
+  if (!cv.captureStream || !window.MediaRecorder) { toast('הדפדפן הזה לא תומך בהקלטת קליפ'); return; }
+  const mime = CLIP_TYPES.find((t) => MediaRecorder.isTypeSupported?.(t));
+  let rec;
+  try { rec = new MediaRecorder(cv.captureStream(30), mime ? { mimeType: mime, videoBitsPerSecond: 3_000_000 } : {}); }
+  catch { toast('לא ניתן להקליט קליפ במכשיר הזה'); return; }
+  const chunks = [];
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    clip.rec = null;
+    if (clip.url) URL.revokeObjectURL(clip.url);
+    clip.blob = new Blob(chunks, { type: rec.mimeType || mime || 'video/webm' });
+    clip.url = URL.createObjectURL(clip.blob);
+    $('clipVideo').src = clip.url;
+    showPanel('clipPanel');
+  };
+  clip.ret = ret;
+  if (!startReplay(null, true)) return;
+  clip.rec = rec; rec.start(250);
+}
+const clipName = () => `${table.id}-${Date.now()}.${(clip.blob?.type || '').includes('mp4') ? 'mp4' : 'webm'}`;
+function saveBlob(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+tap($('btnClip'), () => recordClip(retBonus));
+tap($('btnClipOver'), () => recordClip(retOver));
+tap($('btnClipShare'), async () => {
+  if (!clip.blob) return;
+  const file = new File([clip.blob], clipName(), { type: clip.blob.type });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: table.name + ' Pinball' }); return; } catch { return; } }
+  saveBlob(clip.blob, file.name); toast('הקליפ נשמר');
+});
+tap($('btnClipSave'), () => { if (clip.blob) { saveBlob(clip.blob, clipName()); toast('הקליפ נשמר'); } });
+tap($('btnClipBack'), () => { $('clipVideo').pause(); const r = clip.ret; clip.ret = null; if (r) r(); else showPanel(null); });
 
 // --- saved game (resume after the tab was closed) ------------------------------------------
 function refreshResume() {
@@ -335,7 +407,9 @@ tap($('btnBonusGo'), bonusDone);
 game.onBallSummary = (s) => {
   if (s !== lastSummary) { lastSummary = s; lastDrain = recorder.last(3.5); }
   bonusTimers.forEach(clearTimeout); bonusTimers = [];
-  $('btnReplay').classList.toggle('hidden', !lastDrain || lastDrain.length < 5);
+  const canReplay = !!lastDrain && lastDrain.length >= 5;
+  $('btnReplay').classList.toggle('hidden', !canReplay);
+  $('btnClip').classList.toggle('hidden', !canReplay || !window.MediaRecorder);
   later(900, () => {
     $('bonusTitle').textContent = s.tilted ? 'TILT' : 'BALL ' + s.ball + ' BONUS';
     $('bonusRows').innerHTML = s.tilted ? '<div class="brow in"><span>NO BONUS</span><span>0</span></div>'
@@ -362,6 +436,86 @@ game.onBallSummary = (s) => {
   });
 };
 
+// --- game over: what to aim for next -------------------------------------------------
+function renderOverNext() {
+  const rows = [];
+  if (challenge) {
+    rows.push(game.score > challenge.score
+      ? `<div class="win">⚔️ ניצחת את האתגר של ${esc(challenge.by)}! (${fmt(challenge.score)})</div>`
+      : `<div class="lose">⚔️ חסרו ${fmt(challenge.score - game.score)} כדי לנצח את ${esc(challenge.by)}</div>`);
+  }
+  if (!game.newHigh && game.highScore > game.score) rows.push(`<div>🎯 עוד ${fmt(game.highScore - game.score)} לשיא האישי שלך</div>`);
+  const d = progress.daily;
+  if (d) rows.push(`<div>🗓 אתגר היום: ${esc(d.text)} ${progress.dailyDone ? '✓' : ''}${progress.streak ? ' · 🔥 ' + progress.streak : ''}</div>`);
+  const nm = progress.nextMission();
+  if (nm) rows.push(`<div>🏅 משימה הבאה: ${esc(nm.text)}</div>`);
+  $('overNext').innerHTML = rows.join('');
+}
+
+// --- challenge a friend (score + name travel in the link; no server) ---------------------------
+let challenge = null;
+try { challenge = JSON.parse(sessionStorage.getItem('pb-challenge') || 'null'); } catch { challenge = null; }
+{
+  const ch = parseInt(params.get('ch'), 10), by = (params.get('by') || '').trim().slice(0, 16);
+  if (Number.isFinite(ch) && ch > 0 && ch < 1e11 && !tableMissing) {
+    challenge = { score: ch, by: by || 'חבר', table: table.id, beaten: false };
+    try { sessionStorage.setItem('pb-challenge', JSON.stringify(challenge)); } catch { /* ignore */ }
+    history.replaceState(null, '', location.pathname + '?table=' + encodeURIComponent(table.id));
+  }
+  if (challenge && challenge.table !== table.id) challenge = null;
+}
+function renderChallenge() {
+  $('challengeCard').classList.toggle('hidden', !challenge);
+  if (!challenge) return;
+  $('chTitle').textContent = '⚔️ ' + challenge.by + ' מאתגר/ת אותך';
+  $('chSub').textContent = `לעבור ${fmt(challenge.score)} ב-${table.name}`;
+}
+tap($('btnChX'), () => { challenge = null; try { sessionStorage.removeItem('pb-challenge'); } catch { /* ignore */ } renderChallenge(); });
+function challengeUrl() {
+  const name = $('chName').value.trim().slice(0, 16);
+  const u = new URL(location.pathname, location.origin);
+  u.searchParams.set('table', table.id); u.searchParams.set('ch', String(game.score));
+  if (name) u.searchParams.set('by', name);
+  return u.toString();
+}
+tap($('btnChallenge'), () => {
+  $('chName').value = store.get('pb-name') || '';
+  $('chNote').textContent = `הציון שלך: ${fmt(game.score)} ב-${table.name}. החבר יקבל קישור וישחק על אותו שולחן.` + (table.custom ? ' (שולחן מהעורך: שלחו לו גם את קובץ השולחן)' : '');
+  showPanel('challengePanel', { push: true });
+});
+$('chName').addEventListener('change', () => store.set('pb-name', $('chName').value.trim().slice(0, 16)));
+tap($('btnChShare'), async () => {
+  store.set('pb-name', $('chName').value.trim().slice(0, 16));
+  const url = challengeUrl(), text = `⚔️ ${fmt(game.score)} ב-${table.name} Pinball. תצליחו לעבור?`;
+  if (navigator.share) { try { await navigator.share({ title: table.name + ' Pinball', text, url }); return; } catch { return; } }
+  copyText(text + ' ' + url);
+});
+tap($('btnChCopy'), () => copyText(challengeUrl()));
+
+// --- my tables (made in the editor), new table, import from a file ---------------------------
+function renderMyTables() {
+  const list = myTables();
+  $('myTableList').innerHTML = list.length ? list.map((t) => `<button class="tcard ${t.id === table.id ? 'cur' : ''}" data-my="${esc(t.id)}">
+      <i style="background:radial-gradient(circle at 35% 30%, #fff8, transparent 50%), #ff8ae6"></i>
+      <div><b>${esc(t.name)}</b><small>נבנה בעורך</small></div><em>${t.id === table.id ? 'עכשיו' : 'שחק'}</em></button>`).join('')
+    : '<div class="empty">עוד אין. "שולחן חדש" פותח את העורך: מעלים תמונה, מסמנים אלמנטים ושומרים.</div>';
+}
+tap($('myTableList'), (e) => {
+  const c = e.target.closest('[data-my]'); if (!c) return;
+  if (c.dataset.my === table.id) { back(); return; }
+  location.search = '?table=' + encodeURIComponent(c.dataset.my);
+});
+tap($('btnNewTable'), () => { location.href = 'editor.html?new=1'; });
+$('importFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  let def;
+  try { def = JSON.parse(await f.text()); } catch { toast('הקובץ לא תקין'); return; }
+  if (!validDef(def)) { toast('זה לא קובץ שולחן'); return; }
+  if (!def.id || !String(def.id).startsWith(CUSTOM_PREFIX)) def.id = slugify(def.name);
+  try { customStore.save(def); } catch { toast('אין מספיק מקום במכשיר לשולחן הזה'); return; }
+  location.search = '?table=' + encodeURIComponent(def.id);
+});
+
 // --- game over ---------------------------------------------------------------------
 game.onGameOver = () => {
   progress.clearSave();
@@ -374,6 +528,8 @@ game.onGameOver = () => {
     $('overHi').textContent = 'שיא אישי: ' + fmt(game.highScore);
     $('overStats').innerHTML = (table.rules.summary?.(game) || []).map(([k, v]) => `<div>${k} <b>${v}</b></div>`).join('');
     $('topList').innerHTML = (game.top || []).map((e, i) => `<li class="${i + 1 === game.rank ? 'me' : ''}">${fmt(e.s)}</li>`).join('');
+    renderOverNext();
+    $('btnClipOver').classList.toggle('hidden', !lastDrain || lastDrain.length < 5 || !window.MediaRecorder);
     showPanel('overPanel');
   }, 900);
 };
@@ -420,7 +576,8 @@ let rz;
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(layout, 120); });
 showPanel('startPanel');
 game.assets = await loadAssets(table.assets);
-layout(); applyCam(false); refreshMenu();
+layout(); applyCam(false); refreshMenu(); renderChallenge();
+if (tableMissing) toast('השולחן מהקישור לא נמצא במכשיר הזה');
 
 // --- main loop -------------------------------------------------------------------
 let prev = performance.now();
@@ -430,7 +587,13 @@ function frame(now) {
   recorder.sample(game, dt);
   if (renderer.replay) { renderer.replay.pos += dt * RECORD_HZ * 0.45; if (renderer.replay.pos >= renderer.replay.frames.length) endReplay(); }
   if (game.ballNo !== last.ballNo) { if (game.ballNo <= 1) progress.resetGame(); else progress.resetBall(); last.ballNo = game.ballNo; }
-  if (game.state === 'play' && !game.practice) { progress.score(game.score); autosave(now); }
+  if (game.state === 'play' && !game.practice) {
+    progress.score(game.score); autosave(now);
+    if (challenge && !challenge.beaten && game.score > challenge.score) {
+      challenge.beaten = true; sfx.play('highscore');
+      game.message(['CHALLENGE', 'BEATEN!'], 2.4, { blink: true, prio: 7, color: '#ff8ae6' });
+    }
+  }
   renderer.draw(game.paused ? 0 : dt);
   updateHud(now);
   sfx.update(game.state === 'play' ? (game.balls.length > 1 ? 2 : 1) : game.state === 'ballEnd' ? 1 : 0);
@@ -439,4 +602,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // expose for debugging / automated tests
-window.__pinball = { game, renderer, input, sfx, haptics, recorder, progress, VERSION };
+window.__pinball = { game, renderer, input, sfx, haptics, recorder, progress, VERSION, get challenge() { return challenge; }, clip };

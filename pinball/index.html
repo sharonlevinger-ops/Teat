@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="google" content="notranslate">
-<meta name="app-version" content="1.1.0">
+<meta name="app-version" content="1.2.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -50,11 +50,13 @@
     <div class="logo" id="brandLogo"><span></span></div>
     <div class="tag" id="brandTag"></div>
     <ul id="helpList"></ul>
+    <div id="challengeCard" class="card hidden"><button id="btnChX" class="x" aria-label="סגור">✕</button><b id="chTitle"></b><span id="chSub"></span></div>
     <button class="big hidden" id="btnResumeSaved"></button>
     <button class="big" id="btnStart">התחל משחק ▶</button>
     <div class="row2"><button data-open="practicePanel">🎯 אימון</button><button data-open="progressPanel">🏅 התקדמות</button></div>
     <div class="row2"><button data-open="tablesPanel">🎰 שולחנות</button><button data-open="rulesPanel">📜 חוקים</button></div>
     <button data-open="settingsPanel">⚙︎ הגדרות</button>
+    <button id="dailyCard" class="card" data-open="progressPanel"></button>
     <div class="hi" id="hiText"></div>
     <div id="installHint" class="hidden"><span>למסך מלא בלי סרגלי דפדפן: שיתוף ⬆︎ ← "הוספה למסך הבית", ופתחו מהאייקון.</span><button id="btnInstallX" aria-label="סגור">✕</button></div>
   </div>
@@ -64,7 +66,7 @@
     <div class="pscore" id="pauseScore"></div>
     <button class="big" id="btnResume">המשך משחק ▶</button>
     <button id="btnRestart">↻ התחל מחדש</button>
-    <div class="row2"><button id="btnReport">🐞 סמן בעיה</button><button data-open="tunePanel">🎚 כיוונון</button></div>
+    <div class="row2 creator"><button id="btnReport">🐞 סמן בעיה</button><button data-open="tunePanel">🎚 כיוונון</button></div>
     <div class="row2"><button data-open="tablesPanel">🎰 שולחנות</button><button data-open="rulesPanel">📜 חוקים</button></div>
     <button data-open="settingsPanel">⚙︎ הגדרות</button>
     <button id="btnEndPractice" class="hidden">סיום אימון</button>
@@ -78,9 +80,10 @@
       <button class="tg" id="tgHaptics"><span>📳 רטט</span><b></b></button>
       <button class="tg" id="tgShake"><span>🤳 ניעור בטלפון = Nudge</span><b></b></button>
       <button class="tg" id="tgCam"><span>🎥 מצלמה</span><b id="camName"></b></button>
+      <button class="tg" id="tgCreator"><span>🛠 מצב יוצר (דיווח, כיוונון, עורך)</span><b></b></button>
     </div>
-    <div class="row2"><button data-open="tunePanel">🎚 כיוונון תחושה</button><button id="btnExplainReset">💡 הצג הסברים שוב</button></div>
-    <button id="btnEditor">🛠 עורך שולחנות</button>
+    <button id="btnExplainReset">💡 הצג הסברים שוב</button>
+    <div class="row2 creator"><button data-open="tunePanel">🎚 כיוונון תחושה</button><button id="btnEditor">🛠 עורך שולחנות</button></div>
     <div class="note">באייפון: מתג השקט בצד המכשיר משתיק את צלילי הדפדפן.</div>
     <div class="note" dir="ltr" id="versionText"></div>
     <button class="back">חזרה</button>
@@ -88,7 +91,12 @@
 
   <div class="panel" id="tablesPanel">
     <div class="logo small">שולחנות</div>
-    <div id="tableList"></div>
+    <div class="scroll" id="tablesScroll">
+      <div id="tableList"></div>
+      <h4 class="sect">השולחנות שלי</h4>
+      <div id="myTableList"></div>
+    </div>
+    <div class="row2"><button id="btnNewTable">➕ שולחן חדש</button><label class="btn file">📂 ייבוא קובץ<input type="file" id="importFile" accept=".json,application/json"></label></div>
     <button class="back">חזרה</button>
   </div>
 
@@ -104,7 +112,7 @@
     <div id="bonusMult" dir="ltr"></div>
     <div id="bonusTotal" dir="ltr"></div>
     <button class="big" id="btnBonusGo">המשך ▶</button>
-    <button id="btnReplay">⏪ הילוך חוזר של הנפילה</button>
+    <div class="row2"><button id="btnReplay">⏪ הילוך חוזר</button><button id="btnClip">🎬 קליפ לשיתוף</button></div>
   </div>
 
   <div class="panel" id="overPanel">
@@ -114,8 +122,10 @@
     <div class="hi" id="overHi"></div>
     <div id="overStats"></div>
     <ol id="topList" dir="ltr"></ol>
+    <div id="overNext"></div>
     <div class="spark" id="overSpark"></div>
     <button class="big" id="btnAgain">שחק שוב ▶</button>
+    <div class="row2"><button id="btnChallenge">⚔️ אתגר חבר</button><button id="btnClipOver">🎬 קליפ לשיתוף</button></div>
     <div class="row2"><button data-open="practicePanel">🎯 אימון</button><button data-open="progressPanel">🏅 התקדמות</button></div>
     <div class="row2"><button data-open="tablesPanel">🎰 שולחנות</button><button id="btnMenu">תפריט</button></div>
   </div>
@@ -130,7 +140,9 @@
   <div class="panel" id="progressPanel">
     <div class="logo small">התקדמות</div>
     <div class="scroll">
-      <h4 class="sect">משימות <span id="missionCount" dir="ltr"></span></h4>
+      <h4 class="sect">אתגר היום <span id="streakText"></span></h4>
+      <div id="dailyBox" class="card"></div>
+      <h4 class="sect">משימות <span id="missionLevel"></span> <span id="missionCount" dir="ltr"></span></h4>
       <ul id="missionList"></ul>
       <h4 class="sect">היסטוריית ניקוד</h4>
       <div class="spark" id="progSpark"></div>
@@ -153,6 +165,23 @@
     <textarea id="reportText" class="scroll" readonly dir="ltr"></textarea>
     <div class="row2"><button id="btnReportCopy">📋 העתק</button><button id="btnReportShare">⬆︎ שתף</button></div>
     <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="challengePanel">
+    <div class="logo small">אתגר חבר</div>
+    <div class="note" id="chNote"></div>
+    <label class="field"><span>השם שלך</span><input id="chName" maxlength="16" autocomplete="nickname" placeholder="שם"></label>
+    <button class="big" id="btnChShare">⬆︎ שלח אתגר</button>
+    <button id="btnChCopy">📋 העתק קישור</button>
+    <div class="note">הציון עובר בקישור עצמו (בלי שרת), כך שזה אתגר על בסיס אמון.</div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="clipPanel">
+    <div class="logo small">קליפ</div>
+    <video id="clipVideo" playsinline muted loop autoplay></video>
+    <div class="row2"><button id="btnClipShare">⬆︎ שתף</button><button id="btnClipSave">⤓ שמור</button></div>
+    <button class="back" id="btnClipBack">חזרה</button>
   </div>
 </div>
 <div id="rotate">סובבו את המכשיר לאורך 📱</div>
