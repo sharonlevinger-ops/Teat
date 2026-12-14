@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Skull Pinball">
+<meta name="theme-color" content="#0b0706">
+<meta name="format-detection" content="telephone=no">
+<title>Skull Apocalypse Pinball</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/pinball.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <canvas id="hudFrame"></canvas>
+    <button id="btnPause" class="hudBtn" aria-label="השהיה">
+      <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+    </button>
+    <div id="dmdWrap"><canvas id="dmd"></canvas></div>
+    <button id="btnCam" class="hudBtn" aria-label="מצלמה">
+      <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" fill="none" stroke-width="2"/><circle cx="12" cy="13" r="3.5" fill="none" stroke-width="2"/></svg>
+      <span id="camLabel">2D</span>
+    </button>
+    <div id="subRow" dir="ltr">
+      <span id="multText">SURVIVAL MULTIPLIER: 1X</span>
+      <span id="tiltMeter" title="Tilt"><i></i></span>
+      <span id="ballText">BALL: 1</span>
+    </div>
+  </header>
+  <main id="stage"><canvas id="pf"></canvas></main>
+</div>
+
+<div id="overlay" class="show">
+  <div class="panel" id="startPanel">
+    <div class="logo">SKULL<br><span>APOCALYPSE</span></div>
+    <div class="tag">POST-APOCALYPTIC WASTELAND · PINBALL</div>
+    <ul id="helpList"></ul>
+    <button class="big" id="btnStart">התחל משחק ▶</button>
+    <div class="hi" id="hiText"></div>
+  </div>
+  <div class="panel" id="pausePanel">
+    <div class="logo small">PAUSED</div>
+    <button class="big" id="btnResume">המשך ▶</button>
+    <button id="btnCam2">מצלמה: <b id="camName"></b></button>
+    <button id="btnSound">סאונד: <b id="soundName"></b></button>
+    <button id="btnShake">ניעור בטלפון (Shake): <b id="shakeName"></b></button>
+    <button id="btnRestart">משחק חדש</button>
+  </div>
+  <div class="panel" id="overPanel">
+    <div class="logo small">GAME OVER</div>
+    <div class="final" id="finalScore"></div>
+    <div class="hi" id="overHi"></div>
+    <button class="big" id="btnAgain">שחק שוב ▶</button>
+  </div>
+</div>
+<div id="rotate">סובבו את המכשיר לאורך 📱</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

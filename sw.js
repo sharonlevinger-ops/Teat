@@ -1,5 +1,5 @@
 // יומן 2.0 – service worker: full offline support (app shell cached, cache-first).
-const VERSION = 'yoman2-v6';
+const VERSION = 'yoman2-v7';
 const SHELL = [
   './',
   './index.html',
@@ -47,6 +47,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // the pinball game in /pinball/ is a separate app: never serve it from this cache
+  if (url.pathname.startsWith('/pinball/')) return;
 
   // navigation: serve the cached shell (works offline), refresh in background
   if (req.mode === 'navigate') {
