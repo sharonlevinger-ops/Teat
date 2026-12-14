@@ -3,13 +3,14 @@
 // table.rules (hooks) and table.art (drawing).
 import { World, Ball, pointAt, clamp } from './physics.js';
 import { TableBuilder } from './builder.js';
+import { store } from './store.js';
 
 export class Game {
   constructor(table, { sfx, input }) {
     this.table = table; this.sfx = sfx; this.input = input;
     this.state = 'attract'; this.paused = false;
     this.time = 0; this.score = 0; this.ballNo = 0;
-    this.highScore = +(localStorage.getItem('pb-hi-' + table.id) || 0);
+    this.highScore = +(store.get('pb-hi-' + table.id) || 0);
     this.fx = []; this.shakeAmt = 0; this.flashColor = null; this.flashT = 0;
     this.timers = [];
     this.msg = null; this.msgQueue = [];
@@ -352,7 +353,7 @@ export class Game {
   gameOver() {
     this.state = 'over';
     this.tilted = false; this.msg = null;
-    if (this.score > this.highScore) { this.highScore = this.score; localStorage.setItem('pb-hi-' + this.table.id, String(this.score)); this.newHigh = true; } else this.newHigh = false;
+    if (this.score > this.highScore) { this.highScore = this.score; store.set('pb-hi-' + this.table.id, String(this.score)); this.newHigh = true; } else this.newHigh = false;
     this.sfx.play('gameover');
     this.onGameOver?.();
   }

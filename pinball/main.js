@@ -5,6 +5,7 @@ import { Input } from './engine/input.js';
 import { Sfx } from './engine/audio.js';
 import { DotMatrix } from './engine/dmd.js';
 import { TABLES, DEFAULT_TABLE } from './tables/index.js';
+import { store } from './engine/store.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -16,7 +17,7 @@ document.addEventListener('touchmove', (e) => { if (!e.target.closest('.panel'))
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const sfx = new Sfx();
-sfx.enabled = localStorage.getItem('pb-sound') !== '0';
+sfx.enabled = store.get('pb-sound') !== '0';
 const stage = $('stage');
 let game;
 const input = new Input(stage, { onNudge: (d) => game.nudge(d), onFirstTouch: () => sfx.unlock() });
@@ -37,12 +38,12 @@ function drawHudFrame() {
 
 // --- camera modes ------------------------------------------------------------
 const CAMS = [{ id: 'full', label: '2D', name: 'שולחן מלא' }, { id: '3d', label: '3D', name: 'תלת-ממד' }, { id: 'follow', label: 'ZOOM', name: 'מעקב כדור' }];
-let camIdx = CAMS.findIndex((c) => c.id === (localStorage.getItem('pb-cam') || '3d')); if (camIdx < 0) camIdx = 1;
+let camIdx = CAMS.findIndex((c) => c.id === (store.get('pb-cam') || '3d')); if (camIdx < 0) camIdx = 1;
 function applyCam() {
   const c = CAMS[camIdx];
   renderer.setMode(c.id);
   $('camLabel').textContent = c.label; $('camName').textContent = c.name;
-  localStorage.setItem('pb-cam', c.id);
+  store.set('pb-cam', c.id);
 }
 function cycleCam() { camIdx = (camIdx + 1) % CAMS.length; applyCam(); }
 
@@ -68,7 +69,7 @@ tap('btnResume', () => { game.paused = false; showPanel(null); });
 tap('btnRestart', () => { game.paused = false; showPanel(null); game.newGame(); });
 tap('btnCam', cycleCam);
 tap('btnCam2', () => { cycleCam(); });
-tap('btnSound', () => { sfx.enabled = !sfx.enabled; localStorage.setItem('pb-sound', sfx.enabled ? '1' : '0'); refreshMenu(); });
+tap('btnSound', () => { sfx.enabled = !sfx.enabled; store.set('pb-sound', sfx.enabled ? '1' : '0'); refreshMenu(); });
 tap('btnShake', async () => { if (input.motion) input.motion = false; else await input.enableMotion(); refreshMenu(); });
 game.onGameOver = () => {
   setTimeout(() => {
