@@ -91,7 +91,8 @@ function build(b) {
 
   // Starlight Orbit (wire, left lip) and Garden Path (stone walkway, right lip)
   b.ramp('orbit', { lip: { x: 204, y: 832, axis: [-0.36, -0.93], width: 70 }, assist: { range: 180, cone: 0.34, rate: 2.4 }, path: ORBIT, climb: 0.28, minSpeed: 650, speed: 1800, exitSpeed: 520 });
-  b.ramp('path', { lip: { x: 446, y: 700, axis: [0.45, -0.89], width: 70 }, assist: { range: 200, cone: 0.36, rate: 2.6 }, path: PATH, climb: 0.35, height: 0.35, minSpeed: 620, speed: 1300, exitSpeed: 480 });
+  // wide mouth, strong aim assist and a low speed threshold: the stone path is meant to be an easy, rewarding shot
+  b.ramp('path', { lip: { x: 448, y: 702, axis: [0.4, -0.92], width: 96 }, assist: { range: 230, cone: 0.4, rate: 3.2 }, path: PATH, climb: 0.3, height: 0.35, minSpeed: 400, speed: 1300, exitSpeed: 480 });
 
   // lane roll-overs, the moon kickback (left) and the angel-wing save (right)
   b.rollover('outL', 86, 1050, 13);
