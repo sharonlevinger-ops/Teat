@@ -34,6 +34,8 @@ const STATUE_L = [[79, 700], [113, 742], [119, 790], [84, 832]];
 // roll down the wall back toward the inlane instead of straight into the outlane
 const STATUE_R = [[LANE_X0, 805], [566, 832], [550, 870], [562, 912], [LANE_X0, 935]];
 const VORTEX = [[352, 1118, 2], [300, 1168, 3], [398, 1168, 4], [350, 1245, 5]];   // multiplier lamps (the spiral discs)
+// the painted blue cosmic river (centre line, traced from the art): it lights up on combos
+const RIVER = [[410, 725], [400, 760], [410, 800], [440, 850], [462, 900], [445, 950], [395, 1000], [335, 1050], [292, 1100], [265, 1150], [262, 1200], [285, 1250]];
 
 // The two painted paths (traced from the art):
 //  ORBIT – the silver DNA wire. Starts where the wire meets the floor on the
@@ -117,6 +119,18 @@ const MOON_IDS = Object.keys(MOONS), GUARD_IDS = [...Object.keys(GUARDIANS), 'gL
 const WATCH_PT = { x: WATCH.x, y: WATCH.y };
 const MAX_MULT = 5;
 const LOCK_HITS = 3;
+const STORM_EVERY = 6;            // every 6th ball into the watch starts the Time Storm
+const STORM_BALLS = 5;            // ...which throws in 5 extra balls
+const STORM_GLOW = 5;             // seconds the watch lid glows red -> blue -> green
+const STORM_RGB = ['255,60,70', '70,140,255', '60,255,120'];
+// where Time Storm balls appear (open floor, away from every collider) and how they move off
+const STORM_SPAWNS = [
+  { x: 200, y: 455, vx: 140, vy: 60 }, { x: 505, y: 455, vx: -140, vy: 60 }, { x: 352, y: 425, vx: 0, vy: 40 },
+  { x: 150, y: 640, vx: 90, vy: 40 }, { x: 560, y: 650, vx: -90, vy: 40 }, { x: 360, y: 790, vx: 60, vy: -380 },
+  { watch: true },
+];
+// river light colours per combo
+const RIVER_RGB = { starlight: '170,110,255', warp: '255,200,110', planet: '90,200,255', moon: '220,230,255', tour: '255,120,230', storm: '170,110,255' };
 
 const rules = {
   ballSaveSecs: 10,
@@ -127,6 +141,8 @@ const rules = {
       kickL: true, kickR: true, watchHits: 0, lockLit: false, locks: 0,
       multiball: false, jackpot: 1_500_000, eclipse: false, eclipseLvl: 0, hands: 0, handsTo: 0,
       combo: { last: null, t: -99, n: 0 }, comboLit: null, rampCount: 0,
+      stormCount: 0, storm: false, stormT0: -99, river: null,
+      cx: { scoopT: -99, tour: {} },   // new-combo trackers
       stats: { ramps: 0, moons: 0, guards: 0, watch: 0, pops: 0 },
     };
   },
@@ -150,6 +166,7 @@ const rules = {
     switch (el.kind) {
       case 'bumper':
         S.pops++;
+        if (el.id === 'earth' || el.id === 'saturn') planetHop(g, el.id, ball);
         if (el.id === 'crystal') {
           g.addScore(5130);
           if (v.eclipse) eclipseJackpot(g, ball);
@@ -159,7 +176,7 @@ const rules = {
       case 'target': guardianHit(g, el, ball); break;
       case 'block':
         if (el.id === 'saturnRing') {
-          g.addScore(3000); S.pops++; g.el.saturn.flash = 1; g.sfx.play('bumper');
+          g.addScore(3000); S.pops++; g.el.saturn.flash = 1; g.sfx.play('bumper'); planetHop(g, 'saturn', ball);
           break;
         }
         if (el.id === 'watch') {
@@ -193,11 +210,18 @@ const rules = {
     if (hole.id === 'drainL' || hole.id === 'drainR') { g.drain(b); return true; }
     if (hole.id !== 'scoop') return false;
     g.sfx.play('lock'); g.shake(6); g.hitStop(0.06); g.haptic('medium');
+    v.cx.scoopT = g.time; tourMark(g, 'watch', b);
+    // every 6th ball into the watch (outside a multiball) starts the TIME STORM
+    if (!v.multiball) {
+      v.stormCount++;
+      if (v.stormCount >= STORM_EVERY) { v.stormCount = 0; startStorm(g, b, hole); return true; }
+      g.popup(WATCH.x + 70, 690, 'STORM ' + v.stormCount + '/' + STORM_EVERY, { color: 'rgb(' + STORM_RGB[(v.stormCount - 1) % 3] + ')', size: 15, life: 1.2 });
+    }
     if (v.multiball) {
-      const pts = g.addScore(v.jackpot, WATCH_PT); v.jackpot += 500_000; g.event('jackpot');
+      const pts = g.addScore(v.storm ? v.jackpot + 1_000_000 : v.jackpot, WATCH_PT); v.jackpot += 500_000; g.event('jackpot');
       g.stat('jackpots');
-      g.sfx.play('jackpot'); g.flash('#ffd27a', 0.4); g.lightshow('jackpot', 2); g.haptic('heavy');
-      g.message(['TIME JACKPOT', fmt(pts)], 2.2, { blink: true, prio: 7, color: '#ffd27a' });
+      g.sfx.play('jackpot'); g.flash(v.storm ? '#b48cff' : '#ffd27a', 0.4); g.lightshow('jackpot', 2); g.haptic('heavy');
+      g.message([v.storm ? 'STORM JACKPOT' : 'TIME JACKPOT', fmt(pts)], 2.2, { blink: true, prio: 7, color: v.storm ? '#c9a8ff' : '#ffd27a' });
       g.holdBall(b, hole, 0.7, ejectFromScoop);
       return true;
     }
@@ -223,6 +247,9 @@ const rules = {
     v.stats.ramps++; g.stat('ramps'); v.rampCount++;
     const pts = g.addScore(r.id === 'orbit' ? 100000 : 75000, b);
     g.sfx.play('rampDone');
+    // TIME WARP: out of the watch and straight up a ramp
+    if (g.time - v.cx.scoopT < 6) { v.cx.scoopT = -99; comboAward(g, 'TIME WARP', 300_000, 'timeWarp', 'warp', b); }
+    tourMark(g, r.id, b);
     if (v.multiball) { v.jackpot += 250_000; g.popup(b.x, b.y - 30, 'JACKPOT +250K', { color: '#ffd27a', size: 18 }); }
     // STARLIGHT COMBO: alternate Orbit <-> Garden Path within 5 seconds
     if (v.combo.last && v.combo.last !== r.id && g.time - v.combo.t < 5) {
@@ -230,6 +257,7 @@ const rules = {
       const c = g.addScore(250000 * v.combo.n);
       g.stats.maxCombo = Math.max(g.stats.maxCombo || 0, v.combo.n + 1);
       g.event('combo'); g.sfx.play('combo'); g.flash('#9fe8ff', 0.25); g.lightshow('combo', 1.3); g.haptic('medium');
+      riverGlow(g, 'starlight', 3.5);
       g.popup(b.x, b.y - 40, 'STARLIGHT x' + (v.combo.n + 1), { color: '#9fe8ff', size: 26, life: 1.5 });
       g.message(['STARLIGHT COMBO x' + (v.combo.n + 1), fmt(c)], 2, { prio: 5, color: '#9fe8ff' });
     } else {
@@ -242,13 +270,18 @@ const rules = {
   },
 
   // a resumed game starts its ball fresh: no multiball in progress
-  restore(g) { g.vars.multiball = false; g.vars.jackpot = 1_500_000; g.vars.comboLit = null; },
+  restore(g) {
+    const v = g.vars;
+    v.multiball = false; v.storm = false; v.river = null; v.jackpot = 1_500_000; v.comboLit = null;
+    v.stormCount ??= 0; v.cx = { scoopT: -99, tour: {} };
+  },
 
   multiballEnd(g) {
     const v = g.vars;
     if (!v.multiball) return;
-    v.multiball = false; v.jackpot = 1_500_000;
-    g.message(['COSMIC MULTIBALL', 'OVER'], 1.8, { prio: 4 });
+    const wasStorm = v.storm;
+    v.multiball = false; v.storm = false; v.jackpot = 1_500_000;
+    g.message([wasStorm ? 'TIME STORM' : 'COSMIC MULTIBALL', 'OVER'], 1.8, { prio: 4 });
   },
 
   // end-of-ball "Bonus Garden" (the engine multiplies the sum by the multiplier)
@@ -268,6 +301,7 @@ const rules = {
     return [
       ['מסילות', s.ramps || 0], ['ג׳קפוטים', s.jackpots || 0], ['Multiball', s.multiballs || 0],
       ['קומבו מקסימלי', s.maxCombo ? 'x' + s.maxCombo : '-'], ['מכפיל מקסימלי', (s.maxMult || 1) + 'X'],
+      ['Time Storm', s.storms || 0], ['קומבו מיוחדים', s.combos || 0],
     ];
   },
 };
@@ -300,6 +334,11 @@ function raiseMult(g, why) {
 function moonHit(g, s, b) {
   const v = g.vars;
   g.addScore(s.lit ? 2000 : 10000);
+  // MOON RUN: the same ball rolls over 3 different moon phases within 2.5 s
+  if (b) {
+    const ms = (b.cxMoons || []).filter((m) => g.time - m.t < 2.5 && m.id !== s.id); ms.push({ id: s.id, t: g.time }); b.cxMoons = ms;
+    if (ms.length >= 3) { b.cxMoons = []; comboAward(g, 'MOON RUN', 100_000, 'moonRun', 'moon', b); }
+  }
   if (s.lit) return;
   s.lit = true; v.stats.moons++; g.sfx.play('targetLit');
   const moons = MOON_IDS.map((id) => g.el[id]);
@@ -341,6 +380,56 @@ function eclipseJackpot(g, ball) {
   g.message(['ECLIPSE JACKPOT', fmt(pts)], 2.6, { blink: true, prio: 6, color: '#e8f0ff' });
 }
 
+// ---- combos that light the river ---------------------------------------------------
+function riverGlow(g, kind, secs) { g.vars.river = { rgb: RIVER_RGB[kind] || RIVER_RGB.starlight, t0: g.time, until: g.time + secs }; }
+function comboAward(g, name, points, event, kind, b) {
+  const pts = g.addScore(points, b);
+  g.stat('combos'); g.event(event);
+  g.sfx.play('combo'); g.haptic('medium'); riverGlow(g, kind, 3);
+  if (b) g.popup(b.x, b.y - 40, name + '!', { color: 'rgb(' + RIVER_RGB[kind] + ')', size: 20, life: 1.4 });
+  g.message([name, fmt(pts)], 1.8, { prio: 5, color: 'rgb(' + RIVER_RGB[kind] + ')' });
+}
+// PLANET HOP: the SAME ball hits Earth then Saturn (or back) within 2.5 s
+// (tracked on the ball, so balls of a multiball never combine into a fake hop)
+function planetHop(g, id, b) {
+  if (!b) return;
+  if (b.cxPlanet && b.cxPlanet !== id && g.time - b.cxPlanetT < 2.5) { b.cxPlanet = null; comboAward(g, 'PLANET HOP', 50_000, 'planetHop', 'planet', b); return; }
+  b.cxPlanet = id; b.cxPlanetT = g.time;
+}
+// GRAND TOUR: Starlight Orbit + Garden Path + the watch, all within 12 s
+function tourMark(g, id, b) {
+  const tr = g.vars.cx.tour; tr[id] = g.time;
+  if (['orbit', 'path', 'watch'].every((k) => g.time - (tr[k] ?? -99) < 12)) {
+    g.vars.cx.tour = {};
+    comboAward(g, 'GRAND TOUR', 1_000_000, 'grandTour', 'tour', b);
+    g.lightshow('combo', 1.6); g.flash('#ff8ae6', 0.3);
+  }
+}
+
+// ---- TIME STORM: 5 extra balls from all over the garden --------------------------------
+function startStorm(g, b, hole) {
+  const v = g.vars;
+  v.multiball = true; v.storm = true; v.stormT0 = g.time; v.jackpot = 1_500_000;
+  g.stat('storms'); g.event('storm');
+  g.sfx.play('multiball'); g.shake(18); g.flash('#ff4050', 0.6); g.hitStop(0.12); g.haptic('heavy');
+  g.lightshow('storm', STORM_GLOW); riverGlow(g, 'storm', STORM_GLOW);
+  g.popup(WATCH.x, 700, 'TIME STORM!', { color: '#ff7a8a', size: 26, life: 2.2 });
+  g.message(['TIME STORM', STORM_BALLS + ' BALLS!'], 3, { blink: true, prio: 8, color: '#ff7a8a' });
+  g.holdBall(b, hole, 1.0, ejectFromScoop);
+  // the 5 balls appear one by one at random places while the lid glows
+  const spots = STORM_SPAWNS.slice().sort(() => Math.random() - 0.5).slice(0, STORM_BALLS);
+  spots.forEach((sp, i) => {
+    g.scheduleBall(0.5 + i * 0.85, () => {
+      if (!v.storm) return;
+      const e = sp.watch ? ejectFromScoop() : { x: sp.x + (Math.random() - 0.5) * 16, y: sp.y, vx: sp.vx + (Math.random() - 0.5) * 60, vy: sp.vy };
+      g.addBall(e.x, e.y, e.vx, e.vy);
+      const rgb = STORM_RGB[Math.min(2, Math.floor((g.time - v.stormT0) / (STORM_GLOW / 3)))];
+      g.sparks(e.x, e.y, 'rgb(' + rgb + ')', 18, 260); g.sfx.play('launch'); g.shake(4); g.haptic('light');
+    });
+  });
+  g.ballSaveUntil = g.time + 20;
+}
+
 function startMultiball(g, b, hole) {
   const v = g.vars;
   v.multiball = true; v.jackpot = 1_500_000;
@@ -375,7 +464,7 @@ const LAMPS = [
   [86, 1050], [132, 1050], [546, 1050], [589, 1050], [204, 832], [446, 700], ...Object.values(ARROWS).map((a) => [a.x, a.y]),
   [175, 553], [588, 428], [352, 420], [260, 640], [450, 640],
 ];
-const SHOW_COL = { eclipse: '200,230,255', multiball: '255,210,120', jackpot: '255,200,90', combo: '140,230,255', mult: '110,245,225', watch: '255,200,110', moon: '220,230,255', garden: '170,255,160', bonus: '180,220,255' };
+const SHOW_COL = { storm: '255,90,110', eclipse: '200,230,255', multiball: '255,210,120', jackpot: '255,200,90', combo: '140,230,255', mult: '110,245,225', watch: '255,200,110', moon: '220,230,255', garden: '170,255,160', bonus: '180,220,255' };
 
 function showLevel(s, x, y, t) {
   const p = t - s.t0, left = s.until - t, fade = Math.min(1, left * 2);
@@ -386,6 +475,7 @@ function showLevel(s, x, y, t) {
       a = Math.max(0, 1 - Math.abs(d - w) / 90); break;
     }
     case 'multiball': a = Math.sin(y / 60 - p * 14) > 0.3 ? 1 : 0.1; break;
+    case 'storm': a = Math.sin(Math.hypot(x - WATCH.x, y - 648) / 45 - p * 12) > 0.4 ? 1 : 0.1; break;
     case 'combo': a = Math.sin(x / 50 + p * 16 * (Math.floor(p * 2) % 2 ? 1 : -1)) > 0.2 ? 1 : 0; break;
     case 'mult': case 'garden': a = Math.max(0, 1 - Math.abs(y - (1250 - p * 900)) / 110); break;
     case 'moon': a = Math.max(0, Math.sin(Math.atan2(y - 920, x - 352) * 2 + p * 10)); break;
@@ -444,6 +534,35 @@ function drawDynamic(ctx, g, t) {
     glow(ctx, 330 + i * 22, 690, on ? 13 : 8, '255,200,90', on ? 0.9 : next ? (Math.sin(t * 10) > 0 ? 0.8 : 0.1) : 0.2);
   }
 
+  // TIME STORM: the watch lid glows red, then blue, then green (5 s split in three)
+  const sp = t - v.stormT0;
+  if (v.storm && sp >= 0 && sp < STORM_GLOW) {
+    const rgb = STORM_RGB[Math.min(2, Math.floor(sp / (STORM_GLOW / 3)))], pulse = 0.8 + 0.2 * Math.sin(t * 14);
+    glow(ctx, WATCH.x, 650, 78, rgb, pulse);
+    glow(ctx, WATCH.x, 650, 50, rgb, 1); glow(ctx, WATCH.x, 650, 34, rgb, 1);   // strong core: pure colour over the gold lid
+    glow(ctx, WATCH.x, WATCH.y, 120, rgb, 0.35 * pulse);
+  }
+  // storm progress: 6 small lamps under the lid, one per ball into the watch
+  for (let i = 0; i < STORM_EVERY; i++) {
+    const on = v.storm ? Math.sin(t * 9 + i) > 0 : i < v.stormCount;
+    const next = !v.storm && !v.multiball && i === v.stormCount;
+    glow(ctx, WATCH.x - 50 + i * 20, 712, on ? 10 : 7, STORM_RGB[i % 3], on ? 0.9 : next ? 0.25 + 0.25 * Math.sin(t * 6) : 0.1);
+  }
+  // the blue cosmic river lights up while a combo is running: light flows downstream
+  if (v.river && t < v.river.until) {
+    const R2 = v.river, fade = Math.min(1, (R2.until - t) * 1.5, (t - R2.t0) * 4);
+    let dist = 0;
+    for (let i = 0; i < RIVER.length - 1; i++) {
+      const [x0, y0] = RIVER[i], [x1, y1] = RIVER[i + 1], len = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(len / 16);
+      for (let k = 0; k < n; k++) {
+        const f = k / n, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f, d = dist + len * f;
+        const wave = 0.5 + 0.5 * Math.sin(d / 38 - (t - R2.t0) * 9);
+        glow(ctx, x, y, 44, R2.rgb, fade * (0.22 + 0.5 * wave));
+      }
+      dist += len;
+    }
+  }
+
   // planets
   for (const id of Object.keys(PLANETS)) {
     const b = el[id];
@@ -490,7 +609,7 @@ function drawDynamic(ctx, g, t) {
   // light show overlay
   const show = g.show || (g.state === 'ballEnd' ? { name: 'bonus', t0: 0, until: t + 9 } : null);
   if (show) {
-    const rgb = SHOW_COL[show.name] || '180,220,255';
+    const rgb = show.name === 'storm' ? STORM_RGB[Math.min(2, Math.floor((t - show.t0) / (STORM_GLOW / 3)))] : SHOW_COL[show.name] || '180,220,255';
     for (const [x, y] of LAMPS) { const a = showLevel(show, x, y, t); if (a > 0.05) glow(ctx, x, y, 34, rgb, a * 0.75); }
   }
   ctx.restore();
@@ -597,7 +716,9 @@ export default {
     ['Time Lock / Cosmic Multiball', '3 פגיעות בשעון הכיס מדליקות TIME LOCK. ירייה לתוך המכסה הפתוח של השעון נועלת כדור (500,000). הנעילה השלישית מפעילה COSMIC MULTIBALL עם 3 כדורים.'],
     ['Time Jackpot', 'בזמן Multiball כל כדור לשעון = TIME JACKPOT ‏(1,500,000+). כל מסילה במולטיבול מוסיפה 250,000 לג׳קפוט.'],
     ['Starlight Orbit / Garden Path', 'מסילת התיל הכסופה (כניסה משמאל, בתחתית המסילה): הכדור עולה בצד שמאל, עובר מעל העץ, יורד בצד ימין, חוצה את הגשר מול השעון ונוחת ב-inlane השמאלי. שביל האבן (כניסה מימין): מקיף את כדור הארץ, השעון ושבתאי ויוצא לכיוון הפליפר השמאלי.'],
-    ['Starlight Combo', 'Orbit ← → Garden Path ברצף בתוך 5 שניות. החץ של המסלול הבא מהבהב COMBO.'],
+    ['Time Storm', 'כל כדור שנכנס לשעון מדליק נורה אחת מתוך 6 מתחת למכסה. בכדור השישי מתחילה סערה: המכסה זוהר 5 שניות באדום, בכחול ובירוק, ו-5 כדורים נכנסים למשחק ממקומות אקראיים. המולטיבול נמשך עד שנשאר כדור אחד. כל כדור לשעון בזמן הסערה = STORM JACKPOT ‏(2,500,000+).'],
+    ['Starlight Combo', 'Orbit ← → Garden Path ברצף בתוך 5 שניות. החץ של המסלול הבא מהבהב COMBO. בזמן קומבו הנחל הכחול זוהר.'],
+    ['קומבו מיוחדים (הנחל זוהר)', 'TIME WARP: יציאה מהשעון וישר למסילה בתוך 6 שניות (300,000). PLANET HOP: כדור הארץ ושבתאי בתוך 2.5 שניות (50,000). MOON RUN: שלושה ירחים שונים בתוך 2.5 שניות (100,000). GRAND TOUR: Orbit, Garden Path והשעון בתוך 12 שניות (1,000,000).'],
     ['Full Moon / Eclipse Jackpot', 'גלגלו מעל 6 מופעי הירח בקונסטלציה. ירח מלא = +1X למכפיל ומדליק ECLIPSE JACKPOT ‏(1,000,000+) בגביש שבראש עץ החיים.'],
     ['Garden Guardians', 'פגעו ב-4 הפסלים (שומרי הגן). כולם = GARDEN AWAKENED: ‏+1X למכפיל ומדליק מחדש Kickback ו-Angel Save.'],
     ['Multiplier', 'המכפיל עולה עד 5X: ירח מלא, שומרי הגן וכל 6 מסילות. עיגולי המערבולת בין הפליפרים מראים אותו. בונוס הגן בסוף הכדור מוכפל בו.'],
@@ -645,6 +766,8 @@ export default {
     { id: 'garden', text: 'Garden Awakened', event: 'garden' },
     { id: 'eclipse', text: 'Eclipse Jackpot', event: 'eclipse' },
     { id: 'kick', text: 'להינצל ב-Kickback או Angel Save', event: 'kickback' },
+    { id: 'storm', text: 'להפעיל Time Storm', event: 'storm' },
+    { id: 'tour', text: 'Grand Tour', event: 'grandTour' },
     { id: 's5', text: '{s} נקודות במשחק', score: 5_000_000 },
     { id: 's20', text: '{s} נקודות במשחק', score: 20_000_000 },
   ],
@@ -658,6 +781,8 @@ export default {
     { id: 'moon', text: 'ירח מלא', event: 'fullMoon' },
     { id: 'garden', text: 'Garden Awakened', event: 'garden' },
     { id: 'kick', text: 'להינצל ב-Kickback או Angel Save', event: 'kickback' },
+    { id: 'storm', text: 'להפעיל Time Storm', event: 'storm' },
+    { id: 'warp', text: '{n} Time Warps במשחק אחד', event: 'timeWarp', count: 2 },
     { id: 's3', text: '{s} נקודות במשחק אחד', score: 3_000_000 },
     { id: 's8', text: '{s} נקודות במשחק אחד', score: 8_000_000 },
   ],
