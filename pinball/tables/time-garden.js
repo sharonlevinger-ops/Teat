@@ -1,0 +1,577 @@
+// ============================================================================
+//  TIME GARDEN — cosmic enchanted-garden table
+//  The playfield art IS the reference image (tables/time-garden/*). Every
+//  collider below sits in that image's pixel coordinates, so the physics lines
+//  up with the picture. The engine knows nothing about this table.
+// ============================================================================
+
+import { glow, arrow, pill, centroid } from '../engine/artkit.js';
+
+const W = 704, TOP = 262, BOTTOM = 1392;   // visible part of the image (below the painted HUD)
+const CX = 348;                             // centre between the flippers
+const ASSET = (f) => new URL('./time-garden/' + f, import.meta.url).href;
+const fmt = (n) => n.toLocaleString('en-US');
+
+// ---------------------------------------------------------------------------
+//  Geometry (image pixel coordinates)
+// ---------------------------------------------------------------------------
+const LANE_X0 = 604, LANE_X1 = 640;
+const arc = (cx, cy, r, a0, a1, n = 14) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
+// regular polygon with a vertex near the top, slightly turned: no flat top or
+// balanced tip a ball could rest on
+const ngon = (x, y, r, n = 10) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2 - Math.PI / 2 + 0.2; return [x + Math.cos(a) * r, y + Math.sin(a) * r]; });
+
+const WATCH = { x: 352, y: 572, r: 56 };                 // the golden pocket watch
+const SCOOP = { x0: 327, x1: 377, y0: 630, y1: 662 };    // its open lid = Time Lock scoop
+const CRYSTAL = { x: 352, y: 326, r: 22 };               // crystal heart of the tree
+const PLANETS = { earth: [235, 515, 30], saturn: [482, 512, 29] };
+const MOONS = { moon1: [348, 843], moon2: [408, 852], moon3: [293, 885], moon4: [453, 906], moon5: [272, 950], moon6: [330, 997] };
+const GUARDIANS = { gTL: [150, 372, 20], gTR: [566, 360, 20], gR: [552, 842, 14] };
+// the left statue juts out of the rail: a sloped bump, so nothing can rest on it
+const STATUE_L = [[79, 700], [113, 742], [119, 790], [84, 832]];
+const VORTEX = [[352, 1118, 2], [300, 1168, 3], [398, 1168, 4], [350, 1245, 5]];   // multiplier lamps (the spiral discs)
+
+// Two crossing wire orbits (the silver DNA rails in the art). Each one
+// returns the ball to the opposite inlane, feeding a flipper.
+const HELIX = [[190, 715], [160, 668], [132, 610], [118, 540], [128, 470], [165, 420], [235, 392], [352, 382], [470, 390], [548, 425], [590, 490], [594, 570], [582, 660], [566, 760], [552, 860], [545, 960]];
+const BRIDGE = [[500, 680], [530, 630], [565, 570], [590, 500], [570, 440], [510, 402], [420, 386], [352, 382], [260, 390], [180, 415], [135, 465], [118, 540], [122, 620], [128, 700], [134, 790], [138, 880], [140, 960]];
+
+function build(b) {
+  // outer boundary: left rail, rounded top corners, shooter-lane outer wall
+  b.wall([[60, 1335], [62, 1150], [66, 1000], [76, 800], [86, 600], [95, 450], [98, 362], ...arc(190, 362, 92, Math.PI, Math.PI * 1.5), [545, 270], ...arc(545, 363, 93, Math.PI * 1.5, Math.PI * 2), [LANE_X1, 1335]], { style: 'none', e: 0.32 });
+  b.wall([[LANE_X0, 1335], [LANE_X0, 398]], { style: 'none', e: 0.3 });
+  b.wall([[LANE_X0, 1335], [LANE_X1, 1335]], { style: 'none' });
+  b.gate('laneGate', LANE_X0, 398, LANE_X1, 366, [-0.62, -0.785]);
+
+  // inlane / outlane guides (mossy rails feeding the flippers)
+  b.wall([[107, 990], [107, 1120], [226, 1188]], { style: 'none', e: 0.25, metal: true });
+  b.wall([[566, 990], [566, 1120], [470, 1188]], { style: 'none', e: 0.25, metal: true });
+  b.post('postL', 107, 990, 5); b.post('postR', 566, 990, 5);
+
+  // flippers (the art's ivory flippers with magenta trim)
+  const fl = { len: 66, r0: 12, r1: 8, rest: 0.5, up: -0.46, upSpeed: 33, downSpeed: 21, e: 0.4, aim: [0.95, 1.95] };
+  b.flipper('flipL', Object.assign({ x: 238, y: 1203, side: 'L' }, fl));
+  b.flipper('flipR', Object.assign({ x: 458, y: 1203, side: 'R' }, fl));
+
+  // slingshots (the butterfly-wing triangles): first edge is the rubber kicker
+  b.sling('slingL', [182, 990], [230, 1112], [172, 1088]);
+  b.sling('slingR', [513, 990], [463, 1112], [522, 1088]);
+
+  // the golden pocket watch + its open lid (scoop) with two short guides
+  b.block('watch', ngon(WATCH.x, WATCH.y, WATCH.r, 20), { e: 0.45 });
+  b.wall([[322, 614], [322, 668]], { style: 'none', e: 0.3, metal: true });
+  b.wall([[382, 614], [382, 668]], { style: 'none', e: 0.3, metal: true });
+  b.post(null, 322, 668, 4); b.post(null, 382, 668, 4);
+  b.hole('scoop', { x0: SCOOP.x0, x1: SCOOP.x1, y0: SCOOP.y0, y1: SCOOP.y1, open: true, holdX: WATCH.x, holdY: 646 });
+
+  // pop bumpers: Earth, Saturn and the crystal heart of the tree
+  for (const [id, [x, y, r]] of Object.entries(PLANETS)) b.bumper(id, x, y, r, 1000);
+  b.bumper('crystal', CRYSTAL.x, CRYSTAL.y, CRYSTAL.r, 950);
+
+  // garden guardians (statues): standup targets
+  for (const [id, [x, y, r]] of Object.entries(GUARDIANS)) b.targetShape(id, ngon(x, y, r, 10));
+  b.targetShape('gL', STATUE_L);
+
+  // moon-phase inserts: roll-overs on the constellation
+  for (const [id, [x, y]] of Object.entries(MOONS)) b.rollover(id, x, y, 16);
+
+  // wire orbits: Starlight Helix (left lip) and Celestial Bridge (right lip)
+  b.ramp('helix', { lip: { x: 212, y: 748, axis: [-0.55, -0.83], width: 68 }, assist: { range: 170, cone: 0.32, rate: 2.2 }, path: HELIX, minSpeed: 680, speed: 1700, exitSpeed: 560 });
+  b.ramp('bridge', { lip: { x: 476, y: 722, axis: [0.5, -0.866], width: 68 }, assist: { range: 170, cone: 0.32, rate: 2.2 }, path: BRIDGE, minSpeed: 680, speed: 1700, exitSpeed: 560 });
+
+  // lane roll-overs, the moon kickback (left) and the angel-wing save (right)
+  b.rollover('outL', 86, 1050, 13);
+  b.rollover('inL', 132, 1050, 13);
+  b.rollover('inR', 541, 1050, 13);
+  b.rollover('outR', 586, 1050, 13);
+  b.rollover('kickL', 86, 1112, 14);
+  b.rollover('kickR', 586, 1112, 14);
+  // an outlane ball that was not kicked back disappears under the apron
+  b.hole('drainL', { x0: 60, x1: 106, y0: 1172, y1: 1240, open: true });
+  b.hole('drainR', { x0: 567, x1: LANE_X0, y0: 1172, y1: 1240, open: true });
+}
+
+// ---------------------------------------------------------------------------
+//  Rules
+// ---------------------------------------------------------------------------
+const MOON_IDS = Object.keys(MOONS), GUARD_IDS = [...Object.keys(GUARDIANS), 'gL'];
+const WATCH_PT = { x: WATCH.x, y: WATCH.y };
+const MAX_MULT = 5;
+const LOCK_HITS = 3;
+
+const rules = {
+  ballSaveSecs: 10,
+  tiltPerNudge: 34,
+
+  init(g) {
+    g.vars = {
+      kickL: true, kickR: true, watchHits: 0, lockLit: false, locks: 0,
+      multiball: false, jackpot: 1_500_000, eclipse: false, eclipseLvl: 0, hands: 0, handsTo: 0,
+      combo: { last: null, t: -99, n: 0 }, comboLit: null, rampCount: 0,
+      stats: { ramps: 0, moons: 0, guards: 0, watch: 0, pops: 0 },
+    };
+  },
+
+  ballStart(g) {
+    const v = g.vars;
+    g.mult = 1;
+    v.stats = { ramps: 0, moons: 0, guards: 0, watch: 0, pops: 0 };
+    v.combo = { last: null, t: -99, n: 0 }; v.comboLit = null; v.rampCount = 0;
+    v.kickL = true;
+  },
+
+  update(g, dt) {
+    const v = g.vars;
+    if (v.comboLit && g.time - v.combo.t > 5) v.comboLit = null;
+    v.hands += (v.handsTo - v.hands) * Math.min(1, dt * 6);   // clock hands glide to the new hour
+  },
+
+  hit(g, el, ball, speed) {
+    const v = g.vars, S = v.stats;
+    switch (el.kind) {
+      case 'bumper':
+        S.pops++;
+        if (el.id === 'crystal') {
+          g.addScore(5130);
+          if (v.eclipse) eclipseJackpot(g, ball);
+        } else g.addScore(3000);
+        break;
+      case 'sling': g.addScore(1010); break;
+      case 'target': guardianHit(g, el, ball); break;
+      case 'block':
+        if (el.id === 'watch') {
+          g.addScore(5000); S.watch++;
+          if (speed > 900) { g.shake(Math.min(6, speed / 300)); g.hitStop(0.03); g.haptic('light'); }
+          if (v.multiball || v.lockLit) break;
+          v.watchHits++; v.handsTo += 1;
+          if (v.watchHits >= LOCK_HITS) {
+            v.lockLit = true; g.sfx.play('ready'); g.lightshow('watch', 1.2);
+            g.popup(WATCH.x, 700, 'TIME LOCK LIT!', { color: '#ffd27a', size: 22, life: 1.5 });
+            g.message(['TIME LOCK', 'SHOOT THE WATCH'], 2, { prio: 4 });
+          } else g.sfx.play('targetLit');
+        }
+        break;
+      default: break;
+    }
+  },
+
+  rollover(g, s, b) {
+    const v = g.vars;
+    if (MOONS[s.id]) return moonHit(g, s, b);
+    if (s.id === 'inL' || s.id === 'inR') { g.addScore(5000); return; }
+    if (s.id === 'outL' || s.id === 'outR') { g.addScore(25000); return; }
+    if (b.vy <= 0 || g.tilted) return;
+    if (s.id === 'kickL' && v.kickL) { v.kickL = false; kick(g, b, 'MOON KICKBACK', '#c9d8ff', 86); }
+    else if (s.id === 'kickR' && v.kickR) { v.kickR = false; kick(g, b, 'ANGEL SAVE', '#ffb7f0', 586); }
+  },
+
+  hole(g, hole, b) {
+    const v = g.vars;
+    if (hole.id === 'drainL' || hole.id === 'drainR') { g.drain(b); return true; }
+    if (hole.id !== 'scoop') return false;
+    g.sfx.play('lock'); g.shake(6); g.hitStop(0.06); g.haptic('medium');
+    if (v.multiball) {
+      const pts = g.addScore(v.jackpot, WATCH_PT); v.jackpot += 500_000;
+      g.stat('jackpots');
+      g.sfx.play('jackpot'); g.flash('#ffd27a', 0.4); g.lightshow('jackpot', 2); g.haptic('heavy');
+      g.message(['TIME JACKPOT', fmt(pts)], 2.2, { blink: true, prio: 7, color: '#ffd27a' });
+      g.holdBall(b, hole, 0.7, ejectFromScoop);
+      return true;
+    }
+    if (v.lockLit) {
+      v.locks++; v.lockLit = false; v.watchHits = 0;
+      g.addScore(500_000, WATCH_PT);
+      if (v.locks >= 3) { v.locks = 0; startMultiball(g, b, hole); return true; }
+      g.lightshow('watch', 1.4);
+      g.popup(WATCH.x, 700, 'BALL LOCKED ' + v.locks + '/3', { color: '#ffd27a', size: 20, life: 1.5 });
+      g.message(['TIME LOCK', v.locks + ' / 3'], 1.8, { prio: 5 });
+      g.holdBall(b, hole, 1.4, ejectFromScoop);
+      return true;
+    }
+    // unlit: the watch still swallows the ball, ticks and spits it out
+    g.addScore(25000, WATCH_PT); v.handsTo += 1;
+    g.message(['POCKET WATCH', (LOCK_HITS - v.watchHits) + ' HITS TO LOCK'], 1.4, { prio: 2 });
+    g.holdBall(b, hole, 0.7, ejectFromScoop);
+    return true;
+  },
+
+  rampComplete(g, r, b) {
+    const v = g.vars;
+    v.stats.ramps++; g.stat('ramps'); v.rampCount++;
+    const pts = g.addScore(r.id === 'bridge' ? 100000 : 75000, b);
+    g.sfx.play('rampDone');
+    if (v.multiball) { v.jackpot += 250_000; g.popup(b.x, b.y - 30, 'JACKPOT +250K', { color: '#ffd27a', size: 18 }); }
+    // STARLIGHT COMBO: alternate Helix <-> Bridge within 5 seconds
+    if (v.combo.last && v.combo.last !== r.id && g.time - v.combo.t < 5) {
+      v.combo.n++;
+      const c = g.addScore(250000 * v.combo.n);
+      g.stats.maxCombo = Math.max(g.stats.maxCombo || 0, v.combo.n + 1);
+      g.sfx.play('combo'); g.flash('#9fe8ff', 0.25); g.lightshow('combo', 1.3); g.haptic('medium');
+      g.popup(b.x, b.y - 40, 'STARLIGHT x' + (v.combo.n + 1), { color: '#9fe8ff', size: 26, life: 1.5 });
+      g.message(['STARLIGHT COMBO x' + (v.combo.n + 1), fmt(c)], 2, { prio: 5, color: '#9fe8ff' });
+    } else {
+      v.combo.n = 0;
+      g.message([r.id === 'bridge' ? 'CELESTIAL BRIDGE' : 'STARLIGHT HELIX', fmt(pts)], 1.4, { prio: 2 });
+    }
+    v.combo.last = r.id; v.combo.t = g.time;
+    v.comboLit = r.id === 'bridge' ? 'helix' : 'bridge';
+    if (v.rampCount % 6 === 0) raiseMult(g, 'ORBIT MASTER');
+  },
+
+  multiballEnd(g) {
+    const v = g.vars;
+    if (!v.multiball) return;
+    v.multiball = false; v.jackpot = 1_500_000;
+    g.message(['COSMIC MULTIBALL', 'OVER'], 1.8, { prio: 4 });
+  },
+
+  // end-of-ball "Bonus Garden" (the engine multiplies the sum by the multiplier)
+  bonus(g) {
+    const s = g.vars.stats;
+    return [
+      { label: 'Orbits', n: s.ramps, value: s.ramps * 25000 },
+      { label: 'Moon Phases', n: s.moons, value: s.moons * 10000 },
+      { label: 'Guardians', n: s.guards, value: s.guards * 15000 },
+      { label: 'Watch Ticks', n: s.watch, value: s.watch * 5000 },
+      { label: 'Planets', n: s.pops, value: s.pops * 1000 },
+    ].filter((i) => i.value > 0);
+  },
+
+  summary(g) {
+    const s = g.stats;
+    return [
+      ['מסילות', s.ramps || 0], ['ג׳קפוטים', s.jackpots || 0], ['Multiball', s.multiballs || 0],
+      ['קומבו מקסימלי', s.maxCombo ? 'x' + s.maxCombo : '-'], ['מכפיל מקסימלי', (s.maxMult || 1) + 'X'],
+    ];
+  },
+};
+
+function ejectFromScoop() { return { x: WATCH.x + (Math.random() - 0.5) * 8, y: 676, vx: (Math.random() - 0.5) * 380, vy: 420 }; }
+
+function kick(g, b, name, color, x) {
+  b.y = 1092; b.x = x; b.vx = 0; b.vy = -1750;
+  g.sfx.play('kickback'); g.shake(8); g.flash(color, 0.2); g.hitStop(0.05); g.haptic('medium');
+  g.popup(x + (x < 300 ? 40 : -40), 1060, name + '!', { color, size: 20 });
+  g.message([name], 1.5, { prio: 5 });
+}
+
+function raiseMult(g, why) {
+  if (g.mult >= MAX_MULT) { g.addScore(100000); return; }
+  g.mult++;
+  g.sfx.play('mult'); g.flash('#9fe8ff', 0.3); g.lightshow('mult', 1.4);
+  g.popup(CX, 1080, 'MULTIPLIER ' + g.mult + 'X', { color: '#7ff2e0', size: 24, life: 1.5 });
+  g.message([why, 'MULTIPLIER ' + g.mult + 'X'], 2, { prio: 4 });
+}
+
+function moonHit(g, s, b) {
+  const v = g.vars;
+  g.addScore(s.lit ? 2000 : 10000);
+  if (s.lit) return;
+  s.lit = true; v.stats.moons++; g.sfx.play('targetLit');
+  const moons = MOON_IDS.map((id) => g.el[id]);
+  if (moons.every((m) => m.lit)) {
+    g.addScore(250000, b);
+    g.lightshow('moon', 1.8); g.sfx.play('combo');
+    g.message(['FULL MOON', v.eclipse ? '+250,000' : 'ECLIPSE JACKPOT LIT'], 2.2, { prio: 5, color: '#e8f0ff' });
+    if (!v.eclipse) g.after(2.3, () => g.message(['ECLIPSE JACKPOT', 'HIT THE TREE CRYSTAL'], 2, { prio: 4 }));
+    v.eclipse = true;
+    g.after(0.8, () => moons.forEach((m) => (m.lit = false)));
+    raiseMult(g, 'FULL MOON');
+  }
+}
+
+function guardianHit(g, el, ball) {
+  const v = g.vars;
+  g.addScore(el.lit ? 5000 : 25000); v.stats.guards++;
+  if (el.lit) return;
+  el.lit = true; g.sfx.play('targetLit');
+  const gs = GUARD_IDS.map((id) => g.el[id]);
+  if (gs.every((t) => t.lit)) {
+    gs.forEach((t) => (t.lit = false));
+    g.addScore(200000, ball);
+    const was = v.kickL && v.kickR;
+    v.kickL = true; v.kickR = true;
+    g.lightshow('garden', 1.6); g.sfx.play('ready');
+    g.message(['GARDEN AWAKENED', was ? '+200,000' : 'KICKBACK + SAVE LIT'], 2, { prio: 4, color: '#b8ffb0' });
+    raiseMult(g, 'GARDEN AWAKENED');
+  }
+}
+
+function eclipseJackpot(g, ball) {
+  const v = g.vars;
+  v.eclipse = false; v.eclipseLvl++;
+  const pts = g.addScore(1_000_000 + 250_000 * (v.eclipseLvl - 1), ball);
+  g.stat('jackpots');
+  g.sfx.play('jackpot'); g.flash('#e8f0ff', 0.5); g.shake(12); g.hitStop(0.1); g.haptic('heavy');
+  g.lightshow('eclipse', 2.4); g.sparks(ball.x, ball.y, '#bfe8ff', 30, 420);
+  g.message(['ECLIPSE JACKPOT', fmt(pts)], 2.6, { blink: true, prio: 6, color: '#e8f0ff' });
+}
+
+function startMultiball(g, b, hole) {
+  const v = g.vars;
+  v.multiball = true; v.jackpot = 1_500_000;
+  g.stat('multiballs');
+  g.sfx.play('multiball'); g.shake(16); g.flash('#ffd27a', 0.8); g.hitStop(0.12); g.haptic('heavy');
+  g.lightshow('multiball', 3.4);
+  g.popup(WATCH.x, 700, 'COSMIC MULTIBALL!', { color: '#ffd27a', size: 24, life: 2.2 });
+  g.message(['COSMIC', 'MULTIBALL'], 3, { blink: true, prio: 8, color: '#ffd27a' });
+  g.holdBall(b, hole, 2.0, ejectFromScoop);
+  for (let i = 0; i < 2; i++) {
+    g.scheduleBall(2.6 + i * 0.8, () => {
+      if (!v.multiball) return;
+      const e = ejectFromScoop(); g.addBall(e.x, e.y, e.vx, e.vy); g.sfx.play('launch'); g.shake(5); g.haptic('light');
+    });
+  }
+  g.ballSaveUntil = g.time + 15;
+}
+
+// ---------------------------------------------------------------------------
+//  Artwork: the image + light/animation overlays
+// ---------------------------------------------------------------------------
+const ARROWS = {
+  helix: { x: 262, y: 800, to: [214, 750] },
+  center: { x: 352, y: 760, to: [352, 680] },
+  bridge: { x: 440, y: 790, to: [476, 724] },
+};
+for (const a of Object.values(ARROWS)) a.ang = Math.atan2(a.to[1] - a.y, a.to[0] - a.x);
+
+const LAMPS = [
+  ...Object.values(MOONS), ...Object.values(GUARDIANS).map(([x, y]) => [x, y]), [112, 768], ...VORTEX.map(([x, y]) => [x, y]),
+  ...Object.values(PLANETS).map(([x, y]) => [x, y]), [CRYSTAL.x, CRYSTAL.y], [WATCH.x, WATCH.y], [125, 975], [555, 975],
+  [86, 1050], [132, 1050], [541, 1050], [586, 1050], [212, 748], [476, 722], ...Object.values(ARROWS).map((a) => [a.x, a.y]),
+  [175, 553], [588, 428], [352, 420], [260, 640], [450, 640],
+];
+const SHOW_COL = { eclipse: '200,230,255', multiball: '255,210,120', jackpot: '255,200,90', combo: '140,230,255', mult: '110,245,225', watch: '255,200,110', moon: '220,230,255', garden: '170,255,160', bonus: '180,220,255' };
+
+function showLevel(s, x, y, t) {
+  const p = t - s.t0, left = s.until - t, fade = Math.min(1, left * 2);
+  let a = 0;
+  switch (s.name) {
+    case 'eclipse': case 'jackpot': case 'watch': { // ring wave from the watch
+      const d = Math.hypot(x - WATCH.x, y - WATCH.y), w = (p * 900) % 750;
+      a = Math.max(0, 1 - Math.abs(d - w) / 90); break;
+    }
+    case 'multiball': a = Math.sin(y / 60 - p * 14) > 0.3 ? 1 : 0.1; break;
+    case 'combo': a = Math.sin(x / 50 + p * 16 * (Math.floor(p * 2) % 2 ? 1 : -1)) > 0.2 ? 1 : 0; break;
+    case 'mult': case 'garden': a = Math.max(0, 1 - Math.abs(y - (1250 - p * 900)) / 110); break;
+    case 'moon': a = Math.max(0, Math.sin(Math.atan2(y - 920, x - 352) * 2 + p * 10)); break;
+    case 'bonus': a = Math.sin(p * 9 + x / 80 + y / 120) > 0.4 ? 0.8 : 0.15; break;
+    default: a = Math.floor(p * 10) % 2 ? 0.9 : 0.1; break;
+  }
+  return a * fade;
+}
+
+function drawStatic(ctx, g) {
+  ctx.fillStyle = '#05060d'; ctx.fillRect(0, TOP, W, BOTTOM - TOP);
+  const pf = g.assets.playfield;
+  if (pf) ctx.drawImage(pf, 0, TOP, W, BOTTOM - TOP);
+  // shooter lane cut into the right rail
+  const lg = ctx.createLinearGradient(LANE_X0, 0, LANE_X1, 0);
+  lg.addColorStop(0, 'rgba(0,0,0,0.75)'); lg.addColorStop(0.5, 'rgba(20,18,40,0.5)'); lg.addColorStop(1, 'rgba(0,0,0,0.75)');
+  ctx.fillStyle = lg; ctx.fillRect(LANE_X0, 380, LANE_X1 - LANE_X0, 955);
+  ctx.strokeStyle = 'rgba(200,210,255,0.35)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(LANE_X0, 398); ctx.lineTo(LANE_X0, 1335); ctx.moveTo(LANE_X1, 370); ctx.lineTo(LANE_X1, 1335); ctx.stroke();
+  ctx.save(); ctx.translate((LANE_X0 + LANE_X1) / 2, 1000); ctx.rotate(-Math.PI / 2);
+  ctx.font = 'bold 18px Impact, "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(140,230,255,0.55)'; ctx.fillText('LAUNCH ▶', 0, 0); ctx.restore();
+}
+
+function hints(g, t) {
+  const v = g.vars, out = {};
+  const slow = 0.45 + 0.35 * Math.sin(t * 4), fast = Math.sin(t * 12) > -0.2 ? 1 : 0.25;
+  if (v.multiball) out.center = ['255,210,110', fast, 'JACKPOT'];
+  else if (v.lockLit) out.center = ['255,210,110', fast, 'LOCK ' + (v.locks + 1)];
+  else out.center = ['255,210,110', slow * 0.6, (LOCK_HITS - v.watchHits) + ' TO LOCK'];
+  for (const id of ['helix', 'bridge']) {
+    const rgb = id === 'bridge' ? '255,170,240' : '140,230,255';
+    out[id] = v.comboLit === id ? [rgb, fast, 'COMBO'] : [rgb, 0.14 + 0.08 * Math.sin(t * 2 + (id === 'bridge' ? 2 : 0)), ''];
+  }
+  return out;
+}
+
+function drawDynamic(ctx, g, t) {
+  const v = g.vars, el = g.el, play = g.state === 'play' || g.state === 'ballEnd';
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+
+  // the tree's crystal heart breathes; turns bright white when the Eclipse Jackpot is lit
+  const cr = el.crystal;
+  glow(ctx, CRYSTAL.x, CRYSTAL.y - 10, 56, v.eclipse ? '220,240,255' : '90,230,255', (v.eclipse ? 0.55 + 0.35 * Math.sin(t * 9) : 0.22 + 0.1 * Math.sin(t * 1.7)) + cr.flash * 0.8);
+  glow(ctx, 352, 300, 80, '90,220,255', 0.12 + 0.06 * Math.sin(t * 0.9));
+
+  // pocket watch: golden aura, brighter when the lock is lit / multiball
+  const wa = v.multiball ? 0.55 + 0.35 * Math.sin(t * 10) : v.lockLit ? 0.45 + 0.3 * Math.sin(t * 6) : 0.12 + 0.05 * Math.sin(t * 2);
+  glow(ctx, WATCH.x, WATCH.y, 95, '255,200,110', wa);
+  glow(ctx, WATCH.x, 648, 40, '255,220,140', v.lockLit || v.multiball ? 0.6 + 0.3 * Math.sin(t * 8) : 0.08);
+  // lock lamps on the lid
+  for (let i = 0; i < 3; i++) {
+    const on = v.locks > i || (v.multiball && Math.sin(t * 10 + i) > 0);
+    const next = !v.multiball && i === v.locks && v.lockLit;
+    glow(ctx, 330 + i * 22, 690, on ? 13 : 8, '255,200,90', on ? 0.9 : next ? (Math.sin(t * 10) > 0 ? 0.8 : 0.1) : 0.2);
+  }
+
+  // planets
+  for (const id of Object.keys(PLANETS)) {
+    const b = el[id];
+    glow(ctx, b.x, b.y, b.r * 2.5, id === 'earth' ? '90,180,255' : '255,210,150', b.flash * 1.0 + 0.08);
+    if (b.flash > 0.05) { ctx.strokeStyle = `rgba(200,240,255,${b.flash})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 5 + (1 - b.flash) * 14, 0, 7); ctx.stroke(); }
+  }
+  // slings (wings)
+  for (const id of ['slingL', 'slingR']) {
+    const s = el[id];
+    if (s.flash > 0.05) {
+      ctx.strokeStyle = `rgba(255,180,250,${s.flash})`; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(s.ax, s.ay); ctx.lineTo(s.bx, s.by); ctx.stroke();
+      glow(ctx, (s.ax + s.bx) / 2, (s.ay + s.by) / 2, 60, '255,150,240', s.flash * 0.6);
+    }
+  }
+  // guardians: lit = solid, unlit = slow "shoot me" pulse
+  for (const id of GUARD_IDS) {
+    const s = el[id], [x, y] = centroid(s.pts);
+    glow(ctx, x, y, 34, '255,120,230', s.lit ? 0.75 + 0.2 * Math.sin(t * 7) : Math.max(s.flash * 0.9, play ? 0.14 + 0.12 * Math.sin(t * 3 + x) : 0));
+  }
+  // moon phases
+  for (const id of MOON_IDS) {
+    const s = el[id];
+    glow(ctx, s.x, s.y, 30, '230,240,255', s.lit ? 0.7 + 0.15 * Math.sin(t * 5 + s.x) : Math.max(s.flash, 0.06));
+  }
+  if (v.eclipse) for (const id of MOON_IDS) { const s = el[id]; glow(ctx, s.x, s.y, 18, '200,230,255', 0.3 + 0.3 * Math.sin(t * 8 + s.y)); }
+  // ramp entrances (combo shot flashes)
+  for (const r of g.builder.ramps) {
+    const s = r.sensor, mx = (s.ax + s.bx) / 2, my = (s.ay + s.by) / 2;
+    const on = v.comboLit === r.id && Math.sin(t * 10) > -0.2;
+    glow(ctx, mx, my, 40, r.id === 'bridge' ? '255,170,240' : '140,230,255', on ? 0.85 : r.flash * 0.8);
+  }
+  // multiplier vortex discs: reached = solid, next one pulses
+  for (const [x, y, m] of VORTEX) {
+    let a = g.mult >= m ? 0.8 + 0.15 * Math.sin(t * 3 + m) : 0.05;
+    if (play && g.mult + 1 === m) a = 0.12 + 0.12 * Math.sin(t * 4);
+    glow(ctx, x, y, 34, '110,245,225', a);
+  }
+  // kickback / save crescent moons
+  glow(ctx, 125, 975, 34, '200,220,255', v.kickL ? 0.55 + 0.25 * Math.sin(t * 4) : 0.04);
+  glow(ctx, 555, 975, 34, '255,170,240', v.kickR ? 0.55 + 0.25 * Math.sin(t * 4) : 0.04);
+  glow(ctx, 100, 1000, 12, '255,120,60', v.kickL ? 0.8 : 0.1);
+  glow(ctx, 575, 1005, 12, '255,120,60', v.kickR ? 0.8 : 0.1);
+  for (const id of ['outL', 'inL', 'inR', 'outR']) glow(ctx, el[id].x, el[id].y, 20, '255,230,170', el[id].flash);
+
+  // light show overlay
+  const show = g.show || (g.state === 'ballEnd' ? { name: 'bonus', t0: 0, until: t + 9 } : null);
+  if (show) {
+    const rgb = SHOW_COL[show.name] || '180,220,255';
+    for (const [x, y] of LAMPS) { const a = showLevel(show, x, y, t); if (a > 0.05) glow(ctx, x, y, 34, rgb, a * 0.75); }
+  }
+  ctx.restore();
+
+  // clock hands on the watch face: each watch hit advances one hour
+  const hA = v.hands / 12 * Math.PI * 2 - Math.PI / 2, mA = v.hands * Math.PI * 2 - Math.PI / 2 + t * 0.2;
+  ctx.save(); ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(40,24,10,0.9)'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(WATCH.x, WATCH.y + 8); ctx.lineTo(WATCH.x + Math.cos(hA) * 24, WATCH.y + 8 + Math.sin(hA) * 24); ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(WATCH.x, WATCH.y + 8); ctx.lineTo(WATCH.x + Math.cos(mA) * 36, WATCH.y + 8 + Math.sin(mA) * 36); ctx.stroke();
+  ctx.fillStyle = '#c89a4a'; ctx.beginPath(); ctx.arc(WATCH.x, WATCH.y + 8, 4, 0, 7); ctx.fill();
+  ctx.restore();
+
+  if (play) {
+    const h = hints(g, t);
+    for (const [id, [rgb, a, label]] of Object.entries(h)) { const A2 = ARROWS[id]; arrow(ctx, A2.x, A2.y, A2.ang, 20, rgb, a, label); }
+  }
+  pill(ctx, 86, 1160, 16, 70, 'KICKBACK', '190,215,255', v.kickL && play, t);
+  const saveLeft = g.ballSaveUntil - g.time;
+  const rOn = (v.kickR || saveLeft > 0) && play;
+  pill(ctx, 586, 1160, 16, 70, saveLeft > 0 ? 'SAVE ' + Math.ceil(saveLeft) : 'ANGEL', '255,160,240', rOn, t);
+
+  // plunger
+  const P = g.table.plunger, py = P.restY + g.plunger.pull * P.maxPull;
+  ctx.save(); ctx.strokeStyle = '#b8bfd0'; ctx.lineWidth = 2; ctx.beginPath();
+  for (let i = 0; i <= 18; i++) { const y = py + 6 + (1330 - py - 6) * i / 18; ctx.lineTo(i % 2 ? LANE_X1 - 6 : LANE_X0 + 6, y); }
+  ctx.stroke();
+  const pg = ctx.createLinearGradient(LANE_X0, 0, LANE_X1, 0); pg.addColorStop(0, '#5a4a7a'); pg.addColorStop(0.5, '#d8c8ff'); pg.addColorStop(1, '#4a3a6a');
+  ctx.fillStyle = pg; ctx.fillRect(LANE_X0 + 3, py, LANE_X1 - LANE_X0 - 6, 9);
+  if (g.state === 'play' && g.ballInLane() && g.plunger.pull < 0.02 && Math.sin(t * 5) > 0) {
+    ctx.fillStyle = 'rgba(140,230,255,0.9)'; ctx.font = 'bold 13px Impact, "Arial Black", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('▲', (LANE_X0 + LANE_X1) / 2, P.restY - 40);
+  }
+  ctx.restore();
+
+  // drifting fireflies / stardust over the garden
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 14; i++) {
+    const ph = (t * 0.05 + i * 0.137) % 1;
+    const x = 110 + ((i * 97) % 480) + Math.sin(t * 0.8 + i) * 14, y = 1180 - ph * 880;
+    const a = Math.sin(ph * Math.PI) * (0.35 + 0.25 * Math.sin(t * 3 + i * 2));
+    ctx.fillStyle = `rgba(${i % 3 ? '170,255,200' : '255,200,250'},${a})`;
+    ctx.beginPath(); ctx.arc(x, y, 1.8, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// flippers: sprites cut from the art, rotated around the pivot
+const FLIP_ART = { flipL: { x0: 214, y0: 1179 }, flipR: { x0: 373, y0: 1179 } };
+function drawFlippers(ctx, g) {
+  for (const f of g.flippers) {
+    const img = g.assets[f.id], art = FLIP_ART[f.id];
+    const rot = (f.angle - f.rest) * (f.side === 'L' ? 1 : -1);
+    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(rot);
+    if (img) {
+      ctx.globalAlpha = 0.45;
+      ctx.drawImage(img, art.x0 - f.x + 2, art.y0 - f.y + 5);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(img, art.x0 - f.x, art.y0 - f.y);
+    } else { ctx.fillStyle = '#eee'; ctx.fillRect(0, -6, f.len * (f.side === 'L' ? 1 : -1), 12); }
+    ctx.restore();
+  }
+}
+
+function drawHudFrame(c, w, h, assets) {
+  if (assets.hud) c.drawImage(assets.hud, 0, 0, w, h);
+  else { c.fillStyle = '#0c0a1c'; c.fillRect(0, 0, w, h); }
+}
+
+// ---------------------------------------------------------------------------
+export default {
+  id: 'time-garden',
+  name: 'Time Garden',
+  subtitle: 'Cosmic Enchanted Garden',
+  brand: { line1: 'TIME', line2: 'GARDEN', tag: 'COSMIC ENCHANTED GARDEN · PINBALL' },
+  width: W, height: BOTTOM,
+  view: { y0: TOP, y1: BOTTOM },
+  bounds: { x0: 54, x1: LANE_X1 + 4, y0: TOP - 4, y1: 1420 },
+  ballsPerGame: 3,
+  drainY: 1350,
+  physics: { gravity: 1600, ballRadius: 14, substepHz: 720, maxSpeed: 4000, drag: 0.05 },
+  plunger: { x0: LANE_X0, x1: LANE_X1, restY: 1290, maxPull: 36, minSpeed: 700, maxSpeed: 3000 },
+  theme: { led: '#7ff2e0', accent: '#ff8ae6', bg: '#05060d', ballTint: '#7fc8ff' },
+  assets: {
+    playfield: ASSET('playfield.jpg'), hud: ASSET('hud-frame.jpg'),
+    flipL: ASSET('flipL.png'), flipR: ASSET('flipR.png'),
+  },
+  hud: {
+    multLabel: (m) => 'MULTIPLIER ' + m + 'X',
+    multName: 'GARDEN MULTIPLIER',
+    ballText: (n) => 'BALL ' + n,
+    drawFrame: drawHudFrame,
+    // the frame image is 704x180; its LED window sits at this rectangle
+    frame: { w: 704, h: 180, display: [40, 36, 660, 160] },
+  },
+  help: [
+    'צד שמאל של המסך = פליפר שמאלי · צד ימין = פליפר ימני',
+    'כפתור LAUNCH בפינה הימנית התחתונה: החזיקו לטעינה ושחררו לשיגור',
+    'החלקה מהירה כלפי מעלה = Nudge (ניעור). יותר מדי = TILT',
+    'החצים המוארים על השולחן מראים לאן לכוון עכשיו',
+  ],
+  rulesSheet: [
+    ['Time Lock / Cosmic Multiball', '3 פגיעות בשעון הכיס מדליקות TIME LOCK. ירייה לתוך המכסה הפתוח של השעון נועלת כדור (500,000). הנעילה השלישית מפעילה COSMIC MULTIBALL עם 3 כדורים.'],
+    ['Time Jackpot', 'בזמן Multiball כל כדור לשעון = TIME JACKPOT ‏(1,500,000+). כל מסילה במולטיבול מוסיפה 250,000 לג׳קפוט.'],
+    ['Starlight Combo', 'Starlight Helix (שמאל) ← → Celestial Bridge (ימין) ברצף בתוך 5 שניות. החץ של המסילה הבאה מהבהב COMBO.'],
+    ['Full Moon / Eclipse Jackpot', 'גלגלו מעל 6 מופעי הירח בקונסטלציה. ירח מלא = +1X למכפיל ומדליק ECLIPSE JACKPOT ‏(1,000,000+) בגביש שבראש עץ החיים.'],
+    ['Garden Guardians', 'פגעו ב-4 הפסלים (שומרי הגן). כולם = GARDEN AWAKENED: ‏+1X למכפיל ומדליק מחדש Kickback ו-Angel Save.'],
+    ['Multiplier', 'המכפיל עולה עד 5X: ירח מלא, שומרי הגן וכל 6 מסילות. עיגולי המערבולת בין הפליפרים מראים אותו. בונוס הגן בסוף הכדור מוכפל בו.'],
+    ['Kickback / Angel Save', 'הירח השמאלי מחזיר כדור מה-outlane השמאלי כשנורית KICKBACK דולקת. ANGEL SAVE מחזיר כדור מה-outlane הימני כשהוא דולק (אחרי GARDEN AWAKENED).'],
+    ['Ball Save', 'ב-10 השניות הראשונות של כל כדור (ו-15 בתחילת Multiball) כדור שנופל חוזר. הנורית SAVE מימין מראה את הזמן.'],
+    ['Nudge / Tilt', 'החלקה כלפי מעלה מנערת את השולחן. מד ה-TILT בתצוגה מתמלא; בכתום מגיעה אזהרה, במלא – TILT: הפליפרים כבים ואין בונוס.'],
+  ],
+  build,
+  rules,
+  art: { drawStatic, drawDynamic, drawFlippers },
+};
