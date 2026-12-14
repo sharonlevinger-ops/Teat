@@ -35,8 +35,8 @@ const BUILDINGS = {
   bldR: [[436, 420], [475, 428], [495, 470], [490, 550], [442, 563], [410, 558], [412, 470]],
   bldMR: [[532, 712], [590, 702], [604, 742], [600, 775], [536, 775]],
 };
-const LEFT_RAMP = [[252, 705], [232, 650], [205, 590], [185, 530], [176, 487], [152, 452], [116, 470], [100, 530], [105, 620], [135, 700], [160, 780], [156, 860], [140, 945]];
-const RIGHT_RAMP = [[465, 650], [490, 600], [520, 530], [536, 476], [565, 450], [595, 480], [590, 560], [545, 640], [507, 730], [510, 820], [545, 880], [552, 945]];
+const LEFT_RAMP = [[249, 691], [230, 660], [205, 590], [185, 530], [176, 487], [152, 452], [116, 470], [100, 530], [105, 620], [135, 700], [160, 780], [156, 860], [140, 945]];
+const RIGHT_RAMP = [[468, 646], [488, 606], [520, 530], [536, 476], [565, 450], [595, 480], [590, 560], [545, 640], [507, 730], [510, 820], [545, 880], [552, 945]];
 const LAVA_BOX = [113, 251];   // where tables/apocalypse/lava.png sits on the art
 
 function build(b) {
@@ -87,8 +87,14 @@ function build(b) {
   for (const [id, pts] of Object.entries(BUILDINGS)) b.block(id, pts);
 
   // ramps: road (left, Industrial) and highway (right)
-  b.ramp('industrial', { mouth: [231, 712, 273, 698], path: LEFT_RAMP, minSpeed: 600, speed: 1400, exitSpeed: 480 });
-  b.ramp('highway', { mouth: [445, 642, 485, 658], path: RIGHT_RAMP, minSpeed: 600, speed: 1750, exitSpeed: 760 });
+  // entrances sit on the painted ramp lips, square to the direction each ramp
+  // climbs, 72 wide (2.6 balls). The metal rail on the open side runs almost
+  // parallel to the shot from the opposite flipper (15° flare) so near misses
+  // glance in instead of bouncing off, plus a
+  // gentle aim assist for shots that are already almost on target
+  b.ramp('industrial', { lip: { x: 249, y: 691, axis: [-0.61, -0.79], width: 72 }, funnel: { plus: [299, 703] }, assist: { range: 170, cone: 0.32, rate: 2.2 }, path: LEFT_RAMP, minSpeed: 700, speed: 1500, exitSpeed: 480 });
+  b.wall([[221, 713], [228, 763]], { style: 'none', e: 0.3, metal: true });   // left rail down to the radiation box
+  b.ramp('highway', { lip: { x: 468, y: 646, axis: [0.47, -0.88], width: 72 }, funnel: { plus: [497, 703] }, assist: { range: 170, cone: 0.32, rate: 2.2 }, path: RIGHT_RAMP, minSpeed: 700, speed: 1800, exitSpeed: 760 });
 
   // rollovers (the orange slots) + statue kickback
   b.rollover('outL', 90, 1040, 13);

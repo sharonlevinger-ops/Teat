@@ -184,19 +184,13 @@ export class Game {
     this._hitPos = { x: b.x, y: b.y }; this._hitAt = this.world.time;
     if (s.kind === 'ramp') {
       const r = s.ramp, dot = b.vx * r.dir[0] + b.vy * r.dir[1];
-      if (dot <= 0) return; // coming back out of the ramp area
-      if (r.enabled === false) return;
-      if (dot >= r.minSpeed) {
-        b.ride = { ramp: r, s: 0, speed: Math.max(r.speed, dot * 0.9) };
-        this.sfx.play('ramp'); r.flash = 1;
-        R.rampEnter?.(this, r, b);
-      } else {
-        // not enough speed: roll back out of the ramp entrance
-        b.x = b.px; b.y = b.py;
-        b.vx -= 1.6 * dot * r.dir[0]; b.vy -= 1.6 * dot * r.dir[1];
-        this.sfx.play('rampFail');
-        R.rampFail?.(this, r, b);
-      }
+      if (dot <= 40 || r.enabled === false) return; // moving out of / along the entrance
+      // Enter the ramp. Keep where the ball crossed the lip so the ride starts
+      // exactly there and blends onto the ramp's centre line (no snapping).
+      const p0 = r.path.pts[0];
+      b.ride = { ramp: r, s: 0, v: dot, ox: b.x - p0[0], oy: b.y - p0[1], back: false };
+      this.sfx.play('ramp'); r.flash = 1;
+      R.rampEnter?.(this, r, b);
       return;
     }
     if (s.kind === 'hole') {
@@ -283,6 +277,25 @@ export class Game {
     this.world.moveSegment(pl.seg, P.x0, py, P.x1, py);
     if (pl.firing > 0) pl.firing -= dt;
 
+    // ramp assist: a ball already heading at a ramp entrance (within a narrow
+    // cone, close to the lip) is bent gently toward the opening's centre, so a
+    // shot that is almost right goes in instead of clipping the side rail
+    for (const r of this.builder.ramps) {
+      const A = r.assist; if (!A) continue;
+      const c = r.path.pts[0];
+      for (const b of this.balls) {
+        if (!b.free) continue;
+        const dx = c[0] - b.x, dy = c[1] - b.y, d = Math.hypot(dx, dy), sp = Math.hypot(b.vx, b.vy);
+        if (d > A.range || d < 8 || sp < 500 || b.vx * r.dir[0] + b.vy * r.dir[1] <= 0) continue;
+        const cur = Math.atan2(b.vy, b.vx);
+        let diff = Math.atan2(dy, dx) - cur;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        if (Math.abs(diff) > A.cone) continue;
+        const a = cur + Math.sign(diff) * Math.min(Math.abs(diff), A.rate * dt);
+        b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp;
+      }
+    }
+
     // physics (hit-stop freezes the balls for a few frames)
     const frozen = this.freeze > 0;
     if (frozen) this.freeze -= dt;
@@ -294,11 +307,22 @@ export class Game {
     // rides (wire ramps)
     for (const b of this.balls) {
       if (b.ride && !frozen) {
-        const r = b.ride.ramp; b.ride.s += b.ride.speed * dt;
-        const p = pointAt(r.path, b.ride.s);
-        b.x = p.x; b.y = p.y; b.roll += b.ride.speed * dt / b.r;
-        b.z = Math.sin(Math.PI * clamp(b.ride.s / r.path.length, 0, 1));
-        if (b.ride.s >= r.path.length) {
+        const rd = b.ride, r = rd.ramp;
+        // climbing loses speed, the far side gains it back (capped)
+        if (rd.s < r.climbLen) rd.v -= r.decel * dt;
+        else rd.v = Math.min(r.speed, rd.v + r.decel * 1.5 * dt);
+        if (!rd.back && rd.v <= 0) { rd.back = true; this.sfx.play('rampFail'); R.rampFail?.(this, r, b); }
+        rd.s += rd.v * dt;
+        const p = pointAt(r.path, Math.max(0, rd.s));
+        const k = Math.exp(-Math.max(0, rd.s) / 35);          // entry offset fades out over ~35 units
+        b.x = p.x + rd.ox * k; b.y = p.y + rd.oy * k; b.roll += Math.abs(rd.v) * dt / b.r;
+        b.z = Math.sin(Math.PI * clamp(rd.s / r.path.length, 0, 1));
+        if (rd.s <= 0) {
+          // not enough speed: rolls back down out of the entrance
+          b.ride = null; b.z = 0;
+          b.vx = -r.dir[0] * Math.abs(rd.v) + (Math.random() - 0.5) * 40; b.vy = -r.dir[1] * Math.abs(rd.v);
+          b.px = b.x - b.vx / 720; b.py = b.y - b.vy / 720; b.safeX = b.x; b.safeY = b.y;
+        } else if (rd.s >= r.path.length) {
           b.ride = null; b.z = 0;
           const sp = r.exitSpeed;
           b.vx = p.dx * sp; b.vy = p.dy * sp; b.px = b.x; b.py = b.y; b.safeX = b.x; b.safeY = b.y;

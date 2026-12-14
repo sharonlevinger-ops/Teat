@@ -186,7 +186,7 @@ export class Renderer {
       let tr = this.trails.get(b.id);
       if (!tr) { tr = []; this.trails.set(b.id, tr); }
       if (dt > 0) { tr.push(b.x, b.y); if (tr.length > 16) tr.splice(0, 2); }
-      const sp = b.ride ? b.ride.speed : Math.hypot(b.vx, b.vy);
+      const sp = b.ride ? Math.abs(b.ride.v) : Math.hypot(b.vx, b.vy);
       const a = b.held ? 0 : Math.min(1, Math.max(0, (sp - (multi ? 900 : 1300)) / 900));
       if (a <= 0.02 || tr.length < 4) continue;
       ctx.globalCompositeOperation = 'lighter';

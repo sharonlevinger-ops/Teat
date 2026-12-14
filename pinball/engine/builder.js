@@ -103,16 +103,42 @@ export class TableBuilder {
     this.holes.push(s);
     return this._reg(id, 'hole', s);
   }
-  // wire / habitrail ramp: a mouth line + a ride path
+  // Wire / habitrail ramp. Either `mouth: [ax, ay, bx, by]` or, preferred,
+  // `lip: { x, y, axis: [dx, dy], width }`: the entrance centre, the direction
+  // the ramp climbs and the opening width. `funnel: { plus, minus }` adds short
+  // metal side rails at each end of the lip (a length, flared back toward the
+  // player, or an explicit [x, y] end) that steer near-miss shots into the opening.
+  // Ride physics: the ball climbs `climb` (fraction of the path) losing speed so
+  // that `minSpeed` is exactly enough to make it; slower balls roll back out.
   ramp(id, o) {
-    const [ax, ay, bx, by] = o.mouth;
+    let ax, ay, bx, by, dir, path = o.path;
+    if (o.lip) {
+      const L = o.lip, al = Math.hypot(L.axis[0], L.axis[1]), a = [L.axis[0] / al, L.axis[1] / al], p = [-a[1], a[0]], h = L.width / 2;
+      ax = L.x - p[0] * h; ay = L.y - p[1] * h; bx = L.x + p[0] * h; by = L.y + p[1] * h;
+      dir = a;
+      if (path[0][0] !== L.x || path[0][1] !== L.y) path = [[L.x, L.y], ...path];
+      const F = o.funnel || {};
+      for (const [sgn, len] of [[1, F.plus], [-1, F.minus]]) {
+        if (!len) continue;
+        const ex = sgn > 0 ? bx : ax, ey = sgn > 0 ? by : ay;
+        // a number = length, flared back from the lip; [x, y] = explicit rail end
+        const [fx, fy] = Array.isArray(len) ? len : [ex - a[0] * len + sgn * p[0] * len * 0.35, ey - a[1] * len + sgn * p[1] * len * 0.35];
+        this.wall([[ex, ey], [fx, fy]], { style: 'none', e: 0.3, metal: true, kind: 'wall' });
+        this.post(null, ex, ey, 3, { e: 0.3 });   // rounded rail end: no sharp corner to snag on
+      }
+    } else [ax, ay, bx, by] = o.mouth;
     const s = this.world.addSensor({ shape: 'line', ax, ay, bx, by, kind: 'ramp' });
-    const r = Object.assign({ minSpeed: 650, speed: 1500, exitSpeed: 520, style: 'wire' }, o, { sensor: s });
-    r.path = buildPath(o.path);
-    // entry direction: from mouth centre toward the first path point beyond it
-    const mx = (ax + bx) / 2, my = (ay + by) / 2, q = o.path[1];
-    const l = Math.hypot(q[0] - mx, q[1] - my) || 1;
-    r.dir = [(q[0] - mx) / l, (q[1] - my) / l];
+    const r = Object.assign({ minSpeed: 650, speed: 1500, exitSpeed: 520, climb: 0.4, style: 'wire' }, o, { sensor: s });
+    r.path = buildPath(path);
+    if (!dir) {
+      // entry direction: from mouth centre toward the first path point beyond it
+      const mx = (ax + bx) / 2, my = (ay + by) / 2, q = path[1];
+      const l = Math.hypot(q[0] - mx, q[1] - my) || 1;
+      dir = [(q[0] - mx) / l, (q[1] - my) / l];
+    }
+    r.dir = dir;
+    r.climbLen = r.path.length * r.climb;
+    r.decel = (r.minSpeed * r.minSpeed) / (2 * r.climbLen);
     s.ramp = r; r.flash = 0; r.lit = false;
     this.ramps.push(r);
     return this._reg(id, 'ramp', r);
