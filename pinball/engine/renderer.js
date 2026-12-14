@@ -155,12 +155,20 @@ export class Renderer {
 
     T.art.drawDynamic(ctx, g, t);
 
+    // Replay mode: balls and flipper angles come from a recorded frame
+    const rp = this.replay, rf = rp ? rp.frames[Math.min(rp.frames.length - 1, Math.floor(rp.pos))] : null;
+    const balls = rf ? rf.balls : g.balls;
+    let savedAngles = null;
+    if (rf) { savedAngles = g.flippers.map((f) => f.angle); g.flippers.forEach((f, i) => (f.angle = rf.fl[i] ?? f.angle)); }
+
     // trails, then balls on the playfield (under the ramps)
-    this.drawTrails(ctx, g, dt);
-    for (const b of g.balls) if (!b.ride) this.drawBall(ctx, b, 1);
+    if (!rf) this.drawTrails(ctx, g, dt);
+    for (const b of balls) if (!b.ride) this.drawBall(ctx, b, 1);
     T.art.drawFlippers ? T.art.drawFlippers(ctx, g, t) : this.drawFlippers(ctx, g);
     T.art.drawOverlay?.(ctx, g, t);
-    for (const b of g.balls) if (b.ride) this.drawBall(ctx, b, 1 + b.z * 0.28);
+    for (const b of balls) if (b.ride) this.drawBall(ctx, b, 1 + b.z * 0.28);
+    if (savedAngles) g.flippers.forEach((f, i) => (f.angle = savedAngles[i]));
+    if (this.marker) this.drawMarker(ctx, this.marker, performance.now());
 
     // particles
     if (g.fx.length) {
@@ -235,6 +243,22 @@ export class Renderer {
     ctx.strokeStyle = 'rgba(40,40,40,0.35)'; ctx.lineWidth = 0.8;
     const a = b.roll;
     ctx.beginPath(); ctx.arc(b.x, b.y, r * 0.62, a, a + 0.9); ctx.stroke();
+  }
+
+  // pulsing crosshair on a spot the player reported
+  drawMarker(ctx, m, now) {
+    const k = (now - m.t0) / 1000;
+    if (k > 4) { this.marker = null; return; }
+    const r = 18 + 6 * Math.sin(k * 8);
+    ctx.save(); ctx.strokeStyle = '#ff3b6b'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, 7); ctx.moveTo(m.x - r - 8, m.y); ctx.lineTo(m.x + r + 8, m.y); ctx.moveTo(m.x, m.y - r - 8); ctx.lineTo(m.x, m.y + r + 8); ctx.stroke();
+    ctx.restore();
+  }
+
+  // screen point (client px) -> table coordinates; valid in 'full' and 'dynamic'
+  toTable(clientX, clientY) {
+    const r = this.canvas.getBoundingClientRect(), { ox, oy, s, sY } = this.transform();
+    return { x: (clientX - r.left - ox) / s, y: (clientY - r.top - oy) / sY };
   }
 
   drawFlippers(ctx, g) {

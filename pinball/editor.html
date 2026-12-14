@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="app-version" content="1.1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05060d">
+<title>Pinball – עורך שולחנות</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+  :root { --led: #7ff2e0; --pink: #ff8ae6; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #05060d; color: #e8ecff; font: 13px -apple-system, "Segoe UI", Arial, sans-serif; }
+  body { display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; background: #0d0c22; border-bottom: 1px solid #2e2a60; }
+  header .grow { flex: 1; }
+  button, select, label.file { font: 700 12px Arial; color: #e8ecff; background: #1e1b44; border: 1px solid #3e3a78; border-radius: 8px; padding: 7px 9px; }
+  button.on { background: var(--led); color: #021; border-color: var(--led); }
+  button.warn { border-color: #ff3b6b; color: #ff9ab2; }
+  label.file input { display: none; }
+  #tools { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 8px; background: #0a0a1c; border-bottom: 1px solid #2e2a60; }
+  #wrap { flex: 1; overflow: auto; position: relative; direction: ltr; -webkit-overflow-scrolling: touch; }
+  #cv { display: block; margin: 0 auto; touch-action: pan-x pan-y; }
+  #status { padding: 5px 8px; background: #0d0c22; border-top: 1px solid #2e2a60; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #status b { color: var(--led); }
+  #testPad { display: none; position: fixed; bottom: calc(10px + env(safe-area-inset-bottom)); left: 0; right: 0; justify-content: space-between; padding: 0 10px; pointer-events: none; }
+  #testPad.show { display: flex; }
+  body.testing #btnDone, body.testing #btnUndo, body.testing #btnDel, body.testing #btnClear { display: none; }
+  body.testing #status { padding-bottom: 84px; }
+  #testPad button { pointer-events: auto; width: 34vw; height: 64px; font-size: 16px; opacity: .85; }
+  dialog { background: #0d0c22; color: #e8ecff; border: 1px solid #3e3a78; border-radius: 12px; width: min(94vw, 640px); }
+  dialog textarea { width: 100%; height: 50vh; font: 11px/1.4 ui-monospace, Menlo, monospace; background: #05070f; color: #cfe; border: 1px solid #3e3a78; border-radius: 8px; }
+  .hint { color: #a9a6d8; }
+</style>
+</head>
+<body>
+<header>
+  <a href="index.html" style="color:var(--led);text-decoration:none;font-weight:800">← למשחק</a>
+  <select id="tableSel"></select>
+  <label class="file">🖼 תמונה חדשה<input type="file" id="imgFile" accept="image/*"></label>
+  <span class="grow"></span>
+  <button id="zOut">−</button><button id="zIn">+</button>
+  <button id="btnTest">▶ בדיקה</button>
+  <button id="btnExport">⤓ ייצוא קוד</button>
+</header>
+<div id="tools"></div>
+<div id="wrap"><canvas id="cv"></canvas></div>
+<div id="status"><span id="pos">x – , y –</span><span id="help" class="hint"></span><span class="grow"></span>
+  <button id="btnDone">✓ סיים צורה</button><button id="btnUndo">↶ בטל נקודה</button><button id="btnDel" class="warn">🗑 מחק נבחר</button><button id="btnClear" class="warn">נקה הכול</button></div>
+<div id="testPad"><button id="tL">◀ פליפר</button><button id="tR">פליפר ▶</button></div>
+<dialog id="dlg"><h3 id="dlgTitle">קוד לייצוא</h3><p class="hint" id="dlgNote"></p><textarea id="dlgText" readonly dir="ltr"></textarea>
+  <p><button id="dlgCopy">📋 העתק</button> <button id="dlgClose">סגור</button></p></dialog>
+<script type="module" src="editor.js"></script>
+</body>
+</html>

@@ -10,6 +10,10 @@ import { DotMatrix } from './engine/dmd.js';
 import { TABLES, DEFAULT_TABLE, CATALOG } from './tables/index.js';
 import { store } from './engine/store.js';
 import { loadAssets } from './engine/assets.js';
+import { VERSION } from './engine/version.js';
+import { Recorder, RECORD_HZ } from './engine/recorder.js';
+import { TUNE_PARAMS, TUNE_DEFAULTS, loadTune, saveTune, applyTune } from './engine/tuning.js';
+import { Progress } from './engine/progress.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('en-US');
@@ -37,6 +41,11 @@ const input = new Input(stage, {
 });
 game = new Game(table, { sfx, input, haptics });
 const renderer = new Renderer($('pf'), stage, game);
+const recorder = new Recorder(6);
+const progress = new Progress(table);
+let tune = loadTune(table.id);
+game.onBuilt = (g) => applyTune(g, tune);
+applyTune(game, tune);   // the constructor built the table before the hook existed
 const dmd = new DotMatrix($('dmd'), { color: table.theme.led });
 
 document.title = table.name + ' Pinball';
@@ -46,6 +55,7 @@ $('brandTag').textContent = brand.tag || '';
 document.body.dataset.table = table.id;
 document.documentElement.style.setProperty('--accent', table.theme.accent || '#ff6a2a');
 input.launchEl = $('launchBtn');
+$('versionText').textContent = table.name + ' Pinball · v' + VERSION;
 $('helpList').innerHTML = (table.help || []).map((h) => `<li>${h}</li>`).join('');
 $('rulesList').innerHTML = (table.rulesSheet || []).map(([h, p]) => `<h4>${h}</h4><p>${p}</p>`).join('') || (table.help || []).map((h) => `<p>${h}</p>`).join('');
 
@@ -105,6 +115,9 @@ function refreshMenu() {
   set('tgCam', true, CAMS[camIdx].label);
   $('hiText').textContent = game.highScore ? 'HIGH SCORE ' + fmt(game.highScore) : '';
   $('pauseScore').textContent = fmt(game.score);
+  $('btnEndPractice').classList.toggle('hidden', !game.practice);
+  $('btnRestart').textContent = game.practice ? '↻ התחל אימון מחדש' : '↻ התחל מחדש';
+  refreshResume();
   $('tableList').innerHTML = CATALOG.map((t) => `<button class="tcard ${t.id === table.id ? 'cur' : ''} ${t.available ? '' : 'soon'}" data-table="${t.id}">
       <i style="background:radial-gradient(circle at 35% 30%, #fff8, transparent 50%), ${t.color}"></i>
       <div><b>${t.name}</b><small>${t.subtitle}</small></div>
@@ -114,8 +127,9 @@ function refreshMenu() {
 const tap = (el, fn) => el.addEventListener('click', (e) => { e.preventDefault(); sfx.unlock(); sfx.play('ui'); fn(e); });
 for (const b of document.querySelectorAll('[data-open]')) tap(b, () => showPanel(b.dataset.open, { push: true }));
 for (const b of document.querySelectorAll('.panel .back')) tap(b, back);
-tap($('btnStart'), () => { showPanel(null); game.newGame(); });
-tap($('btnAgain'), () => { showPanel(null); game.newGame(); });
+function startGame() { showPanel(null); progress.clearSave(); recorder.clear(); game.newGame(); }
+tap($('btnStart'), startGame);
+tap($('btnAgain'), startGame);
 tap($('btnMenu'), () => { game.state = 'attract'; showPanel('startPanel'); });
 function pause() {
   if (game.state !== 'play' || game.paused) return;
@@ -124,7 +138,11 @@ function pause() {
 function resume() { game.paused = false; sfx.setPaused(false); showPanel(null); }
 tap($('btnPause'), pause);
 tap($('btnResume'), resume);
-tap($('btnRestart'), () => { game.paused = false; sfx.setPaused(false); showPanel(null); game.newGame(); });
+tap($('btnRestart'), () => {
+  game.paused = false; sfx.setPaused(false);
+  if (game.practice) { const tg = game.practice.target; showPanel(null); recorder.clear(); game.newGame({ target: tg, hits: 0, tries: 0 }); }
+  else startGame();
+});
 tap($('btnCam'), cycleCam);
 tap($('tgCam'), () => { cycleCam(); refreshMenu(); });
 tap($('tgSfx'), () => { sfx.enabled = !sfx.enabled; store.set('pb-sound', sfx.enabled ? '1' : '0'); refreshMenu(); });
@@ -140,6 +158,171 @@ tap($('tableList'), (e) => {
   location.search = '?table=' + encodeURIComponent(t.id);
 });
 
+// --- first-hit explanations + mission toasts -------------------------------------------
+let exQueue = [], exBusy = false;
+function showExplain(ex) { exQueue.push(ex); if (!exBusy) nextExplain(); }
+function nextExplain() {
+  const ex = exQueue.shift(), el = $('explain');
+  if (!ex) { exBusy = false; return; }
+  exBusy = true;
+  el.querySelector('b').textContent = ex.title; el.querySelector('span').textContent = ex.text;
+  el.classList.toggle('mission', !!ex.mission); el.classList.add('show');
+  setTimeout(() => { el.classList.remove('show'); setTimeout(nextExplain, 300); }, ex.mission ? 2600 : 3400);
+}
+game.onTouch = (el) => {
+  if (game.practice) return;
+  const ex = table.explainFor?.(el);
+  if (ex && progress.firstTime(ex.key)) showExplain(ex);
+};
+progress.onMission = (m) => { sfx.play('ready'); showExplain({ title: '🏅 משימה הושלמה', text: m.text, mission: true }); };
+game.onEvent = (name) => {
+  const P = game.practice;
+  if (P) {
+    if (name === P.target.event) { P.hits++; sfx.play('ready'); toast('🎯 ' + P.hits + ' / ' + P.tries); }
+    return;
+  }
+  progress.event(name);
+};
+tap($('btnExplainReset'), () => { progress.resetExplain(); toast('ההסברים יוצגו שוב בפגיעה הבאה'); });
+
+// --- practice mode ---------------------------------------------------------------------
+const PT = table.practice?.targets || [];
+$('practiceList').innerHTML = PT.map((t, i) => `<button class="tcard" data-pi="${i}"><div><b>${t.name}</b><small>${t.hint || ''}</small></div><em>אימון</em></button>`).join('') || '<p class="note">אין יעדי אימון לשולחן הזה</p>';
+tap($('practiceList'), (e) => {
+  const b = e.target.closest('[data-pi]'); if (!b) return;
+  showPanel(null); recorder.clear();
+  game.newGame({ target: PT[+b.dataset.pi], hits: 0, tries: 0 });
+});
+tap($('btnEndPractice'), () => { game.paused = false; sfx.setPaused(false); game.practice = null; game.state = 'attract'; game.world.balls.slice().forEach((b) => game.world.removeBall(b)); showPanel('startPanel'); });
+
+// --- progress: missions + score history --------------------------------------------------
+function sparkline(hist) {
+  if (hist.length < 2) return '<div class="note">שחקו עוד משחקים כדי לראות גרף</div>';
+  const h = hist.slice(-30), max = Math.max(...h.map((e) => e.s)) || 1, W = 300, H = 70;
+  const pts = h.map((e, i) => [i / (h.length - 1) * W, H - 6 - e.s / max * (H - 12)]);
+  const bi = h.findIndex((e) => e.s === max);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')}" />
+    <circle cx="${pts[bi][0]}" cy="${pts[bi][1]}" r="4" /><circle class="last" cx="${pts[pts.length - 1][0]}" cy="${pts[pts.length - 1][1]}" r="3.5" /></svg>`;
+}
+function renderProgress() {
+  const ms = progress.missions;
+  $('missionCount').textContent = progress.done.size + '/' + ms.length;
+  $('missionList').innerHTML = ms.map((m) => `<li class="${progress.done.has(m.id) ? 'done' : ''}"><i>${progress.done.has(m.id) ? '✓' : '○'}</i>${m.text}</li>`).join('');
+  const h = progress.history;
+  $('progSpark').innerHTML = sparkline(h);
+  const last10 = h.slice(-10), avg = last10.length ? Math.round(last10.reduce((a, e) => a + e.s, 0) / last10.length) : 0;
+  $('progStats').textContent = h.length ? `משחקים: ${h.length} · שיא: ${fmt(game.highScore)} · ממוצע 10 אחרונים: ${fmt(avg)}` : '';
+}
+document.querySelectorAll('[data-open="progressPanel"]').forEach((b) => b.addEventListener('click', renderProgress));
+
+// --- feel tuning -------------------------------------------------------------------------
+function renderTune() {
+  $('tuneList').innerHTML = TUNE_PARAMS.map((p) => `<label class="tune"><span>${p.label}</span><b id="tv-${p.k}" dir="ltr">${tune[p.k].toFixed(2)}</b>
+    <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${tune[p.k]}" data-k="${p.k}"></label>`).join('');
+}
+$('tuneList').addEventListener('input', (e) => {
+  const k = e.target.dataset.k; if (!k) return;
+  tune[k] = +e.target.value; $('tv-' + k).textContent = tune[k].toFixed(2);
+  saveTune(table.id, tune); applyTune(game, tune);
+});
+document.querySelectorAll('[data-open="tunePanel"]').forEach((b) => b.addEventListener('click', renderTune));
+tap($('btnTuneReset'), () => { tune = { ...TUNE_DEFAULTS }; saveTune(table.id, tune); applyTune(game, tune); renderTune(); });
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast('הועתק ✓'); return true; } catch { toast('ההעתקה נחסמה – סמנו והעתיקו ידנית'); return false; }
+}
+tap($('btnTuneCopy'), () => copyText(JSON.stringify({ table: table.id, version: VERSION, tune })));
+
+// --- report a spot ("סמן בעיה") ------------------------------------------------------------
+let marking = false, markPrevCam = null, reportText = '';
+tap($('btnReport'), () => {
+  showPanel(null); input.enabled = false;
+  marking = true; markPrevCam = renderer.mode;
+  if (renderer.mode === '3d') renderer.setMode('full');   // 3D is a CSS perspective: tap mapping needs a flat view
+  $('markHint').classList.add('show');
+});
+function endMarking() { marking = false; $('markHint').classList.remove('show'); if (markPrevCam && markPrevCam !== renderer.mode) renderer.setMode(markPrevCam); markPrevCam = null; }
+tap($('btnMarkCancel'), () => { endMarking(); showPanel('pausePanel'); });
+const r1 = (v) => Math.round(v * 10) / 10;
+function buildReport(at) {
+  const g = game;
+  return JSON.stringify({
+    app: 'pinball', version: VERSION, table: table.id, at: { x: Math.round(at.x), y: Math.round(at.y) },
+    when: new Date().toISOString(), ua: navigator.userAgent, screen: [innerWidth, innerHeight, devicePixelRatio], cam: markPrevCam,
+    state: g.state, practice: g.practice ? g.practice.target.id : null, score: g.score, ball: g.ballNo, mult: g.mult, tilt: Math.round(g.tilt),
+    tune, vars: g.vars,
+    balls: g.balls.map((b) => ({ x: r1(b.x), y: r1(b.y), vx: r1(b.vx), vy: r1(b.vy), ride: b.ride?.ramp.id || null, held: b.held?.hole.id || null, still: r1(b.still) })),
+    flippers: g.flippers.map((f) => ({ id: f.id, angle: +f.angle.toFixed(3), pressed: f.pressed })),
+    last5s: recorder.last(5).map((f) => ({ t: f.t, L: f.L ? 1 : 0, R: f.R ? 1 : 0, fl: f.fl.map((a) => +a.toFixed(2)), b: f.balls.map((b) => [Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy)]) })),
+  });
+}
+function onMarkTap(x, y) {
+  if (!marking) return false;
+  const at = renderer.toTable(x, y);
+  renderer.marker = { x: at.x, y: at.y, t0: performance.now() };
+  reportText = buildReport(at);
+  $('markHint').classList.remove('show');
+  marking = false;
+  setTimeout(() => {
+    endMarking();
+    $('reportNote').textContent = `נקודה (${Math.round(at.x)}, ${Math.round(at.y)}) + מצב הכדור ו-5 השניות האחרונות. העתיקו ושלחו לי בצ'אט.`;
+    $('reportText').value = reportText;
+    showPanel('reportPanel'); stack = ['pausePanel'];
+  }, 900);
+  return true;
+}
+stage.addEventListener('touchend', (e) => { const t = e.changedTouches[0]; if (t && (onMarkTap(t.clientX, t.clientY) || endReplayTap())) e.stopPropagation(); }, true);
+stage.addEventListener('mouseup', (e) => { onMarkTap(e.clientX, e.clientY) || endReplayTap(); }, true);
+tap($('btnReportCopy'), () => copyText(reportText));
+tap($('btnReportShare'), async () => {
+  if (navigator.share) { try { await navigator.share({ title: 'Pinball report', text: reportText }); return; } catch { /* cancelled */ } }
+  copyText(reportText);
+});
+
+// --- drain replay ------------------------------------------------------------------------
+let lastDrain = null, lastSummary = null;
+function startReplay() {
+  if (!lastDrain || lastDrain.length < 5) { toast('אין הקלטה להצגה'); return; }
+  bonusTimers.forEach(clearTimeout); bonusTimers = [];
+  showPanel(null);
+  renderer.replay = { frames: lastDrain, pos: 0 };
+  $('replayBar').classList.add('show');
+}
+function endReplay() {
+  if (!renderer.replay) return;
+  renderer.replay = null; $('replayBar').classList.remove('show');
+  if (game.state === 'ballEnd' && lastSummary) game.onBallSummary(lastSummary);
+}
+function endReplayTap() { if (!renderer.replay) return false; endReplay(); return true; }
+tap($('btnReplay'), startReplay);
+
+// --- saved game (resume after the tab was closed) ------------------------------------------
+function refreshResume() {
+  const s = progress.saved, b = $('btnResumeSaved');
+  const ok = s && s.table === table.id && s.ballNo >= 1;
+  b.classList.toggle('hidden', !ok);
+  if (ok) b.textContent = `▶ המשך משחק · Ball ${s.ballNo} · ${fmt(s.score)}`;
+}
+tap($('btnResumeSaved'), () => { const s = progress.saved; if (!s) return; showPanel(null); recorder.clear(); game.restore(s); });
+let saveT = 0;
+function autosave(now, force) {
+  if (game.state !== 'play' || game.practice || game.tilted) return;
+  if (!force && now - saveT < 5000) return;
+  saveT = now; progress.save(game.snapshot());
+}
+
+// --- install hint (full screen from the home screen) ---------------------------------------
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+if (!standalone && 'ontouchstart' in window && store.get('pb-install-x') !== '1') $('installHint').classList.remove('hidden');
+tap($('btnInstallX'), () => { store.set('pb-install-x', '1'); $('installHint').classList.add('hidden'); });
+
+// --- table editor --------------------------------------------------------------------------
+tap($('btnEditor'), () => { location.href = 'editor.html?table=' + encodeURIComponent(table.id); });
+
+// --- offline support -----------------------------------------------------------------------
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* offline cache is optional */ });
+}
+
 // --- end-of-ball bonus summary ----------------------------------------------------
 let bonusTimers = [];
 const later = (ms, fn) => bonusTimers.push(setTimeout(fn, ms));
@@ -150,7 +333,9 @@ function bonusDone() {
 }
 tap($('btnBonusGo'), bonusDone);
 game.onBallSummary = (s) => {
+  if (s !== lastSummary) { lastSummary = s; lastDrain = recorder.last(3.5); }
   bonusTimers.forEach(clearTimeout); bonusTimers = [];
+  $('btnReplay').classList.toggle('hidden', !lastDrain || lastDrain.length < 5);
   later(900, () => {
     $('bonusTitle').textContent = s.tilted ? 'TILT' : 'BALL ' + s.ball + ' BONUS';
     $('bonusRows').innerHTML = s.tilted ? '<div class="brow in"><span>NO BONUS</span><span>0</span></div>'
@@ -179,6 +364,9 @@ game.onBallSummary = (s) => {
 
 // --- game over ---------------------------------------------------------------------
 game.onGameOver = () => {
+  progress.clearSave();
+  progress.addHistory(game.score);
+  $('overSpark').innerHTML = sparkline(progress.history);
   setTimeout(() => {
     $('finalScore').textContent = fmt(game.score);
     $('overBadge').textContent = game.newHigh ? '★ NEW HIGH SCORE ★' : '';
@@ -189,7 +377,7 @@ game.onGameOver = () => {
     showPanel('overPanel');
   }, 900);
 };
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { autosave(performance.now(), true); pause(); } });
 
 // --- HUD updates (DOM only touched when values change) -------------------------
 let last = {}, dmdT = 0;
@@ -215,7 +403,7 @@ function updateHud(now) {
   const mult = table.hud.multLabel(g.mult);
   if (mult !== last.mult) { $('multText').textContent = mult; $('multText').classList.toggle('hot', g.mult > 1); last.mult = mult; }
   const n = g.balls.length;
-  const ball = g.state === 'attract' ? 'Ball: -' : n > 1 ? 'Multiball ×' + n : 'Ball: ' + Math.max(1, g.ballNo) + '/' + (table.ballsPerGame || 3);
+  const ball = g.practice ? '🎯 ' + g.practice.hits + '/' + g.practice.tries : g.state === 'attract' ? 'Ball: -' : n > 1 ? 'Multiball ×' + n : 'Ball: ' + Math.max(1, g.ballNo) + '/' + (table.ballsPerGame || 3);
   if (ball !== last.ball) { $('ballText').textContent = ball; $('ballText').classList.toggle('hot', n > 1); last.ball = ball; }
   // LAUNCH button: visible while a ball waits in the shooter lane; fill = plunger power
   const lb = g.state === 'play' && !g.paused && g.ballInLane();
@@ -239,6 +427,10 @@ let prev = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
   game.update(dt);
+  recorder.sample(game, dt);
+  if (renderer.replay) { renderer.replay.pos += dt * RECORD_HZ * 0.45; if (renderer.replay.pos >= renderer.replay.frames.length) endReplay(); }
+  if (game.ballNo !== last.ballNo) { if (game.ballNo <= 1) progress.resetGame(); else progress.resetBall(); last.ballNo = game.ballNo; }
+  if (game.state === 'play' && !game.practice) { progress.score(game.score); autosave(now); }
   renderer.draw(game.paused ? 0 : dt);
   updateHud(now);
   sfx.update(game.state === 'play' ? (game.balls.length > 1 ? 2 : 1) : game.state === 'ballEnd' ? 1 : 0);
@@ -247,4 +439,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // expose for debugging / automated tests
-window.__pinball = { game, renderer, input, sfx, haptics };
+window.__pinball = { game, renderer, input, sfx, haptics, recorder, progress, VERSION };

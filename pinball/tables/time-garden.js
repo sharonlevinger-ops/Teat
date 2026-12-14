@@ -194,7 +194,7 @@ const rules = {
     if (hole.id !== 'scoop') return false;
     g.sfx.play('lock'); g.shake(6); g.hitStop(0.06); g.haptic('medium');
     if (v.multiball) {
-      const pts = g.addScore(v.jackpot, WATCH_PT); v.jackpot += 500_000;
+      const pts = g.addScore(v.jackpot, WATCH_PT); v.jackpot += 500_000; g.event('jackpot');
       g.stat('jackpots');
       g.sfx.play('jackpot'); g.flash('#ffd27a', 0.4); g.lightshow('jackpot', 2); g.haptic('heavy');
       g.message(['TIME JACKPOT', fmt(pts)], 2.2, { blink: true, prio: 7, color: '#ffd27a' });
@@ -203,7 +203,7 @@ const rules = {
     }
     if (v.lockLit) {
       v.locks++; v.lockLit = false; v.watchHits = 0;
-      g.addScore(500_000, WATCH_PT);
+      g.addScore(500_000, WATCH_PT); g.event('lock');
       if (v.locks >= 3) { v.locks = 0; startMultiball(g, b, hole); return true; }
       g.lightshow('watch', 1.4);
       g.popup(WATCH.x, 700, 'BALL LOCKED ' + v.locks + '/3', { color: '#ffd27a', size: 20, life: 1.5 });
@@ -229,7 +229,7 @@ const rules = {
       v.combo.n++;
       const c = g.addScore(250000 * v.combo.n);
       g.stats.maxCombo = Math.max(g.stats.maxCombo || 0, v.combo.n + 1);
-      g.sfx.play('combo'); g.flash('#9fe8ff', 0.25); g.lightshow('combo', 1.3); g.haptic('medium');
+      g.event('combo'); g.sfx.play('combo'); g.flash('#9fe8ff', 0.25); g.lightshow('combo', 1.3); g.haptic('medium');
       g.popup(b.x, b.y - 40, 'STARLIGHT x' + (v.combo.n + 1), { color: '#9fe8ff', size: 26, life: 1.5 });
       g.message(['STARLIGHT COMBO x' + (v.combo.n + 1), fmt(c)], 2, { prio: 5, color: '#9fe8ff' });
     } else {
@@ -240,6 +240,9 @@ const rules = {
     v.comboLit = r.id === 'orbit' ? 'path' : 'orbit';
     if (v.rampCount % 6 === 0) raiseMult(g, 'ORBIT MASTER');
   },
+
+  // a resumed game starts its ball fresh: no multiball in progress
+  restore(g) { g.vars.multiball = false; g.vars.jackpot = 1_500_000; g.vars.comboLit = null; },
 
   multiballEnd(g) {
     const v = g.vars;
@@ -272,6 +275,7 @@ const rules = {
 function ejectFromScoop() { return { x: WATCH.x + (Math.random() - 0.5) * 8, y: 676, vx: (Math.random() - 0.5) * 380, vy: 420 }; }
 
 function kick(g, b, name, color, x) {
+  g.event('kickback');
   b.y = 1092; b.x = x; b.vx = 0; b.vy = -1750;
   g.sfx.play('kickback'); g.shake(8); g.flash(color, 0.2); g.hitStop(0.05); g.haptic('medium');
   g.popup(x + (x < 300 ? 40 : -40), 1060, name + '!', { color, size: 20 });
@@ -293,7 +297,7 @@ function moonHit(g, s, b) {
   s.lit = true; v.stats.moons++; g.sfx.play('targetLit');
   const moons = MOON_IDS.map((id) => g.el[id]);
   if (moons.every((m) => m.lit)) {
-    g.addScore(250000, b);
+    g.addScore(250000, b); g.event('fullMoon');
     g.lightshow('moon', 1.8); g.sfx.play('combo');
     g.message(['FULL MOON', v.eclipse ? '+250,000' : 'ECLIPSE JACKPOT LIT'], 2.2, { prio: 5, color: '#e8f0ff' });
     if (!v.eclipse) g.after(2.3, () => g.message(['ECLIPSE JACKPOT', 'HIT THE TREE CRYSTAL'], 2, { prio: 4 }));
@@ -311,7 +315,7 @@ function guardianHit(g, el, ball) {
   const gs = GUARD_IDS.map((id) => g.el[id]);
   if (gs.every((t) => t.lit)) {
     gs.forEach((t) => (t.lit = false));
-    g.addScore(200000, ball);
+    g.addScore(200000, ball); g.event('garden');
     const was = v.kickL && v.kickR;
     v.kickL = true; v.kickR = true;
     g.lightshow('garden', 1.6); g.sfx.play('ready');
@@ -322,7 +326,7 @@ function guardianHit(g, el, ball) {
 
 function eclipseJackpot(g, ball) {
   const v = g.vars;
-  v.eclipse = false; v.eclipseLvl++;
+  v.eclipse = false; v.eclipseLvl++; g.event('eclipse');
   const pts = g.addScore(1_000_000 + 250_000 * (v.eclipseLvl - 1), ball);
   g.stat('jackpots');
   g.sfx.play('jackpot'); g.flash('#e8f0ff', 0.5); g.shake(12); g.hitStop(0.1); g.haptic('heavy');
@@ -333,7 +337,7 @@ function eclipseJackpot(g, ball) {
 function startMultiball(g, b, hole) {
   const v = g.vars;
   v.multiball = true; v.jackpot = 1_500_000;
-  g.stat('multiballs');
+  g.stat('multiballs'); g.event('multiball');
   g.sfx.play('multiball'); g.shake(16); g.flash('#ffd27a', 0.8); g.hitStop(0.12); g.haptic('heavy');
   g.lightshow('multiball', 3.4);
   g.popup(WATCH.x, 700, 'COSMIC MULTIBALL!', { color: '#ffd27a', size: 24, life: 2.2 });
@@ -593,6 +597,49 @@ export default {
     ['Kickback / Angel Save', 'הירח השמאלי מחזיר כדור מה-outlane השמאלי כשנורית KICKBACK דולקת. ANGEL SAVE מחזיר כדור מה-outlane הימני כשהוא דולק (אחרי GARDEN AWAKENED).'],
     ['Ball Save', 'ב-10 השניות הראשונות של כל כדור (ו-15 בתחילת Multiball) כדור שנופל חוזר. הנורית SAVE מימין מראה את הזמן.'],
     ['Nudge / Tilt', 'החלקה כלפי מעלה מנערת את השולחן. מד ה-TILT בתצוגה מתמלא; בכתום מגיעה אזהרה, במלא – TILT: הפליפרים כבים ואין בונוס.'],
+  ],
+  // first time the player touches an element: what is it for? (key groups similar parts)
+  explainFor(el) {
+    const id = el.id || '';
+    if (id.startsWith('moon')) return { key: 'moon', title: 'מופע ירח', text: 'גלגלו מעל כל 6 המופעים: ירח מלא = +1X למכפיל ו-Eclipse Jackpot בגביש' };
+    if (/^g(TL|TR|L|R)$/.test(id)) return { key: 'guardian', title: 'שומר הגן', text: 'פגעו בכל 4 הפסלים: +1X, ומדליק מחדש Kickback ו-Angel Save' };
+    if (id === 'earth' || id === 'saturn' || id === 'saturnRing') return { key: 'planet', title: 'כוכב לכת', text: 'באמפר: נקודות בכל פגיעה, נספר בבונוס הגן' };
+    const M = {
+      crystal: ['גביש עץ החיים', 'באמפר. אחרי ירח מלא – פגיעה כאן = ECLIPSE JACKPOT'],
+      watch: ['שעון הכיס', '3 פגיעות מדליקות TIME LOCK במכסה הפתוח'],
+      scoop: ['מכסה השעון', 'כשה-LOCK דולק: נעילת כדור. נעילה שלישית = Cosmic Multiball'],
+      orbit: ['Starlight Orbit', 'מסילת התיל: 100,000. אחריה Garden Path תוך 5 שניות = קומבו'],
+      path: ['Garden Path', 'שביל האבן: 75,000. אחריו Orbit תוך 5 שניות = קומבו'],
+      kickL: ['Kickback', 'כשנורית KICKBACK דולקת, הכדור חוזר מה-outlane השמאלי'],
+      kickR: ['Angel Save', 'כשנורית ANGEL דולקת, הכדור חוזר מה-outlane הימני'],
+      slingL: ['כנף פרפר', 'סלינגשוט: הודף את הכדור'], slingR: ['כנף פרפר', 'סלינגשוט: הודף את הכדור'],
+    };
+    const k = id === 'slingR' ? 'slingL' : id;
+    return M[k] ? { key: k, title: M[k][0], text: M[k][1] } : null;
+  },
+  practice: {
+    serve: { L: { x: 135, y: 1000, vy: 60 }, R: { x: 546, y: 1000, vy: 60 } },
+    targets: [
+      { id: 'path', name: 'Garden Path', flipper: 'L', event: 'ramp:path', hint: 'פליפר שמאלי' },
+      { id: 'orbit', name: 'Starlight Orbit', flipper: 'R', event: 'ramp:orbit', hint: 'פליפר ימני' },
+      { id: 'scoopL', name: 'Pocket Watch', flipper: 'L', event: 'hole:scoop', hint: 'פליפר שמאלי' },
+      { id: 'scoopR', name: 'Pocket Watch', flipper: 'R', event: 'hole:scoop', hint: 'פליפר ימני' },
+      { id: 'crystal', name: 'Tree Crystal', flipper: 'R', event: 'hit:crystal', hint: 'פליפר ימני' },
+    ],
+  },
+  missions: [
+    { id: 'orbit3', text: '3 Starlight Orbits בכדור אחד', event: 'ramp:orbit', count: 3, scope: 'ball' },
+    { id: 'path2', text: '2 Garden Paths בכדור אחד', event: 'ramp:path', count: 2, scope: 'ball' },
+    { id: 'combo', text: 'Starlight Combo', event: 'combo' },
+    { id: 'lock', text: 'לנעול כדור בשעון', event: 'lock' },
+    { id: 'mb', text: 'להפעיל Cosmic Multiball', event: 'multiball' },
+    { id: 'jackpot', text: 'Time Jackpot', event: 'jackpot' },
+    { id: 'moon', text: 'ירח מלא', event: 'fullMoon' },
+    { id: 'garden', text: 'Garden Awakened', event: 'garden' },
+    { id: 'eclipse', text: 'Eclipse Jackpot', event: 'eclipse' },
+    { id: 'kick', text: 'להינצל ב-Kickback או Angel Save', event: 'kickback' },
+    { id: 's5', text: '5,000,000 נקודות במשחק', score: 5_000_000 },
+    { id: 's20', text: '20,000,000 נקודות במשחק', score: 20_000_000 },
   ],
   build,
   rules,

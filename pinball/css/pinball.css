@@ -97,3 +97,33 @@ body[data-table="time-garden"] .panel button { color: #eef0ff; background: linea
 body[data-table="time-garden"] .panel button.big { color: #0a0820; background: linear-gradient(#a8fff2, #3ac8d8); border-color: #d0fff8; box-shadow: 0 0 18px rgba(127,242,224,.55); }
 body[data-table="time-garden"] .panel button.back { background: transparent; border-color: #3e3a78; color: #b8b4e8; }
 body[data-table="time-garden"] .tg b { background: #12102a; color: #7a76b0; }
+
+/* ---- v1.1: explanations, report, replay, practice, progress, tuning ---- */
+.hidden { display: none !important; }
+#explain { position: absolute; left: 50%; top: 10px; transform: translate(-50%, -12px); width: min(88vw, 360px); padding: 8px 12px; border-radius: 12px; pointer-events: none; opacity: 0; transition: opacity .25s, transform .25s;
+  background: rgba(8,10,26,.86); box-shadow: inset 0 0 0 1px rgba(127,242,224,.45), 0 6px 20px rgba(0,0,0,.5); text-align: right; z-index: 3; }
+#explain.show { opacity: 1; transform: translate(-50%, 0); }
+#explain b { display: block; color: var(--led); font: 800 14px Arial; margin-bottom: 2px; }
+#explain span { color: #e8ecff; font-size: 12.5px; line-height: 1.4; }
+#explain.mission { box-shadow: inset 0 0 0 1px #ffd27a, 0 0 22px rgba(255,200,100,.45); }
+#explain.mission b { color: #ffd27a; }
+#markHint, #replayBar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: none; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 22px; z-index: 4;
+  background: rgba(40,6,18,.9); color: #fff; font: 700 13px Arial; box-shadow: inset 0 0 0 1px #ff3b6b, 0 0 18px rgba(255,59,107,.4); white-space: nowrap; }
+#markHint.show, #replayBar.show { display: flex; }
+#markHint button { pointer-events: auto; border: 0; border-radius: 14px; padding: 6px 10px; background: #ff3b6b; color: #fff; font: 700 12px Arial; }
+#replayBar { background: rgba(6,20,30,.88); box-shadow: inset 0 0 0 1px var(--led); color: var(--led); pointer-events: none; }
+#installHint { display: flex; gap: 8px; align-items: center; margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(127,242,224,.08); box-shadow: inset 0 0 0 1px rgba(127,242,224,.3); font-size: 12px; text-align: right; color: #dfe; }
+#installHint button { width: auto; margin: 0; padding: 4px 9px; flex: none; }
+.spark svg { width: 100%; height: 70px; display: block; margin: 4px 0; }
+.spark polyline { fill: none; stroke: var(--led); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.spark circle { fill: #ffd27a; } .spark circle.last { fill: var(--accent); }
+h4.sect { margin: 10px 0 4px; color: var(--led); font: 800 14px Arial; }
+#missionList { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+#missionList li { display: flex; gap: 8px; padding: 5px 2px; border-bottom: 1px solid rgba(255,255,255,.06); color: #c9c6e8; }
+#missionList li.done { color: #ffe7a8; }
+#missionList i { font-style: normal; width: 16px; color: #7a76b0; } #missionList li.done i { color: #ffd27a; }
+.tune { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 2px; font-size: 13px; color: #e6e8ff; }
+.tune b { color: var(--led); font: 700 12px Arial; }
+.tune input { grid-column: 1 / 3; width: 100%; accent-color: var(--led); touch-action: pan-x; }
+#reportText { width: 100%; min-height: 140px; max-height: 38vh; font: 10px/1.35 ui-monospace, Menlo, monospace; color: #cfe; background: #05070f; border: 1px solid #3e3a78; border-radius: 8px; padding: 6px; -webkit-user-select: text; user-select: text; }
+.tcard div { flex: 1; } .tcard small { display: block; font-weight: 400; opacity: .7; font-size: 12px; } .tcard em { font-style: normal; font-size: 12px; opacity: .8; }

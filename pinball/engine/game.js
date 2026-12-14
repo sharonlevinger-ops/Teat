@@ -40,9 +40,18 @@ export class Game {
     this.pending = 0;
     this.vars = {};
     T.rules.init?.(this);
+    this.onBuilt?.(this);   // shell hook (e.g. live tuning)
   }
 
-  newGame() {
+  // ---- events (missions, practice, explanations, reports) -------------------------
+  // Named game events: 'hit:<id>', 'roll:<id>', 'ramp:<id>', 'hole:<id>', and any
+  // table-specific name the rules emit (e.g. 'multiball').
+  event(name, el) { this.onEvent?.(name, el); }
+  // first contact with an element (for "what is this?" hints)
+  touch(el) { if (el && el.id) this.onTouch?.(el); }
+
+  newGame(practice = null) {
+    this.practice = practice;   // { target, hits, tries } while in practice mode
     this.build();
     this.score = 0; this.ballNo = 0; this.state = 'play'; this.time = 0;
     this.timers = []; this.msg = null; this.msgQueue = []; this.popups = []; this.fx = [];
@@ -58,6 +67,7 @@ export class Game {
     this.flippers.forEach((f) => (f.enabled = true));
     this.saveArmed = true;
     this.table.rules.ballStart?.(this);
+    if (this.practice) { this.servePractice(); this.message(['PRACTICE', this.practice.target.name.toUpperCase()], 1.8); return; }
     this.serveBall(false);
     this.message([this.table.hud.ballText(this.ballNo)], 1.6);
   }
@@ -68,6 +78,43 @@ export class Game {
     this.world.addBall(b);
     if (auto) this.plunger.auto = 0.45;
     return b;
+  }
+
+  // practice: drop a ball into the inlane that feeds the target's flipper
+  servePractice() {
+    const P = this.table.practice, side = this.practice.target.flipper || 'L';
+    if (this.tilted) { this.tilted = false; this.tilt = 0; this.flippers.forEach((f) => (f.enabled = true)); this.msg = null; }
+    const s = P.serve[side];
+    this.practice.tries++;
+    this.addBall(s.x, s.y, s.vx || 0, s.vy || 60);
+  }
+
+  // ---- save / resume ------------------------------------------------------------
+  snapshot() {
+    const els = {};
+    for (const [id, el] of Object.entries(this.el)) {
+      const o = {};
+      if ('lit' in el) o.lit = !!el.lit;
+      if ('down' in el) o.down = !!el.down;
+      if (Object.keys(o).length) els[id] = o;
+    }
+    return { v: 1, table: this.table.id, score: this.score, ballNo: this.ballNo, mult: this.mult, vars: JSON.parse(JSON.stringify(this.vars)), els, stats: this.stats, at: Date.now() };
+  }
+  // resume at the start of the saved ball (the ball goes back to the plunger)
+  restore(s) {
+    this.newGame();
+    this.world.balls.slice().forEach((b) => this.world.removeBall(b));
+    this.score = s.score; this.ballNo = s.ballNo - 1; this.stats = s.stats || this.stats;
+    Object.assign(this.vars, s.vars);
+    this.table.rules.restore?.(this);
+    for (const [id, o] of Object.entries(s.els || {})) {
+      const el = this.el[id]; if (!el) continue;
+      if ('lit' in o) el.lit = o.lit;
+      if ('down' in o) { el.down = o.down; (el.segs || [el]).forEach((sg) => (sg.active = !o.down)); }
+    }
+    this.startBall();
+    this.mult = s.mult || 1;
+    this.message(['GAME RESUMED', 'BALL ' + this.ballNo], 2, { prio: 6 });
   }
 
   // spawn a ball anywhere (multiball ejects)
@@ -132,7 +179,8 @@ export class Game {
   nudge(dir) {
     if (this.state !== 'play' || this.paused || this.tilted) return;
     const d = dir || (Math.random() < 0.5 ? -1 : 1);
-    for (const b of this.balls) if (b.free) { b.vx += d * 170; b.vy -= 150; }
+    const k = this.nudgeScale ?? 1;
+    for (const b of this.balls) if (b.free) { b.vx += d * 170 * k; b.vy -= 150 * k; }
     this.shake(9); this.sfx.play('nudge'); this.haptic('medium');
     this.tilt += this.table.rules.tiltPerNudge ?? 34;
     if (this.tilt >= 100) this.doTilt();
@@ -177,6 +225,7 @@ export class Game {
       default: break;
     }
     R.hit?.(this, key, b, speed);
+    if (key.id) { this.touch(key); this.event('hit:' + key.id, key); }
   }
 
   handleSensor(b, s, info) {
@@ -190,11 +239,13 @@ export class Game {
       const p0 = r.path.pts[0];
       b.ride = { ramp: r, s: 0, v: dot, ox: b.x - p0[0], oy: b.y - p0[1], back: false };
       this.sfx.play('ramp'); r.flash = 1;
+      this.touch(r);
       R.rampEnter?.(this, r, b);
       return;
     }
     if (s.kind === 'hole') {
       if (info.enter && s.open && !this.tilted) {
+        this.touch(s); this.event('hole:' + s.id, s);
         const handled = R.hole?.(this, s, b);
         if (!handled) this.holdBall(b, s, 0.8, { vx: 0, vy: 500 });
       }
@@ -203,6 +254,7 @@ export class Game {
     if (s.kind === 'rollover' && info.enter) {
       s.flash = 1; this.sfx.play('rollover');
       R.rollover?.(this, s, b);
+      this.touch(s); this.event('roll:' + s.id, s);
       return;
     }
     R.sensor?.(this, s, b, info);
@@ -327,6 +379,7 @@ export class Game {
           const sp = r.exitSpeed;
           b.vx = p.dx * sp; b.vy = p.dy * sp; b.px = b.x; b.py = b.y; b.safeX = b.x; b.safeY = b.y;
           R.rampComplete?.(this, r, b);
+          this.event('ramp:' + r.id, r);
         }
       } else if (b.held) {
         b.x = b.held.x; b.y = b.held.y;
@@ -418,6 +471,11 @@ export class Game {
     this.world.removeBall(b);
     const R = this.table.rules;
     if (this.state !== 'play') return;
+    if (this.practice) {
+      // practice never ends a turn: the next ball drops to the flipper
+      if (this.ballsInPlay === 0 && this.pending === 0) { this.sfx.play('drain'); this.scheduleBall(0.7, () => this.servePractice()); }
+      return;
+    }
     if (!this.tilted && this.time < this.ballSaveUntil) {
       this.sfx.play('save');
       this.message(['BALL SAVED'], 1.5, { prio: 3 });

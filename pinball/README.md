@@ -39,6 +39,7 @@
 
 ## שמירה מקומית
 `pb-hi-<table>` שיא, `pb-top-<table>` חמשת השיאים, `pb-cam` מצלמה, `pb-sound` / `pb-music` / `pb-haptics` העדפות, `pb-table` השולחן האחרון.
+`pb-tune-<table>` כוונון תחושה, `pb-missions-<table>` משימות, `pb-seen-<table>` הסברים שהוצגו, `pb-hist-<table>` היסטוריית ציונים (50), `pb-save-<table>` משחק שמור, `pb-editor-<table>` טיוטת עורך, `pb-install-x` הסתרת רמז ההתקנה.
 
 ## הרצה מקומית
 ```bash
@@ -48,3 +49,13 @@ cd pinball && python3 -m http.server 8765
 
 ## שולחן חדש
 צרו `tables/<id>.js` שמייצא `{ id, name, brand, theme, width, height, view, bounds, physics, plunger, assets, build(b), rules, art, hud, help, rulesSheet }`, ייבאו אותו ב-`tables/index.js` וסמנו `available: true` ב-`CATALOG`.
+
+## v1.1.0 – כלים
+- **גרסה**: `engine/version.js` (מוצגת בהגדרות, `<meta name="app-version">`, ושם המטמון ב-`sw.js`). העמוד מסומן `translate="no"` כדי שהתרגום של Chrome לא יקפוץ.
+- **סמן בעיה**: Pause → 🐞 → הקישה על השולחן → JSON עם הנקודה, מצב הכדור, ההגדרות ו-5 השניות האחרונות (`engine/recorder.js`, ‏30Hz).
+- **כוונון תחושה**: `engine/tuning.js` – מכפילים לכבידה, כוח פליפר, קפיציות, קיקים, עזרת מסילות, מהירות מסילות, Nudge.
+- **הסברים**: `explainFor(el)` בשולחן; מוצג פעם אחת לכל אלמנט.
+- **אימון / משימות / היסטוריה / שמירה**: `engine/progress.js`; `practice` ו-`missions` מוגדרים בקובץ השולחן.
+- **Replay** של הנפילה במסך הבונוס.
+- **עורך**: `editor.html` – ציור קירות/באמפרים/סלינגים/חורים/מסילות על התמונה, בדיקה עם כדור אמיתי וייצוא קוד `build(b)`.
+- **Offline**: `sw.js` (network-first).
