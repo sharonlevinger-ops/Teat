@@ -272,7 +272,14 @@ const rules = {
   },
 };
 
-function ejectFromScoop() { return { x: WATCH.x + (Math.random() - 0.5) * 8, y: 676, vx: (Math.random() - 0.5) * 380, vy: 420 }; }
+// The watch kicks the ball out onto the middle of a flipper (alternating left / right), never into
+// the gap between the flipper tips (x 296-400) where it used to drain straight down the middle.
+// Measured landing points at the flippers: vx ±140..165 -> x 262-274 (left) / 430-444 (right).
+let ejectSide = 1;
+function ejectFromScoop() {
+  ejectSide = -ejectSide;
+  return { x: WATCH.x + (Math.random() - 0.5) * 6, y: 676, vx: ejectSide * (140 + Math.random() * 25), vy: 400 + Math.random() * 20 };
+}
 
 function kick(g, b, name, color, x) {
   g.event('kickback');
