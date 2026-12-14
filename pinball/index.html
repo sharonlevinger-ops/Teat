@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#0b0706">
 <meta name="format-detection" content="telephone=no">
 <title>Skull Apocalypse Pinball</title>
-<meta name="claude:search" content="A vertical touch pinball game with a post-apocalyptic wasteland table: a giant cyborg skull boss with glowing red eyes, a flowing lava canyon, radiation barrel bumpers, gear spinners, highway and industrial wire ramps. Tap the left or right half of the screen to flip, hold to pull the plunger, swipe up to nudge. Features multiball, survival multiplier, LED dot-matrix score display and 2D, 3D and zoom cameras.">
+<meta name="claude:search" content="A vertical touch pinball game with a post-apocalyptic wasteland table: a giant cyborg skull boss with glowing red eyes, a flowing lava canyon, radiation barrel bumpers, gear spinners, highway and industrial wire ramps. Tap the left or right half of the screen to flip, hold to pull the plunger, swipe up to nudge. Features multiball, survival multiplier, guiding arrows, light shows, synthesized music and effects, LED dot-matrix score display, end-of-ball bonus summary, per-table high scores and 2D, 3D and dynamic follow cameras.">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -36,7 +36,7 @@
       </div>
     </div>
   </header>
-  <main id="stage"><canvas id="pf"></canvas></main>
+  <main id="stage"><canvas id="pf"></canvas><div id="camToast"></div></main>
 </div>
 
 <div id="overlay" class="show">
@@ -45,21 +45,62 @@
     <div class="tag">POST-APOCALYPTIC WASTELAND · PINBALL</div>
     <ul id="helpList"></ul>
     <button class="big" id="btnStart">התחל משחק ▶</button>
+    <div class="row2"><button data-open="tablesPanel">🎰 שולחנות</button><button data-open="rulesPanel">📜 חוקים</button></div>
+    <button data-open="settingsPanel">⚙︎ הגדרות</button>
     <div class="hi" id="hiText"></div>
   </div>
+
   <div class="panel" id="pausePanel">
     <div class="logo small">PAUSED</div>
-    <button class="big" id="btnResume">המשך ▶</button>
-    <button id="btnCam2">מצלמה: <b id="camName"></b></button>
-    <button id="btnSound">סאונד: <b id="soundName"></b></button>
-    <button id="btnShake">ניעור בטלפון (Shake): <b id="shakeName"></b></button>
-    <button id="btnRestart">משחק חדש</button>
+    <div class="pscore" id="pauseScore"></div>
+    <button class="big" id="btnResume">המשך משחק ▶</button>
+    <button id="btnRestart">↻ התחל מחדש</button>
+    <div class="row2"><button data-open="tablesPanel">🎰 שולחנות</button><button data-open="rulesPanel">📜 חוקים</button></div>
+    <button data-open="settingsPanel">⚙︎ הגדרות</button>
   </div>
+
+  <div class="panel" id="settingsPanel">
+    <div class="logo small">הגדרות</div>
+    <div class="toggles">
+      <button class="tg" id="tgMusic"><span>🎵 מוזיקה</span><b></b></button>
+      <button class="tg" id="tgSfx"><span>🔊 אפקטים קוליים</span><b></b></button>
+      <button class="tg" id="tgHaptics"><span>📳 רטט</span><b></b></button>
+      <button class="tg" id="tgShake"><span>🤳 ניעור בטלפון = Nudge</span><b></b></button>
+      <button class="tg" id="tgCam"><span>🎥 מצלמה</span><b id="camName"></b></button>
+    </div>
+    <div class="note">באייפון: מתג השקט בצד המכשיר משתיק את צלילי הדפדפן.</div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="tablesPanel">
+    <div class="logo small">שולחנות</div>
+    <div id="tableList"></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="rulesPanel">
+    <div class="logo small">חוקי השולחן</div>
+    <div id="rulesList" class="scroll"></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="bonusPanel">
+    <div class="logo small" id="bonusTitle">BALL 1</div>
+    <div id="bonusRows" dir="ltr"></div>
+    <div id="bonusMult" dir="ltr"></div>
+    <div id="bonusTotal" dir="ltr"></div>
+    <button class="big" id="btnBonusGo">המשך ▶</button>
+  </div>
+
   <div class="panel" id="overPanel">
     <div class="logo small">GAME OVER</div>
     <div class="final" id="finalScore"></div>
+    <div class="badge" id="overBadge"></div>
     <div class="hi" id="overHi"></div>
+    <div id="overStats"></div>
+    <ol id="topList" dir="ltr"></ol>
     <button class="big" id="btnAgain">שחק שוב ▶</button>
+    <div class="row2"><button data-open="tablesPanel">🎰 שולחנות</button><button id="btnMenu">תפריט</button></div>
   </div>
 </div>
 <div id="rotate">סובבו את המכשיר לאורך 📱</div>

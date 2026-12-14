@@ -1,20 +1,26 @@
 // Generic pinball game controller: balls, plunger, drains, ball save, tilt,
-// ramps rides, holes, scoring, messages. Table-specific behaviour lives in
-// table.rules (hooks) and table.art (drawing).
+// ramp rides, holes, scoring, messages, "juice" (popups, hit-stop, shake,
+// light shows) and QA guards. Table-specific behaviour lives in table.rules
+// (hooks) and table.art (drawing).
 import { World, Ball, pointAt, clamp } from './physics.js';
 import { TableBuilder } from './builder.js';
 import { store } from './store.js';
 
+const fmt = (n) => n.toLocaleString('en-US');
+
 export class Game {
-  constructor(table, { sfx, input }) {
-    this.table = table; this.sfx = sfx; this.input = input;
+  constructor(table, { sfx, input, haptics }) {
+    this.table = table; this.sfx = sfx; this.input = input; this.haptics = haptics;
     this.state = 'attract'; this.paused = false;
     this.time = 0; this.score = 0; this.ballNo = 0;
     this.assets = {};
     this.highScore = +(store.get('pb-hi-' + table.id) || 0);
-    this.fx = []; this.shakeAmt = 0; this.flashColor = null; this.flashT = 0;
+    this.fx = []; this.popups = []; this.shakeAmt = 0; this.flashColor = null; this.flashT = 0;
+    this.freeze = 0; this.show = null;
     this.timers = [];
     this.msg = null; this.msgQueue = [];
+    this.qa = { guard: 0, stuck: [] };      // counters for automated tests
+    this.stats = {};
     this.build();
   }
 
@@ -31,7 +37,7 @@ export class Game {
     this.plunger = { pull: 0, firing: 0, auto: 0, seg: this.world.addSegment({ ax: P.x0, ay: P.restY, bx: P.x1, by: P.restY, e: 0.05, kind: 'plunger' }) };
     this.flippers = this.builder.kinds.flipper || [];
     this.mult = 1; this.tilt = 0; this.tilted = false; this.ballSaveUntil = 0; this.saveArmed = false;
-    this.pendingServes = 0;
+    this.pending = 0;
     this.vars = {};
     T.rules.init?.(this);
   }
@@ -39,7 +45,8 @@ export class Game {
   newGame() {
     this.build();
     this.score = 0; this.ballNo = 0; this.state = 'play'; this.time = 0;
-    this.timers = []; this.msg = null; this.msgQueue = [];
+    this.timers = []; this.msg = null; this.msgQueue = []; this.popups = []; this.fx = [];
+    this.stats = { maxMult: 1 }; this.summary = null; this.show = null;
     this.sfx.play('start');
     this.startBall();
   }
@@ -68,11 +75,17 @@ export class Game {
     const b = new Ball(x, y, this.table.physics.ballRadius);
     b.vx = vx; b.vy = vy; this.world.addBall(b); return b;
   }
+  // a ball that will enter play after a delay counts as "in play" meanwhile,
+  // so a drain in between never ends the turn early
+  scheduleBall(sec, fn) {
+    this.pending++;
+    this.after(sec, () => { this.pending = Math.max(0, this.pending - 1); if (this.state === 'play') fn(); });
+  }
 
   get balls() { return this.world.balls; }
   get ballsInPlay() { return this.world.balls.length; }
 
-  // ---- timers / messages / fx ---------------------------------------------
+  // ---- timers / messages / juice ---------------------------------------------
   after(sec, fn) { this.timers.push({ t: this.time + sec, fn }); }
   message(lines, secs = 2, opts = {}) {
     const m = { lines, secs, until: 0, blink: !!opts.blink, prio: opts.prio || 0, color: opts.color };
@@ -82,16 +95,37 @@ export class Game {
   _showMsg(m) { m.until = this.time + m.secs; this.msg = m; }
   shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); }
   flash(color, secs = 0.25) { this.flashColor = color; this.flashT = secs; this.flashMax = secs; }
+  // freeze the simulation for a few frames: makes big hits feel heavy
+  hitStop(sec = 0.06) { this.freeze = Math.max(this.freeze, sec); }
+  // table-wide light show; the table art reads g.show { name, t0, until }
+  lightshow(name, secs = 2) { this.show = { name, t0: this.time, until: this.time + secs }; }
+  haptic(kind) { this.haptics?.pulse(kind); }
   sparks(x, y, color, n = 10, speed = 260) {
+    if (this.fx.length > 260) n = Math.min(n, 4);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, s = speed * (0.3 + Math.random());
       this.fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.35 + Math.random() * 0.35, age: 0, color, size: 1.5 + Math.random() * 2.5 });
     }
   }
-  addScore(v) {
+  // floating text rising from a point on the table
+  popup(x, y, text, opts = {}) {
+    if (this.popups.length > 14) this.popups.shift();
+    this.popups.push({ x, y, text, color: opts.color || '#fff3c4', size: opts.size || 17, age: 0, life: opts.life || 1.0 });
+  }
+  stat(name, n = 1) { this.stats[name] = (this.stats[name] || 0) + n; }
+
+  // add points (x multiplier). `at` (ball or {x,y}) shows a popup there; when
+  // omitted, the position of the hit being handled right now is used.
+  addScore(v, at) {
     if (this.tilted || this.state !== 'play') return 0;
     const pts = Math.round(v * this.mult);
-    this.score += pts; return pts;
+    this.score += pts;
+    const pos = at === undefined ? (this.world.time - (this._hitAt ?? -1) < 0.02 ? this._hitPos : null) : at;
+    if (pos && pts > 0) {
+      const big = pts >= 1_000_000, mid = pts >= 100_000;
+      this.popup(pos.x, pos.y - 18, '+' + fmt(pts), { color: big ? '#ffd23c' : mid ? '#ffe9a0' : '#ffffff', size: big ? 26 : mid ? 20 : 15, life: big ? 1.6 : 1 });
+    }
+    return pts;
   }
 
   // ---- input-driven actions ----------------------------------------------
@@ -99,16 +133,16 @@ export class Game {
     if (this.state !== 'play' || this.paused || this.tilted) return;
     const d = dir || (Math.random() < 0.5 ? -1 : 1);
     for (const b of this.balls) if (b.free) { b.vx += d * 170; b.vy -= 150; }
-    this.shake(9); this.sfx.play('nudge');
+    this.shake(9); this.sfx.play('nudge'); this.haptic('medium');
     this.tilt += this.table.rules.tiltPerNudge ?? 34;
     if (this.tilt >= 100) this.doTilt();
-    else if (this.tilt >= 60) { this.sfx.play('tiltWarn'); this.message(['DANGER', 'TILT WARNING'], 1.2, { blink: true, prio: 5, color: '#ff5a3c' }); }
+    else if (this.tilt >= 60) { this.sfx.play('tiltWarn'); this.haptic('alarm'); this.message(['DANGER', 'TILT WARNING'], 1.2, { blink: true, prio: 5, color: '#ff5a3c' }); }
   }
   doTilt() {
     this.tilted = true; this.tilt = 100;
     this.flippers.forEach((f) => { f.enabled = false; f.pressed = false; });
     this.ballSaveUntil = 0;
-    this.sfx.play('tilt'); this.shake(14);
+    this.sfx.play('tilt'); this.shake(14); this.haptic('alarm');
     this.message(['TILT'], 99, { blink: true, prio: 9, color: '#ff3b30' });
   }
   ballInLane() {
@@ -122,19 +156,20 @@ export class Game {
     const key = o.blockId ? this.el[o.blockId] : o.groupId ? this.el[o.groupId] : o;
     if (now - (key._lt || 0) < 0.09 && o.kind !== 'bumper' && o.kind !== 'sling') return;
     key._lt = now;
+    this._hitPos = { x: b.x, y: b.y }; this._hitAt = now;
     const R = this.table.rules;
     switch (o.kind) {
       case 'wall': case 'gate': case 'post': case 'plunger':
-        if (speed > 220) this.sfx.play('wall', speed / 1500);
+        if (speed > 220) this.sfx.play(o.metal ? 'metal' : 'wall', speed / 1500);
         return;
-      case 'flipper': return;
-      case 'bumper': o.flash = 1; this.sfx.play('bumper'); this.sparks(b.x, b.y, '#d8ff4a', 8); this.shake(3); break;
-      case 'sling': o.flash = 1; this.sfx.play('sling'); this.shake(2); break;
+      case 'flipper': if (speed > 500) this.sfx.play('wall', speed / 2500); return;
+      case 'bumper': o.flash = 1; this.sfx.play('bumper'); this.sparks(b.x, b.y, '#d8ff4a', 8); this.shake(3); this.haptic('light'); break;
+      case 'sling': o.flash = 1; this.sfx.play('sling'); this.shake(2); this.haptic('light'); break;
       case 'drop':
         if (key.down) return;
         key.down = true;
         if (key.segs) key.segs.forEach((sg) => (sg.active = false)); else o.active = false;
-        this.sfx.play('drop'); this.sparks(b.x, b.y - 10, '#ffd23c', 6);
+        this.sfx.play('drop'); this.sparks(b.x, b.y - 10, '#ffd23c', 6); this.haptic('light');
         break;
       case 'target': key.flash = 1; this.sfx.play('target'); this.sparks(b.x, b.y, '#9dff4a', 6); break;
       case 'block': key.flash = 1; this.sfx.play('target'); break;
@@ -146,6 +181,7 @@ export class Game {
 
   handleSensor(b, s, info) {
     const R = this.table.rules;
+    this._hitPos = { x: b.x, y: b.y }; this._hitAt = this.world.time;
     if (s.kind === 'ramp') {
       const r = s.ramp, dot = b.vx * r.dir[0] + b.vy * r.dir[1];
       if (dot <= 0) return; // coming back out of the ramp area
@@ -188,7 +224,33 @@ export class Game {
     b.held = null;
     const ej = typeof h.eject === 'function' ? h.eject() : h.eject;
     b.x = ej.x ?? h.x; b.y = ej.y ?? h.y; b.vx = ej.vx; b.vy = ej.vy; b.px = b.x; b.py = b.y;
+    b.safeX = b.x; b.safeY = b.y;
     h.onRelease?.(b);
+  }
+
+  // ---- QA guard: a ball can never leave the table or sit inside a solid ------
+  guardBall(b) {
+    const B = this.table.bounds;
+    let bad = B && (b.x < B.x0 || b.x > B.x1 || b.y < B.y0 || b.y > B.y1 || Number.isNaN(b.x) || Number.isNaN(b.y));
+    if (!bad) {
+      for (const s of this.builder.solids) {
+        if (s.el.down) continue;
+        if (b.x < s.minX || b.x > s.maxX || b.y < s.minY || b.y > s.maxY) continue;
+        if (pointInPoly(b.x, b.y, s.pts)) { bad = true; break; }
+      }
+    }
+    if (!bad) {
+      for (const f of this.flippers) {
+        const [tx, ty] = f.tip(), abx = tx - f.x, aby = ty - f.y;
+        const t = clamp(((b.x - f.x) * abx + (b.y - f.y) * aby) / (abx * abx + aby * aby), 0, 1);
+        if (Math.hypot(b.x - (f.x + abx * t), b.y - (f.y + aby * t)) < (f.r0 + (f.r1 - f.r0) * t) * 0.8) { bad = true; break; }
+      }
+    }
+    if (bad && b.safeX !== undefined) {
+      this.qa.guard++;
+      b.x = b.px = b.safeX; b.y = b.py = b.safeY;
+      b.vx *= -0.4; b.vy = Math.min(b.vy * -0.4, -120);
+    } else if (!bad) { b.safeX = b.x; b.safeY = b.y; }
   }
 
   // ---- main update -----------------------------------------------------------
@@ -221,12 +283,17 @@ export class Game {
     this.world.moveSegment(pl.seg, P.x0, py, P.x1, py);
     if (pl.firing > 0) pl.firing -= dt;
 
-    // physics
-    this.world.step(Math.min(dt, 1 / 30));
+    // physics (hit-stop freezes the balls for a few frames)
+    const frozen = this.freeze > 0;
+    if (frozen) this.freeze -= dt;
+    else {
+      this.world.step(Math.min(dt, 1 / 30));
+      for (const b of this.balls) if (b.free) this.guardBall(b);
+    }
 
     // rides (wire ramps)
     for (const b of this.balls) {
-      if (b.ride) {
+      if (b.ride && !frozen) {
         const r = b.ride.ramp; b.ride.s += b.ride.speed * dt;
         const p = pointAt(r.path, b.ride.s);
         b.x = p.x; b.y = p.y; b.roll += b.ride.speed * dt / b.r;
@@ -234,7 +301,7 @@ export class Game {
         if (b.ride.s >= r.path.length) {
           b.ride = null; b.z = 0;
           const sp = r.exitSpeed;
-          b.vx = p.dx * sp; b.vy = p.dy * sp; b.px = b.x; b.py = b.y;
+          b.vx = p.dx * sp; b.vy = p.dy * sp; b.px = b.x; b.py = b.y; b.safeX = b.x; b.safeY = b.y;
           R.rampComplete?.(this, r, b);
         }
       } else if (b.held) {
@@ -263,11 +330,21 @@ export class Game {
       if (b.y > T.drainY && b.x < P.x0) { this.drain(b); continue; }
       const sp = Math.hypot(b.vx, b.vy);
       const inLane = b.x > P.x0;
-      if (sp < 10 && !inLane && !this.flippers.some((f) => f.pressed)) {
+      if (sp < 12 && !inLane && !this.flippers.some((f) => f.pressed)) {
         b.still += dt;
-        if (b.still > 4) { b.vx = (Math.random() - 0.5) * 500; b.vy = -500; b.still = 0; }
+        if (b.still > 3) {
+          // dead spot: pop the ball back toward the middle of the table
+          this.qa.stuck.push([Math.round(b.x), Math.round(b.y)]);
+          b.vx = Math.sign(T.width / 2 - b.x) * (250 + Math.random() * 150); b.vy = -560; b.still = 0;
+          this.shake(4);
+        }
       } else b.still = 0;
     }
+
+    // continuous audio: rolling + wire ramp
+    let fast = 0, onRail = false;
+    for (const b of this.balls) { if (b.ride) onRail = true; else if (b.free && b.x < P.x0) fast = Math.max(fast, Math.hypot(b.vx, b.vy)); }
+    this.sfx.loops?.(this.state === 'play' ? Math.min(1, fast / 2600) : 0, onRail);
 
     // tilt meter decay
     if (!this.tilted) this.tilt = Math.max(0, this.tilt - 14 * dt);
@@ -286,9 +363,13 @@ export class Game {
 
     // fx
     for (const p of this.fx) { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96; }
-    this.fx = this.fx.filter((p) => p.age < p.life);
+    if (this.fx.length) this.fx = this.fx.filter((p) => p.age < p.life);
+    for (const p of this.popups) p.age += dt;
+    if (this.popups.length) this.popups = this.popups.filter((p) => p.age < p.life);
     this.shakeAmt *= Math.exp(-9 * dt);
     if (this.flashT > 0) this.flashT -= dt;
+    if (this.show && this.time > this.show.until) this.show = null;
+    if (this.mult > (this.stats.maxMult || 1)) this.stats.maxMult = this.mult;
 
     if (this.state === 'play') R.update?.(this, dt);
   }
@@ -305,7 +386,7 @@ export class Game {
         b.vy = -speed * (0.97 + Math.random() * 0.06); b.vx = 0;
       }
     }
-    this.sfx.play('launch');
+    this.sfx.play('launch'); this.haptic(power > 0.7 ? 'medium' : 'light');
     this.table.rules.launch?.(this, power);
   }
 
@@ -316,48 +397,69 @@ export class Game {
     if (!this.tilted && this.time < this.ballSaveUntil) {
       this.sfx.play('save');
       this.message(['BALL SAVED'], 1.5, { prio: 3 });
+      this.popup(b.x, this.table.drainY - 80, 'BALL SAVED', { color: '#7ff2e0', size: 22 });
       this.serveBall(true);
       return;
     }
-    if (this.ballsInPlay > 0) {
+    // Multiball: the turn only ends when the LAST ball (including balls still
+    // waiting to be ejected) is gone.
+    if (this.ballsInPlay > 0 || this.pending > 0) {
       R.ballLost?.(this, b);
-      if (this.ballsInPlay === 1) R.multiballEnd?.(this);
+      if (this.ballsInPlay + this.pending === 1) R.multiballEnd?.(this);
       return;
     }
-    // last ball gone
-    this.sfx.play('drain'); this.shake(6);
+    this.sfx.play('drain'); this.shake(6); this.haptic('heavy');
     R.multiballEnd?.(this);
     this.endBall();
   }
 
+  // End of ball: bonus items x current multiplier, presented by the UI
+  // (onBallSummary) or, headless, on the DMD.
   endBall() {
     this.state = 'ballEnd';
     this.flippers.forEach((f) => (f.pressed = false));
-    const bonus = this.tilted ? [] : (this.table.rules.bonus?.(this) || []);
+    const items = this.tilted ? [] : (this.table.rules.bonus?.(this) || []);
+    const subtotal = items.reduce((a, i) => a + i.value, 0), mult = this.tilted ? 1 : this.mult, total = subtotal * mult;
+    this.score += total;
     this.msg = null; this.msgQueue = [];
-    let total = 0, delay = 0;
-    if (this.tilted) { this.message(['TILT', 'NO BONUS'], 1.8, { prio: 9 }); delay = 1.9; }
-    for (const item of bonus) {
-      total += item.value;
-      this.after(delay, () => this.message([item.label, item.value.toLocaleString('en-US')], 0.75, { prio: 8 }));
-      delay += 0.8;
-    }
-    if (bonus.length) {
-      const tot = total;
-      this.after(delay, () => { this.score += tot; this.message(['TOTAL BONUS', tot.toLocaleString('en-US')], 1.2, { prio: 8 }); });
-      delay += 1.3;
-    }
-    this.after(delay + 0.3, () => {
-      if (this.ballNo >= (this.table.ballsPerGame || 3)) this.gameOver();
-      else this.startBall();
-    });
+    const last = this.ballNo >= (this.table.ballsPerGame || 3);
+    this.summary = { ball: this.ballNo, items, subtotal, mult, total, tilted: this.tilted, last, score: this.score };
+    this.message(this.tilted ? ['TILT', 'NO BONUS'] : ['TOTAL BONUS', fmt(total)], 3, { prio: 8 });
+    this._continued = false;
+    if (this.onBallSummary) this.onBallSummary(this.summary);
+    else this.after(2.2, () => this.continueBall());
+  }
+  continueBall() {
+    if (this.state !== 'ballEnd' || this._continued) return;
+    this._continued = true; this.msg = null;
+    if (this.summary.last) this.gameOver();
+    else this.startBall();
   }
 
   gameOver() {
     this.state = 'over';
     this.tilted = false; this.msg = null;
-    if (this.score > this.highScore) { this.highScore = this.score; store.set('pb-hi-' + this.table.id, String(this.score)); this.newHigh = true; } else this.newHigh = false;
-    this.sfx.play('gameover');
+    const id = this.table.id;
+    this.newHigh = this.score > this.highScore && this.score > 0;
+    if (this.newHigh) { this.highScore = this.score; store.set('pb-hi-' + id, String(this.score)); }
+    // personal top-5 per table
+    let top = [];
+    try { top = JSON.parse(store.get('pb-top-' + id) || '[]'); } catch { top = []; }
+    const entry = { s: this.score, d: Date.now() };
+    top.push(entry); top.sort((a, b) => b.s - a.s); top = top.slice(0, 5);
+    this.rank = top.indexOf(entry) + 1;
+    store.set('pb-top-' + id, JSON.stringify(top));
+    this.top = top;
+    this.sfx.play(this.newHigh ? 'highscore' : 'gameover');
     this.onGameOver?.();
   }
+}
+
+function pointInPoly(x, y, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }

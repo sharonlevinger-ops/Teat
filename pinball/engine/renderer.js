@@ -1,32 +1,43 @@
-// Canvas renderer + camera. Draws generic pieces (balls, flippers, particles)
-// and delegates all table artwork to table.art.
+// Canvas renderer + camera. Draws generic pieces (balls, trails, flippers,
+// particles, score popups) and delegates all table artwork to table.art.
+// Camera modes:
+//   full    – whole table, fixed (most stable for control)
+//   3d      – whole table tilted back with a CSS perspective
+//   dynamic – smooth pan + zoom that follows the ball upward and settles back
+//             on the flippers when the ball comes down
 export class Renderer {
   constructor(canvas, stage, game) {
     this.canvas = canvas; this.stage = stage; this.game = game;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = canvas.getContext('2d', { alpha: false });
     this.mode = 'full';
-    this.cam = { x: 0, y: 0 };
+    this.cam = { x: 0, y: 0, z: 1, init: false };
     this.ballSprite = null;
     this.staticLayer = null;
+    this.trails = new Map();
   }
   get table() { return this.game.table; }
   get view() { return this.table.view || { y0: 0, y1: this.table.height }; }
 
-  setMode(mode) { this.mode = mode; this.resize(); }
+  setMode(mode) { this.mode = mode; this.cam.init = false; this.resize(); }
 
   resize() {
     const T = this.table;
     const vw = this.stage.clientWidth, vh = this.stage.clientHeight;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    if (!vw || !vh) return;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);   // 3x screens: 2x is sharp enough and runs cooler
     const V = this.view, Hh = V.y1 - V.y0;
     const fit = Math.min(vw / T.width, vh / Hh);
+    this.fit = fit;
     const c = this.canvas;
     c.style.transform = ''; c.style.left = '0px'; c.style.top = '0px';
     let cw = vw, ch = vh;
     this.sy = null;
     if (this.mode === 'full') this.scale = fit;
-    else if (this.mode === 'follow') this.scale = Math.max(fit * 1.5, Math.min(vw / T.width * 1.05, fit * 2));
-    else {
+    else if (this.mode === 'dynamic') {
+      this.zIn = Math.min(fit * 1.75, Math.max(fit * 1.3, vw / (T.width * 0.8)));
+      this.zLow = Math.max(fit * 1.08, Math.min(this.zIn, vw / (T.width * 0.92)));
+      this.scale = this.zIn;            // static layer resolution = max zoom
+    } else {
       // 3d: draw the table pre-stretched vertically, then tilt it back with a CSS
       // perspective so the far end recedes and the whole screen is used.
       const theta = 24 * Math.PI / 180;
@@ -52,16 +63,17 @@ export class Renderer {
     const T = this.table, V = this.view, s = this.scale * this.dpr, sy = (this.sy || this.scale) * this.dpr;
     const cv = document.createElement('canvas');
     cv.width = Math.ceil(T.width * s); cv.height = Math.ceil((V.y1 - V.y0) * sy);
-    const ctx = cv.getContext('2d');
+    const ctx = cv.getContext('2d', { alpha: false });
+    ctx.direction = 'ltr';
     ctx.scale(s, sy); ctx.translate(0, -V.y0);
     T.art.drawStatic(ctx, this.game);
     this.staticLayer = cv;
   }
 
   buildBall() {
-    const r = this.table.physics.ballRadius, s = this.scale * this.dpr * 1.6, size = Math.ceil(r * 2 * s) + 4;
+    const r = this.table.physics.ballRadius, k = this.scale * this.dpr * 1.6, size = Math.ceil(r * 2 * k) + 4;
     const cv = document.createElement('canvas'); cv.width = cv.height = size;
-    const c = cv.getContext('2d'), m = size / 2, R = r * s;
+    const c = cv.getContext('2d'), m = size / 2, R = r * k;
     const g = c.createRadialGradient(m - R * 0.35, m - R * 0.4, R * 0.05, m, m, R);
     g.addColorStop(0, '#ffffff'); g.addColorStop(0.18, '#e9eef2'); g.addColorStop(0.5, '#8a949c');
     g.addColorStop(0.78, '#3a3f44'); g.addColorStop(0.92, '#9aa3aa'); g.addColorStop(1, '#2a2d30');
@@ -70,74 +82,143 @@ export class Renderer {
     c.globalAlpha = 0.35; c.fillStyle = '#ff8a2a';
     c.beginPath(); c.ellipse(m + R * 0.1, m + R * 0.45, R * 0.75, R * 0.25, 0, 0, 7); c.fill();
     c.globalAlpha = 1;
-    this.ballSprite = { cv, k: s };
+    this.ballSprite = { cv, k };
   }
 
-  // camera follows the most "urgent" ball (lowest on the table)
+  // the ball the player must care about most: the lowest one still in play
+  focusBall() {
+    let best = null;
+    for (const b of this.game.balls) if (!b.held && (!best || b.y > best.y)) best = b;
+    return best;
+  }
+
   updateCamera(dt) {
-    const T = this.table;
-    let tx = T.width / 2, ty = this.view.y0 + (this.view.y1 - this.view.y0) * 0.62;
-    const balls = this.game.balls;
-    if (balls.length) {
-      let best = balls[0];
-      for (const b of balls) if (b.y > best.y && !b.ride) best = b;
-      tx = best.x; ty = best.y - 80;
-    }
-    const k = 1 - Math.exp(-dt * 6);
-    this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k;
+    const T = this.table, V = this.view, cam = this.cam;
+    const b = this.focusBall();
+    let tx = T.width / 2, ty = V.y1, tz = this.zLow || this.scale;
+    if (this.mode === 'dynamic') {
+      if (b) {
+        // look ahead along the ball's fall so a fast drop never outruns the camera
+        const vy = b.ride ? 0 : Math.max(-400, Math.min(900, b.vy));
+        const by = b.y + vy * 0.22;
+        const k = smooth(720, 1060, by);           // 0 = upper table, 1 = flipper zone
+        tz = this.zIn + (this.zLow - this.zIn) * k;
+        ty = by + 40 + 160 * k;
+        tx = T.width / 2 + (b.x - T.width / 2) * 0.75;
+        // multiball: zoom out so every ball fits
+        const bs = this.game.balls;
+        if (bs.length > 1) {
+          let y0 = Infinity, y1 = -Infinity;
+          for (const o of bs) { y0 = Math.min(y0, o.y); y1 = Math.max(y1, o.y); }
+          tz = Math.max(this.fit, Math.min(tz, this.vh / (y1 - y0 + 420)));
+          ty = Math.max(ty, (y0 + y1) / 2 + 60);
+        }
+      }
+    } else if (b) { tx = b.x; ty = b.y - 80; }
+    if (!cam.init) { cam.x = tx; cam.y = ty; cam.z = tz; cam.init = true; }
+    const kp = 1 - Math.exp(-dt * 4.2), kz = 1 - Math.exp(-dt * 2.6);
+    cam.x += (tx - cam.x) * kp; cam.y += (ty - cam.y) * kp; cam.z += (tz - cam.z) * kz;
   }
 
   transform() {
-    const T = this.table, s = this.scale, V = this.view, sY = this.sy || s;
-    let ox, oy;
-    if (this.mode === 'follow') {
-      const vwU = this.vw / s, vhU = this.vh / s;
-      const cx = Math.max(vwU / 2, Math.min(T.width - vwU / 2, this.cam.x));
-      const cy = Math.max(V.y0 + vhU / 2, Math.min(V.y1 - vhU / 2, this.cam.y));
-      ox = this.vw / 2 - cx * s; oy = this.vh / 2 - cy * s;
-      if (vwU >= T.width) ox = (this.vw - T.width * s) / 2;
-    } else {
-      ox = (this.vw - T.width * s) / 2; oy = (this.vh - (V.y1 - V.y0) * sY) / 2 - V.y0 * sY;
+    const T = this.table, V = this.view;
+    if (this.mode === 'dynamic') {
+      const s = this.cam.z, vwU = this.vw / s, vhU = this.vh / s;
+      const cx = vwU >= T.width ? T.width / 2 : Math.max(vwU / 2, Math.min(T.width - vwU / 2, this.cam.x));
+      const cy = vhU >= V.y1 - V.y0 ? (V.y0 + V.y1) / 2 : Math.max(V.y0 + vhU / 2, Math.min(V.y1 - vhU / 2, this.cam.y));
+      return { ox: this.vw / 2 - cx * s, oy: this.vh / 2 - cy * s, s, sY: s };
     }
-    return { ox, oy, s };
+    const s = this.scale, sY = this.sy || s;
+    return { ox: (this.vw - T.width * s) / 2, oy: (this.vh - (V.y1 - V.y0) * sY) / 2 - V.y0 * sY, s, sY };
   }
 
   draw(dt) {
     const g = this.game, T = this.table, ctx = this.ctx, dpr = this.dpr;
+    if (!this.staticLayer) return;
     this.updateCamera(dt);
-    const { ox, oy, s } = this.transform();
-    const sh = g.shakeAmt > 0.3 ? g.shakeAmt : 0;
-    const sx = sh ? (Math.random() - 0.5) * sh : 0, sy = sh ? (Math.random() - 0.5) * sh : 0;
+    const { ox, oy, s, sY } = this.transform();
+    // smooth, decaying shake (sum of sines instead of per-frame noise)
+    const sh = g.shakeAmt > 0.3 ? g.shakeAmt : 0, tt = g.time;
+    const shx = sh ? Math.sin(tt * 71) * sh * 0.6 + Math.sin(tt * 43) * sh * 0.4 : 0;
+    const shy = sh ? Math.cos(tt * 59) * sh * 0.6 + Math.sin(tt * 37) * sh * 0.4 : 0;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.direction = 'ltr';   // the page is RTL (Hebrew); numbers like "+5,000" must not flip
     ctx.fillStyle = '#050405'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.setTransform(dpr, 0, 0, dpr, (ox + sx * s) * dpr, (oy + sy * (this.sy || s)) * dpr);
-    const sY = this.sy || s;
-    ctx.drawImage(this.staticLayer, 0, this.view.y0 * sY, T.width * s, (this.view.y1 - this.view.y0) * sY);
+    ctx.setTransform(dpr, 0, 0, dpr, (ox + shx * s) * dpr, (oy + shy * sY) * dpr);
+    const V = this.view;
+    ctx.drawImage(this.staticLayer, 0, V.y0 * sY, T.width * s, (V.y1 - V.y0) * sY);
     ctx.scale(s, sY);
     const t = g.time;
 
     T.art.drawDynamic(ctx, g, t);
 
-    // balls on the playfield (under the ramps)
+    // trails, then balls on the playfield (under the ramps)
+    this.drawTrails(ctx, g, dt);
     for (const b of g.balls) if (!b.ride) this.drawBall(ctx, b, 1);
     T.art.drawFlippers ? T.art.drawFlippers(ctx, g, t) : this.drawFlippers(ctx, g);
     T.art.drawOverlay?.(ctx, g, t);
     for (const b of g.balls) if (b.ride) this.drawBall(ctx, b, 1 + b.z * 0.28);
 
     // particles
-    ctx.globalCompositeOperation = 'lighter';
-    for (const p of g.fx) {
-      ctx.globalAlpha = Math.max(0, 1 - p.age / p.life);
-      ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 7); ctx.fill();
+    if (g.fx.length) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (const p of g.fx) {
+        ctx.globalAlpha = Math.max(0, 1 - p.age / p.life);
+        ctx.fillStyle = p.color; ctx.fillRect(p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
+      }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
-    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    this.drawPopups(ctx, g);
 
     if (g.flashT > 0) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = Math.max(0, g.flashT / g.flashMax) * 0.45;
+      ctx.globalAlpha = Math.max(0, g.flashT / g.flashMax) * 0.4;
+      ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = g.flashColor; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
+  }
+
+  // motion trail behind fast balls (ramp exits, multiball, hard flips)
+  drawTrails(ctx, g, dt) {
+    const multi = g.balls.length > 1;
+    for (const b of g.balls) {
+      let tr = this.trails.get(b.id);
+      if (!tr) { tr = []; this.trails.set(b.id, tr); }
+      if (dt > 0) { tr.push(b.x, b.y); if (tr.length > 16) tr.splice(0, 2); }
+      const sp = b.ride ? b.ride.speed : Math.hypot(b.vx, b.vy);
+      const a = b.held ? 0 : Math.min(1, Math.max(0, (sp - (multi ? 900 : 1300)) / 900));
+      if (a <= 0.02 || tr.length < 4) continue;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = multi ? '#ffb347' : '#ffd9a0';
+      const n = tr.length / 2;
+      for (let i = 0; i < n - 1; i++) {
+        const k = (i + 1) / n;
+        ctx.globalAlpha = a * k * 0.45;
+        ctx.beginPath(); ctx.arc(tr[i * 2], tr[i * 2 + 1], b.r * (0.35 + 0.55 * k), 0, 6.283); ctx.fill();
+      }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
+    if (this.trails.size > g.balls.length) {
+      const alive = new Set(g.balls.map((b) => b.id));
+      for (const id of this.trails.keys()) if (!alive.has(id)) this.trails.delete(id);
+    }
+  }
+
+  drawPopups(ctx, g) {
+    if (!g.popups.length) return;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    for (const p of g.popups) {
+      const k = p.age / p.life;
+      const pop = p.age < 0.12 ? 1.35 - p.age / 0.12 * 0.35 : 1;
+      const a = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1;
+      const y = p.y - p.age * 55;
+      ctx.globalAlpha = a;
+      ctx.font = `900 ${Math.round(p.size * pop)}px Impact, "Arial Black", sans-serif`;
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(p.text, p.x, y);
+      ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, y);
+    }
+    ctx.globalAlpha = 1;
   }
 
   drawBall(ctx, b, scale) {
@@ -145,7 +226,7 @@ export class Renderer {
     // shadow
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.beginPath(); ctx.ellipse(b.x + 3 + b.z * 10, b.y + 4 + b.z * 12, r * 0.95, r * 0.8, 0, 0, 7); ctx.fill();
-    const d = sp.cv.width / sp.k * scale / 1.6 * 1.6;
+    const d = sp.cv.width / sp.k * scale;
     ctx.drawImage(sp.cv, b.x - d / 2, b.y - d / 2, d, d);
     // rolling scratch marks to show spin
     ctx.strokeStyle = 'rgba(40,40,40,0.35)'; ctx.lineWidth = 0.8;
@@ -161,3 +242,5 @@ export class Renderer {
     }
   }
 }
+
+function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }

@@ -2,9 +2,9 @@
 // Right half also pulls the plunger while a ball waits in the shooter lane.
 // Quick upward swipe = nudge (direction from the side of the screen).
 export class Input {
-  constructor(target, { onNudge, onFirstTouch } = {}) {
+  constructor(target, { onNudge, onFirstTouch, onPress } = {}) {
     this.left = false; this.right = false; this.plunger = false;
-    this.onNudge = onNudge; this.onFirstTouch = onFirstTouch;
+    this.onNudge = onNudge; this.onFirstTouch = onFirstTouch; this.onPress = onPress;
     this.touches = new Map();
     this.enabled = true;
     const opt = { passive: false };
@@ -13,12 +13,13 @@ export class Input {
     target.addEventListener('touchend', (e) => this.tEnd(e), opt);
     target.addEventListener('touchcancel', (e) => this.tEnd(e), opt);
     // mouse (desktop testing)
-    target.addEventListener('mousedown', (e) => { this.onFirstTouch?.(); this.setSide(e.clientX < innerWidth / 2 ? 'L' : 'R', true); this._mouse = e.clientX < innerWidth / 2 ? 'L' : 'R'; });
+    target.addEventListener('mousedown', (e) => { this.onFirstTouch?.(); if (!this.enabled) return; this.setSide(e.clientX < innerWidth / 2 ? 'L' : 'R', true); this._mouse = e.clientX < innerWidth / 2 ? 'L' : 'R'; });
     window.addEventListener('mouseup', () => { if (this._mouse) this.setSide(this._mouse, false); this._mouse = null; });
     window.addEventListener('keydown', (e) => this.key(e, true));
     window.addEventListener('keyup', (e) => this.key(e, false));
     this.motion = false;
   }
+  reset() { this.touches.clear(); this.left = this.right = this.plunger = false; }
   setSide(side, down) {
     if (side === 'L') this.left = down; else { this.right = down; this.plunger = down; }
   }
@@ -32,7 +33,9 @@ export class Input {
     this.onFirstTouch?.();
     if (!this.enabled) return;
     for (const t of e.changedTouches) {
-      this.touches.set(t.identifier, { side: t.clientX < innerWidth / 2 ? 'L' : 'R', x: t.clientX, y: t.clientY, t: performance.now(), nudged: false });
+      const side = t.clientX < innerWidth / 2 ? 'L' : 'R';
+      this.touches.set(t.identifier, { side, x: t.clientX, y: t.clientY, t: performance.now(), nudged: false });
+      this.onPress?.(side);   // called inside the touch event: iOS only allows haptics here
     }
     this.recompute();
   }
@@ -51,8 +54,9 @@ export class Input {
   }
   key(e, down) {
     const k = e.key;
-    if (['z', 'Z', 'ArrowLeft', 'Shift'].includes(k) && e.location !== 2) { this.left = down; e.preventDefault(); }
-    else if (['/', 'm', 'M', 'ArrowRight'].includes(k) || (k === 'Shift' && e.location === 2)) { this.right = down; e.preventDefault(); }
+    if (!this.enabled && down) return;
+    if (['z', 'Z', 'ArrowLeft', 'Shift'].includes(k) && e.location !== 2) { if (down && !e.repeat) this.onPress?.('L'); this.left = down; e.preventDefault(); }
+    else if (['/', 'm', 'M', 'ArrowRight'].includes(k) || (k === 'Shift' && e.location === 2)) { if (down && !e.repeat) this.onPress?.('R'); this.right = down; e.preventDefault(); }
     else if (k === ' ' || k === 'Enter' || k === 'ArrowDown') { this.plunger = down; e.preventDefault(); }
     else if (down && (k === 'n' || k === 'N' || k === 'ArrowUp')) this.onNudge?.(0);
     if (down) this.onFirstTouch?.();

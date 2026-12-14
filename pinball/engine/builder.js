@@ -10,6 +10,7 @@ export class TableBuilder {
     this.ramps = [];
     this.holes = [];
     this.kinds = {};       // kind -> [elements]
+    this.solids = [];      // closed outlines a ball centre may never be inside (QA guard)
   }
   _reg(id, kind, obj) {
     obj.id = id; obj.kind = kind;
@@ -22,11 +23,15 @@ export class TableBuilder {
     const p = opts.closed ? [...pts, pts[0]] : pts;
     const segs = [];
     for (let i = 0; i < p.length - 1; i++) {
-      segs.push(this.world.addSegment({ ax: p[i][0], ay: p[i][1], bx: p[i + 1][0], by: p[i + 1][1], e: opts.e ?? 0.38, f: opts.f ?? 0.015, r: opts.r ?? 0, kind: opts.kind || 'wall', id: opts.id }));
+      segs.push(this.world.addSegment({ ax: p[i][0], ay: p[i][1], bx: p[i + 1][0], by: p[i + 1][1], e: opts.e ?? 0.38, f: opts.f ?? 0.015, r: opts.r ?? 0, kind: opts.kind || 'wall', id: opts.id, metal: opts.metal }));
     }
     const w = { pts: p, segs, style: opts.style || 'rail', id: opts.id };
     if (opts.id) this._reg(opts.id, opts.kind || 'wall', w);
     if (opts.style !== 'none') this.walls.push(w);
+    if (opts.closed) {
+      const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+      this.solids.push({ pts, el: w, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) });
+    }
     return w;
   }
   gate(id, ax, ay, bx, by, normal) {
@@ -52,6 +57,8 @@ export class TableBuilder {
     const e1 = this.world.addSegment({ ax: b[0], ay: b[1], bx: c[0], by: c[1], e: 0.3, kind: 'wall' });
     const e2 = this.world.addSegment({ ax: c[0], ay: c[1], bx: a[0], by: a[1], e: 0.3, kind: 'wall' });
     kicker.tri = [a, b, c]; kicker.flash = 0; kicker.others = [e1, e2];
+    const xs = [a[0], b[0], c[0]], ys = [a[1], b[1], c[1]];
+    this.solids.push({ pts: [a, b, c], el: kicker, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) });
     return this._reg(id, 'sling', kicker);
   }
   flipper(id, o) { return this._reg(id, 'flipper', this.world.addFlipper(o)); }

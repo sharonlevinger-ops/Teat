@@ -25,7 +25,7 @@ export class Flipper {
   constructor(o) {
     Object.assign(this, {
       x: 0, y: 0, side: 'L', len: 90, r0: 13, r1: 7,
-      rest: 0.52, up: -0.46, upSpeed: 32, downSpeed: 20, e: 0.42,
+      rest: 0.52, up: -0.46, upSpeed: 32, downSpeed: 20, e: 0.42, eRest: 0.18,
     }, o);
     this.dir = this.side === 'L' ? 1 : -1;
     this.angle = this.rest; this.prev = this.rest; this.omega = 0;
@@ -146,9 +146,14 @@ export class World {
     const impact = -vn;
     const ee = impact < 45 ? 0 : e; // kill micro-bounces so balls can rest
     b.vx -= (1 + ee) * vn * nx; b.vy -= (1 + ee) * vn * ny;
-    if (f) { // tangential friction
-      const tvx = rvx - vn * nx, tvy = rvy - vn * ny;
-      b.vx -= tvx * f; b.vy -= tvy * f;
+    if (f) {
+      // Coulomb friction: the tangential change is bounded by f x normal impulse,
+      // so a rolling ball keeps its speed while a hard glancing hit still grips
+      const tvx = rvx - vn * nx, tvy = rvy - vn * ny, vt = Math.hypot(tvx, tvy);
+      if (vt > 1e-6) {
+        const dv = Math.min(vt, f * 6 * (1 + ee) * impact);
+        b.vx -= tvx / vt * dv; b.vy -= tvy / vt * dv;
+      }
     }
     if (kick && impact > (obj.kickMin || 0)) {
       const out = b.vx * nx + b.vy * ny;
@@ -210,7 +215,25 @@ export class World {
     const rx = (cx + nx * rad) - f.x, ry = (cy + ny * rad) - f.y, w = f.omega;
     const svx = f.dir > 0 ? -w * ry : w * ry;
     const svy = f.dir > 0 ? w * rx : -w * rx;
-    this.resolve(b, nx, ny, f.e, 0.01, 0, f, report, svx, svy);
+    // a moving flipper bats the ball; a still (held / resting) one is dead
+    // rubber that soaks up energy, which is what makes catches and cradles work
+    const moving = Math.abs(w) > 2;
+    this.resolve(b, nx, ny, moving ? f.e : f.eRest, moving ? 0.01 : 0.04, 0, f, report, svx, svy);
+    // Aim control. A swinging flipper steers the shot by where it meets the
+    // ball: near the base (early flip) the ball crosses to the opposite side,
+    // near the tip (late flip) it goes up the same side. Applied a little each
+    // contact substep, so the result is smooth and depends on timing.
+    if (w < -2 && f.pressed && f.aim) {
+      const sp = Math.hypot(b.vx, b.vy);
+      if (sp > 250) {
+        const cross = f.side === 'L' ? f.aim[0] : Math.PI - f.aim[0];
+        const same = f.side === 'L' ? f.aim[1] : Math.PI - f.aim[1];
+        const want = cross + (same - cross) * clamp((t - 0.3) / 0.6, 0, 1);
+        const cur = Math.atan2(-b.vy, b.vx);
+        const d = (want - cur) * 0.6;
+        if (cur > 0.1 && cur < Math.PI - 0.1) { const a = cur + d; b.vx = Math.cos(a) * sp; b.vy = -Math.sin(a) * sp; }
+      }
+    }
   }
 
   checkSensors(b) {
