@@ -54,8 +54,12 @@ function build(b) {
   b.gate('laneGate', LANE_X0, 398, LANE_X1, 366, [-0.62, -0.785]);
 
   // inlane / outlane guides (mossy rails feeding the flippers)
-  b.wall([[107, 990], [107, 1120], [226, 1188]], { style: 'none', e: 0.25, metal: true });
-  b.wall([[569, 990], [569, 1120], [470, 1188]], { style: 'none', e: 0.25, metal: true });
+  // The diagonal ends exactly on top of the flipper pivot (tangent, same slope as
+  // the flipper at rest), so a ball leaves the inlane straight onto the flipper
+  // with no step or notch to catch on.
+  const fTop = (x, side) => { const n = side === 'L' ? [0.479, -0.878] : [-0.479, -0.878]; return [x + n[0] * 13, 1203 + n[1] * 13]; };
+  b.wall([[107, 990], [107, 1122], fTop(238, 'L')], { style: 'none', e: 0.2, f: 0.005, metal: true });
+  b.wall([[569, 990], [569, 1122], fTop(458, 'R')], { style: 'none', e: 0.2, f: 0.005, metal: true });
   b.post('postL', 107, 990, 5); b.post('postR', 569, 990, 5);
 
   // flippers (the art's ivory flippers with magenta trim)
