@@ -14,8 +14,8 @@ import { STORAGE_KEYS } from "./storageKeys";
 import { isoDate, zonedParts } from "./timeZones";
 
 /**
- * Server-side jobs behind push notifications. Triggered by GitHub Actions cron
- * (.github/workflows/market-intel-cron.yml) through /api/cron/tick. Input per user = their latest backup.
+ * Server-side jobs behind push notifications. Triggered by cron-job.org (manual runs: GitHub Actions,
+ * .github/workflows/market-intel-cron.yml) through /api/cron/tick. Input per user = their latest backup.
  */
 
 interface UserCtx {

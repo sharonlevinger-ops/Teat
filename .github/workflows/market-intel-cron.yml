@@ -1,13 +1,11 @@
-# Scheduled jobs for Market Intel on Vercel (the Vercel Hobby plan allows only daily crons).
+# Manual run of Market Intel's scheduled jobs (Actions → market-intel-cron → Run workflow).
+# The regular schedule runs from cron-job.org (alerts every 15 minutes, hourly job every hour):
+# GitHub's own schedule ran only a few times a day, so it was removed.
 # Needs repository secrets: MARKET_INTEL_URL (e.g. https://your-app.vercel.app) and CRON_SECRET
-# (the same value as CRON_SECRET in Vercel). GitHub runs schedules only from the default branch,
-# and a scheduled run can start several minutes late.
+# (the same value as CRON_SECRET in Vercel).
 name: market-intel-cron
 
 on:
-  schedule:
-    - cron: "*/5 * * * *" # price alerts
-    - cron: "7 * * * *" # hourly: morning brief / earnings / journal at 08:00 Israel, weekly review Friday 17:00
   workflow_dispatch:
     inputs:
       job:
@@ -18,7 +16,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: market-intel-cron-${{ github.event.schedule || inputs.job }}
+  group: market-intel-cron-${{ inputs.job }}
   cancel-in-progress: false
 
 jobs:
@@ -30,15 +28,12 @@ jobs:
         env:
           MARKET_INTEL_URL: ${{ secrets.MARKET_INTEL_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          SCHEDULE: ${{ github.event.schedule }}
           INPUT_JOB: ${{ inputs.job }}
         run: |
           if [ -z "$MARKET_INTEL_URL" ] || [ -z "$CRON_SECRET" ]; then
             echo "MARKET_INTEL_URL or CRON_SECRET secret is missing"; exit 1
           fi
-          if [ "$SCHEDULE" = "7 * * * *" ]; then JOB=hourly
-          elif [ -n "$SCHEDULE" ]; then JOB=alerts
-          else JOB="${INPUT_JOB:-alerts}"; fi
+          JOB="${INPUT_JOB:-alerts}"
           case "$JOB" in alerts|hourly) ;; *) echo "unknown job"; exit 1 ;; esac
           curl -fsS --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "${MARKET_INTEL_URL%/}/api/cron/tick?job=$JOB"
           echo
