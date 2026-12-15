@@ -5,7 +5,8 @@ export const maxDuration = 60;
 
 /**
  * GET /api/cron/tick?job=alerts|hourly[&force=morning|earnings|journal|weekly]
- * Called by GitHub Actions (.github/workflows/market-intel-cron.yml) with `Authorization: Bearer $CRON_SECRET`.
+ * Called by cron-job.org (alerts every 15 minutes, hourly every hour), or manually from GitHub Actions
+ * (.github/workflows/market-intel-cron.yml), with `Authorization: Bearer $CRON_SECRET`.
  * Without CRON_SECRET configured the endpoint is disabled.
  */
 export async function GET(req: NextRequest) {
