@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Bell, BellOff, Trash2 } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Bell, BellOff, BellRing, Trash2 } from "lucide-react";
 import type { AssetIntelPayload } from "@/types/assetIntel";
 import { formatPrice, relativeTimeHe } from "@/lib/format";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
@@ -11,15 +11,17 @@ import {
   addRule,
   clearHistory,
   describeRule,
+  findSameRule,
   refreshVolatility,
   removeRule,
-  requestNotificationPermission,
   toggleRule,
   type AlertEvent,
   type AlertKind,
   type ThresholdRule,
 } from "@/lib/thresholdAlerts";
 import { dailyVolPct } from "@/lib/alertRules";
+import { announceDelivery, deliverNewRule } from "@/lib/alertSetup";
+import { AlertDeliveryStatus } from "./AlertDeliveryStatus";
 import { Card, SectionTitle } from "./ui";
 
 /** Kinds offered for new rules. move_pct (fixed %) is replaced by move_vol; existing move_pct rules keep working. */
@@ -35,7 +37,6 @@ export function ThresholdAlertsPanel({ data, livePrice }: { data: AssetIntelPayl
   const [history] = useStoredState<AlertEvent[]>(STORAGE_KEYS.alertHistory, EMPTY_HISTORY);
   const [kind, setKind] = useState<AlertKind>("price_above");
   const [value, setValue] = useState("");
-  const [perm, setPerm] = useState<string | null>(null);
 
   const mine = rules.filter((r) => r.ticker === data.ticker);
   const myHistory = history.filter((h) => h.ticker === data.ticker).slice(0, 10);
@@ -49,10 +50,38 @@ export function ThresholdAlertsPanel({ data, livePrice }: { data: AssetIntelPayl
     refreshVolatility(data.ticker, volDaily);
   }, [data.ticker, volDaily]);
 
+  // rules is read so the chips re-render when a rule is added or removed.
+  const existing = (k: AlertKind, v: number | null) => (rules.length ? findSameRule({ ticker: data.ticker, kind: k, value: v }) : undefined);
+
   const create = (k: AlertKind, v: number | null, label: string | null) => {
+    if (existing(k, v)) {
+      announceDelivery({ ok: true, message_he: "ההתראה הזאת כבר קיימת." });
+      return;
+    }
     addRule({ ticker: data.ticker, asset_name: name, kind: k, value: v, label_he: label, vol_daily_pct: k === "move_vol" ? volDaily : null });
     setValue("");
-    void requestNotificationPermission().then((p) => setPerm(p));
+    void deliverNewRule(k);
+  };
+
+  /** Quick chips work like the chart bar: tap to add, tap again to remove. */
+  const toggleChip = (k: AlertKind, v: number | null, label: string | null) => {
+    const r = existing(k, v);
+    if (r) removeRule(r.id);
+    else create(k, v, label);
+  };
+
+  const chip = (k: AlertKind, v: number | null, label: string | null, cls: string, text: ReactNode) => {
+    const on = !!existing(k, v);
+    return (
+      <button
+        onClick={() => toggleChip(k, v, label)}
+        aria-pressed={on}
+        className={`flex min-h-9 items-center gap-1 rounded-full border px-3 py-1.5 text-xs ${cls} ${on ? "bg-card-2" : ""}`}
+      >
+        {on ? <BellRing className="size-3.5" /> : <span aria-hidden>+</span>}
+        {text}
+      </button>
+    );
   };
 
   return (
@@ -61,26 +90,28 @@ export function ThresholdAlertsPanel({ data, livePrice }: { data: AssetIntelPayl
         התראות
       </SectionTitle>
 
+      <AlertDeliveryStatus />
+
       {!isSector ? (
         <div className="mb-3 flex flex-wrap gap-2">
-          {s1 ? (
-            <button onClick={() => create("price_below", s1, "רצפה")} className="rounded-full border border-emerald-500/30 px-3 py-1.5 text-xs text-emerald-300">
-              + התראה בשבירת הרצפה {formatPrice(s1)}
-            </button>
-          ) : null}
-          {r1 ? (
-            <button onClick={() => create("price_above", r1, "תקרה")} className="rounded-full border border-rose-500/30 px-3 py-1.5 text-xs text-rose-300">
-              + התראה בפריצת התקרה {formatPrice(r1)}
-            </button>
-          ) : null}
-          {volDaily ? (
-            <button onClick={() => create("move_vol", DEFAULT_VOL_MULTIPLE, null)} className="rounded-full border border-amber-500/30 px-3 py-1.5 text-xs text-amber-300">
-              + התראה על תנועה חריגה (מעל <bdi className="num">±{(DEFAULT_VOL_MULTIPLE * volDaily).toFixed(1)}%</bdi> ביום)
-            </button>
-          ) : null}
-          <button onClick={() => create("news", null, null)} className="rounded-full border border-line px-3 py-1.5 text-xs">
-            + התראה על חדשות
-          </button>
+          {s1
+            ? chip("price_below", s1, "רצפה", "border-emerald-500/30 text-emerald-300", <>התראה בשבירת הרצפה <bdi className="num">{formatPrice(s1)}</bdi></>)
+            : null}
+          {r1
+            ? chip("price_above", r1, "תקרה", "border-rose-500/30 text-rose-300", <>התראה בפריצת התקרה <bdi className="num">{formatPrice(r1)}</bdi></>)
+            : null}
+          {volDaily
+            ? chip(
+                "move_vol",
+                DEFAULT_VOL_MULTIPLE,
+                null,
+                "border-amber-500/30 text-amber-300",
+                <>
+                  התראה על תנועה חריגה (מעל <bdi className="num">±{(DEFAULT_VOL_MULTIPLE * volDaily).toFixed(1)}%</bdi> ביום)
+                </>,
+              )
+            : null}
+          {chip("news", null, null, "border-line", <>התראה על חדשות</>)}
         </div>
       ) : (
         <p className="mb-3 text-xs text-muted">בתחום אפשר להגדיר התראה על חדשות. התראות מחיר מגדירים על כל מניה בנפרד.</p>
@@ -126,10 +157,6 @@ export function ThresholdAlertsPanel({ data, livePrice }: { data: AssetIntelPayl
         <p className="mt-2 text-xs text-muted">
           התנועה היומית הרגילה של {name} היא כ-<bdi className="num">±{volDaily.toFixed(1)}%</bdi>. ההתראה תופעל כשהתנועה ביממה תהיה גדולה פי {Number(value) > 0 ? value : DEFAULT_VOL_MULTIPLE} מזה.
         </p>
-      ) : null}
-      {perm === "denied" ? <p className="mt-2 text-xs text-amber-300">ההתראות של המערכת חסומות. תראו את ההתראות בתוך האפליקציה בלבד.</p> : null}
-      {perm === "unsupported" ? (
-        <p className="mt-2 text-xs text-muted">באייפון, התראות מערכת עובדות רק כשהאפליקציה מותקנת במסך הבית. בינתיים ההתראות יוצגו בתוך האפליקציה.</p>
       ) : null}
 
       {mine.length ? (

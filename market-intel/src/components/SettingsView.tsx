@@ -136,6 +136,12 @@ function PushSection() {
           </div>
         </>
       ) : (
+        <>
+        {state.lost ? (
+          <p role="alert" className="mb-2 rounded-xl bg-rose-500/10 p-2.5 text-xs leading-relaxed text-rose-200">
+            הטלפון ביטל את הרישום להתראות, אז כרגע שום התראה לא נשלחת. לוחצים &quot;הפעלת התראות&quot; כדי לחדש.
+          </p>
+        ) : null}
         <button
           disabled={busy || support === "unsupported"}
           onClick={() => void run(() => enablePush())}
@@ -143,6 +149,7 @@ function PushSection() {
         >
           הפעלת התראות
         </button>
+        </>
       )}
       {msg ? <p className="mt-2 text-xs text-muted">{msg}</p> : null}
       <p className="mt-2 text-xs text-muted">כדי שהשרת יוכל לבדוק את ההתראות שלך, הפעלת ההתראות מפעילה גם גיבוי (למטה).</p>

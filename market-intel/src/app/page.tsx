@@ -7,6 +7,7 @@ import { AddAssetSheet } from "@/components/AddAssetSheet";
 import { AttentionCard } from "@/components/AttentionCard";
 import { Header } from "@/components/Header";
 import { MorningPulseView } from "@/components/MorningPulseView";
+import { PushLostBanner } from "@/components/PushLostBanner";
 import { QuickCompareModal } from "@/components/QuickCompareModal";
 import { SectorCard } from "@/components/SectorCard";
 import { SinceLastVisitCard } from "@/components/SinceLastVisitCard";
@@ -63,6 +64,7 @@ export default function WatchlistPage() {
     <main>
       <Header />
       <SourceHealthBar />
+      <PushLostBanner />
       <AttentionCard list={list} summaries={summaries} />
 
       <div className="mt-3 grid grid-cols-2 gap-2">

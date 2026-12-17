@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
   recordHealth(
     "equities_quotes",
     allFailed ? "stale" : origin === "live" ? "live" : origin === "fallback" ? "fallback" : anyStale ? "stale" : "cached",
-    "Nasdaq / Yahoo Finance",
+    "Finnhub / Nasdaq / Yahoo Finance",
     allFailed
       ? "אין חיבור למקורות המניות כרגע, ואין עדיין מחיר שמור להצגה."
       : !anyFresh && anyStale

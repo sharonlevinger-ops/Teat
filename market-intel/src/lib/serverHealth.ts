@@ -11,7 +11,7 @@ const registry: Map<SourceKey, SourceHealthStatus> = (g.__marketIntelHealth ??= 
 
 const PROVIDERS: Record<SourceKey, string> = {
   crypto_live: "Binance / CoinGecko",
-  equities_quotes: "Nasdaq / Yahoo Finance",
+  equities_quotes: "Finnhub / Nasdaq / Yahoo Finance",
   news_and_youtube: "Google News RSS / YouTube RSS",
 };
 
