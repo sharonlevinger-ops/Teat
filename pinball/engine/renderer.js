@@ -183,7 +183,7 @@ export class Renderer {
 
     if (g.flashT > 0) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = Math.max(0, g.flashT / g.flashMax) * 0.4;
+      ctx.globalAlpha = Math.max(0, g.flashT / g.flashMax) * (g.reduceFx ? 0.12 : 0.4);
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = g.flashColor; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';

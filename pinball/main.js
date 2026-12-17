@@ -56,6 +56,8 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 // --- services + saved preferences ---------------------------------------------
 const sfx = new Sfx();
 sfx.enabled = store.get('pb-sound') !== '0';
+// reduced effects: saved choice, else the system's "reduce motion" setting
+const fxPref = store.get('pb-reducefx');
 sfx.musicOn = store.get('pb-music') !== '0';
 const haptics = new Haptics();
 haptics.enabled = store.get('pb-haptics') !== '0';
@@ -67,6 +69,7 @@ const input = new Input(stage, {
   onPress: () => { if (game.state === 'play' && !game.paused && !game.tilted) haptics.pulse('light'); },
 });
 game = new Game(table, { sfx, input, haptics });
+game.reduceFx = fxPref ? fxPref === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches;
 const renderer = new Renderer($('pf'), stage, game);
 const recorder = new Recorder(6);
 const progress = new Progress(table);
@@ -161,7 +164,7 @@ function refreshMenu() {
     const el = $(id); el.classList.toggle('on', on); el.querySelector('b').textContent = label ?? (on ? 'פועל' : 'כבוי');
     if (label === undefined) { el.setAttribute('role', 'switch'); el.setAttribute('aria-checked', String(!!on)); }
   };
-  set('tgMusic', sfx.musicOn); set('tgSfx', sfx.enabled); set('tgHaptics', haptics.enabled); set('tgShake', input.motion);
+  set('tgMusic', sfx.musicOn); set('tgSfx', sfx.enabled); set('tgHaptics', haptics.enabled); set('tgShake', input.motion); set('tgFx', game.reduceFx);
   set('tgCam', true, CAMS[camIdx].label); set('tgCreator', creator);
   $('hiText').textContent = game.highScore ? 'שיא אישי: ' + fmt(game.highScore) : '';
   $('pauseScore').textContent = fmt(game.score);
@@ -197,6 +200,7 @@ tap($('btnRestart'), () => {
 });
 tap($('btnCam'), cycleCam);
 tap($('tgCam'), () => { cycleCam(); refreshMenu(); });
+tap($('tgFx'), () => { game.reduceFx = !game.reduceFx; store.set('pb-reducefx', game.reduceFx ? '1' : '0'); if (game.reduceFx) game.shakeAmt = 0; refreshMenu(); });
 tap($('tgSfx'), () => { sfx.enabled = !sfx.enabled; store.set('pb-sound', sfx.enabled ? '1' : '0'); refreshMenu(); });
 tap($('tgMusic'), () => { sfx.musicOn = !sfx.musicOn; store.set('pb-music', sfx.musicOn ? '1' : '0'); refreshMenu(); });
 tap($('tgHaptics'), () => { haptics.enabled = !haptics.enabled; store.set('pb-haptics', haptics.enabled ? '1' : '0'); if (haptics.enabled) haptics.pulse('medium'); refreshMenu(); });
@@ -410,13 +414,19 @@ tap($('btnClipSave'), () => { if (clip.blob) { saveBlob(clip.blob, clipName()); 
 tap($('btnClipBack'), () => { $('clipVideo').pause(); const r = clip.ret; clip.ret = null; if (r) r(); else showPanel(null); });
 
 // --- saved game (resume after the tab was closed) ------------------------------------------
+// a ball that was already resumed once is consumed: the save continues on the next ball
+function resumable() {
+  let s = progress.saved;
+  if (s && s.resumed) s = { ...s, ballNo: s.ballNo + 1, resumed: false };
+  return s && s.ballNo <= (table.ballsPerGame || 3) ? s : null;
+}
 function refreshResume() {
-  const s = progress.saved, b = $('btnResumeSaved');
+  const s = resumable(), b = $('btnResumeSaved');
   const ok = s && s.table === table.id && s.ballNo >= 1;
   b.classList.toggle('hidden', !ok);
   if (ok) b.textContent = `▶ המשך משחק · Ball ${s.ballNo} · ${fmt(s.score)}`;
 }
-tap($('btnResumeSaved'), () => { const s = progress.saved; if (!s) return; claimSave(); showPanel(null); recorder.clear(); game.restore(s); });
+tap($('btnResumeSaved'), () => { const s = resumable(); if (!s) return; claimSave(); showPanel(null); recorder.clear(); game.restore(s); });
 let saveT = 0;
 // another tab saved: keep this tab's "resume" button up to date
 window.addEventListener('storage', (e) => { if (e.key === 'pb-save-' + table.id && currentPanel() === 'startPanel') refreshResume(); });
@@ -594,7 +604,7 @@ function updateHud(now) {
     dmdT = now;
     let lines, opt = {};
     if (g.msg) {
-      const bl = g.msg.blink && Math.floor(t * 6) % 2 === 0;
+      const bl = g.msg.blink && !g.reduceFx && Math.floor(t * 6) % 2 === 0;
       lines = g.msg.lines.length === 1 ? [{ text: g.msg.lines[0], size: 22, y: 16 }] : [{ text: g.msg.lines[0], size: 13, y: 8.5 }, { text: g.msg.lines[1], size: 13, y: 23 }];
       opt = { color: g.msg.color || table.theme.led, blink: bl };
     } else if (g.state === 'attract') {

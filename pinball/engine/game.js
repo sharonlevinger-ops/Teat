@@ -21,6 +21,7 @@ export class Game {
     this.timers = [];
     this.msg = null; this.msgQueue = [];
     this.qa = { guard: 0, stuck: [] };      // counters for automated tests
+    this.reduceFx = false;                  // shell setting: softer flashes, no screen shake
     this.stats = {};
     this.build();
   }
@@ -56,6 +57,7 @@ export class Game {
     this.build();
     this.score = 0; this.ballNo = 0; this.state = 'play'; this.time = 0;
     this.timers = []; this.msg = null; this.msgQueue = []; this.popups = []; this.fx = [];
+    this.qa.stuck = []; this.resumedBall = 0;
     this.stats = { maxMult: 1 }; this.summary = null; this.show = null;
     this.sfx.play('start');
     this.startBall();
@@ -99,7 +101,7 @@ export class Game {
       if ('down' in el) o.down = !!el.down;
       if (Object.keys(o).length) els[id] = o;
     }
-    return { v: 1, table: this.table.id, score: this.score, ballNo: this.ballNo, mult: this.mult, vars: JSON.parse(JSON.stringify(this.vars)), els, stats: this.stats, at: Date.now() };
+    return { v: 1, table: this.table.id, score: this.score, ballNo: this.ballNo, resumed: this.resumedBall === this.ballNo, mult: this.mult, vars: JSON.parse(JSON.stringify(this.vars)), els, stats: this.stats, at: Date.now() };
   }
   // resume at the start of the saved ball (the ball goes back to the plunger)
   restore(s) {
@@ -114,6 +116,7 @@ export class Game {
       if ('down' in o) { el.down = o.down; (el.segs || [el]).forEach((sg) => (sg.active = !o.down)); }
     }
     this.startBall();
+    this.resumedBall = this.ballNo;   // a second resume of this ball moves on to the next one
     this.mult = s.mult || 1;
     this.message(['GAME RESUMED', 'BALL ' + this.ballNo], 2, { prio: 6 });
   }
@@ -127,7 +130,16 @@ export class Game {
   // so a drain in between never ends the turn early
   scheduleBall(sec, fn) {
     this.pending++;
-    this.after(sec, () => { this.pending = Math.max(0, this.pending - 1); if (this.state === 'play') fn(); });
+    this.after(sec, () => {
+      this.pending = Math.max(0, this.pending - 1);
+      if (this.state !== 'play') return;
+      if (this.tilted && !this.practice) {
+        // TILT: waiting balls are cancelled; the turn ends when the table is empty
+        if (this.ballsInPlay === 0 && this.pending === 0) { this.table.rules.multiballEnd?.(this); this.endBall(); }
+        return;
+      }
+      fn();
+    });
   }
 
   get balls() { return this.world.balls; }
@@ -141,7 +153,7 @@ export class Game {
     else if (this.msgQueue.length < 4) this.msgQueue.push(m);
   }
   _showMsg(m) { m.until = this.time + m.secs; this.msg = m; }
-  shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); }
+  shake(a) { if (!this.reduceFx) this.shakeAmt = Math.max(this.shakeAmt, a); }
   flash(color, secs = 0.25) { this.flashColor = color; this.flashT = secs; this.flashMax = secs; }
   // freeze the simulation for a few frames: makes big hits feel heavy
   hitStop(sec = 0.06) { this.freeze = Math.max(this.freeze, sec); }
@@ -411,11 +423,12 @@ export class Game {
       if (b.y > T.drainY && b.x < P.x0) { this.drain(b); continue; }
       const sp = Math.hypot(b.vx, b.vy);
       const inLane = b.x > P.x0;
-      if (sp < 12 && !inLane && !this.flippers.some((f) => f.pressed)) {
+      const cradled = this.flippers.some((f) => f.pressed && Math.hypot(b.x - f.x, b.y - f.y) < f.len + 30);
+      if (sp < 12 && !inLane && !cradled) {
         b.still += dt;
         if (b.still > 3) {
           // dead spot: pop the ball back toward the middle of the table
-          this.qa.stuck.push([Math.round(b.x), Math.round(b.y)]);
+          if (this.qa.stuck.length < 200) this.qa.stuck.push([Math.round(b.x), Math.round(b.y)]);
           b.vx = Math.sign(T.width / 2 - b.x) * (250 + Math.random() * 150); b.vy = -560; b.still = 0;
           this.shake(4);
         }

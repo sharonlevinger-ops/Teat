@@ -1,4 +1,4 @@
-// Regression suite for the QA findings (v1.4.1). Run from the pinball folder:
+// Regression suite for the QA findings (v1.4.1 / v1.4.2). Run from the pinball folder:
 //   NODE_PATH=$(npm root -g) node tests/regression.cjs
 // Starts its own static server, drives the game with Playwright (iPhone 14)
 // and exits non-zero if any check fails.
@@ -85,11 +85,99 @@ async function testFps(ctx) {
   await p.close();
 }
 
+async function testResumeOnce(ctx) {
+  const { p } = await fresh(ctx); await start(p);
+  await p.evaluate(() => { const g = window.__pinball.game; g.ballNo = 1; });
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));   // not hidden: no-op
+  // resume ball 1 once
+  await p.evaluate((k) => localStorage.setItem('pb-save-' + k, JSON.stringify({ ...window.__pinball.game.snapshot(), ballNo: 1 })), KEY);
+  await p.reload(); await p.waitForFunction(() => window.__pinball); await p.waitForTimeout(300);
+  await p.evaluate(() => document.getElementById('btnResumeSaved').click()); await p.waitForTimeout(300);
+  await p.evaluate((k) => localStorage.setItem('pb-save-' + k, JSON.stringify(window.__pinball.game.snapshot())), KEY);
+  await p.reload(); await p.waitForFunction(() => window.__pinball); await p.waitForTimeout(300);
+  const txt = await p.evaluate(() => document.getElementById('btnResumeSaved').textContent);
+  check('resume: the same ball can be resumed only once (second time -> next ball)', /Ball 2/.test(txt), txt);
+  await p.close();
+}
+
+async function testTiltStorm(ctx) {
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(async () => {
+    const g = window.__pinball.game; g.onBallSummary = null;
+    g.world.balls.slice().forEach((x) => g.world.removeBall(x));
+    g.addBall(352, 760, 0, -600);                      // into the watch lid
+    g.vars.stormCount = 5;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (let i = 0; i < 40 && !g.vars.storm; i++) await sleep(50);
+    const storm = g.vars.storm;
+    await sleep(1300);
+    g.nudge(0); g.nudge(0); g.nudge(0); g.nudge(0);   // TILT
+    const tilted = g.tilted, ball = g.ballNo;
+    g.world.balls.slice().forEach((x) => g.drain(x));
+    let spawned = 0, ended = false;
+    for (let i = 0; i < 100 && !ended; i++) { await sleep(50); if (g.ballNo === ball && g.state === 'play') spawned = Math.max(spawned, g.ballsInPlay); if (g.state !== 'play' || g.ballNo > ball) ended = true; }
+    return { storm, tilted, spawned, ended };
+  });
+  check('tilt during Time Storm: no more balls spawn and the turn ends', r.storm && r.tilted && r.spawned === 0 && r.ended, r);
+  await p.close();
+}
+
+async function testStuckCradle(ctx) {
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(async () => {
+    const g = window.__pinball.game, inp = window.__pinball.input;
+    g.world.balls.slice().forEach((x) => g.world.removeBall(x));
+    const b = g.addBall(100, 300, 0, 0); b.vx = 0; b.vy = 0;
+    const n0 = g.qa.stuck.length;
+    // simulate a ball resting in a dead spot while the left flipper is held
+    const grav = g.world.gravity; g.world.gravity = 0;   // let it rest in place
+    const hold = setInterval(() => { inp.left = true; b.vx = 0; b.vy = 0; b.x = 100; b.y = 300; }, 5);
+    await new Promise((r) => setTimeout(r, 3600)); clearInterval(hold); inp.left = false; g.world.gravity = grav;
+    return { popped: g.qa.stuck.length - n0 };
+  });
+  check('stuck guard: a dead-spot ball is popped even while a flipper is held', r.popped >= 1, r);
+  await p.close();
+}
+
+async function testReduceFx(ctx) {
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(() => {
+    const g = window.__pinball.game;
+    const before = g.reduceFx;
+    document.getElementById('tgFx').click();
+    g.shakeAmt = 0; g.shake(14);
+    return { before, after: g.reduceFx, shake: g.shakeAmt, saved: localStorage.getItem('pb-reducefx') };
+  });
+  check('reduced effects: toggle saves and disables screen shake', r.before === false && r.after === true && r.shake === 0 && r.saved === '1', r);
+  const ctx2 = await ctx.browser().newContext({ ...require('playwright').devices['iPhone 14'], reducedMotion: 'reduce', serviceWorkers: 'block' });
+  const { p: p2 } = await fresh(ctx2);
+  const sys = await p2.evaluate(() => window.__pinball.game.reduceFx);
+  check('reduced effects: follows the system "reduce motion" setting by default', sys === true);
+  await ctx2.close(); await p.close();
+}
+
+async function testNudgeSwipe(ctx) {
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(() => {
+    const g = window.__pinball.game, inp = window.__pinball.input; let n = 0;
+    const orig = inp.onNudge; inp.onNudge = () => n++;
+    const T = (id, x, y) => ({ identifier: id, clientX: x, clientY: y });
+    const ev = (list) => ({ preventDefault() {}, changedTouches: list });
+    inp.tStart(ev([T(1, 60, 700)])); inp.tMove(ev([T(1, 60, 650)])); inp.tEnd(ev([T(1, 60, 650)]));   // 50px flick
+    const flick = n;
+    inp.tStart(ev([T(2, 60, 700)])); inp.tMove(ev([T(2, 60, 610)])); inp.tEnd(ev([T(2, 60, 610)]));   // 90px swipe
+    inp.onNudge = orig;
+    return { flick, swipe: n - flick };
+  });
+  check('nudge: a small flick while flipping is not a nudge; a real swipe is', r.flick === 0 && r.swipe === 1, r);
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;

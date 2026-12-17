@@ -54,7 +54,8 @@ export class Input {
     for (const t of e.changedTouches) {
       const s = this.touches.get(t.identifier); if (!s || s.nudged) continue;
       const dy = t.clientY - s.y, dt = performance.now() - s.t;
-      if (dy < -45 && dt < 260) { s.nudged = true; this.onNudge?.(s.side === 'L' ? -1 : 1); }
+      // a deliberate upward swipe (not the small flick of an excited flipper tap)
+      if (dy < -70 && dt < 220) { s.nudged = true; this.onNudge?.(s.side === 'L' ? -1 : 1); }
     }
   }
   tEnd(e) {
