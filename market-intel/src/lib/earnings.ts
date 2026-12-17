@@ -2,6 +2,7 @@ import "server-only";
 import type { EarningsInfo, EarningsTime } from "@/types/assetIntel";
 import { getAssetMeta } from "./assets";
 import { cached } from "./cache";
+import { finnhubConfigured, finnhubGet, type FinnhubEarningsRow } from "./finnhub";
 import { fetchJson } from "./http";
 import { isMockMode } from "./mock";
 
@@ -71,10 +72,60 @@ async function calendarTime(dateIso: string, symbol: string): Promise<{ time: Ea
   }
 }
 
+/**
+ * Finnhub earnings calendar (when FINNHUB_API_KEY is set). Returns null when Finnhub has no dates for a company,
+ * so the Nasdaq path can try; an ETF (no company profile) comes back as not applicable.
+ */
+async function loadFromFinnhub(symbol: string, base: EarningsInfo): Promise<EarningsInfo | null> {
+  const s = encodeURIComponent(symbol);
+  const today = todayIso();
+  const cal = await finnhubGet<{ earningsCalendar?: FinnhubEarningsRow[] | null }>(
+    `/calendar/earnings?symbol=${s}&from=${addDays(today, -200)}&to=${addDays(today, 200)}`,
+  );
+  const rows = (cal?.earningsCalendar ?? []).filter((r) => typeof r.date === "string" && r.date.length >= 10);
+  if (rows.length === 0) {
+    const profile = await finnhubGet<{ ticker?: string }>(`/stock/profile2?symbol=${s}`);
+    return profile?.ticker ? null : { ...base, applicable: false };
+  }
+  const next = rows.filter((r) => r.date! >= today).sort((a, b) => a.date!.localeCompare(b.date!))[0];
+  const last = rows
+    .filter((r) => r.date! < today && typeof r.epsActual === "number")
+    .sort((a, b) => b.date!.localeCompare(a.date!))[0];
+  const surprise =
+    last && typeof last.epsActual === "number" && typeof last.epsEstimate === "number" && last.epsEstimate !== 0
+      ? ((last.epsActual - last.epsEstimate) / Math.abs(last.epsEstimate)) * 100
+      : null;
+  const last_report = last
+    ? { date: last.date!.slice(0, 10), eps: num(last.epsActual), forecast: num(last.epsEstimate), surprise_pct: surprise }
+    : null;
+
+  let next_date: string | null = next ? next.date!.slice(0, 10) : null;
+  // Finnhub does not say whether a date is confirmed, so it is labelled as the vendor's estimate.
+  let date_basis: EarningsInfo["date_basis"] = next_date ? "vendor_estimate" : "none";
+  if (!next_date && last_report) {
+    let projected = addDays(last_report.date, 91);
+    while (projected < today) projected = addDays(projected, 91);
+    next_date = projected;
+    date_basis = "projected";
+  }
+  if (!next_date) return null;
+  const time: EarningsTime = next?.hour === "bmo" ? "pre_market" : next?.hour === "amc" ? "after_hours" : "unknown";
+  return { ...base, next_date, date_basis, time, eps_forecast: next ? num(next.epsEstimate) : null, last_report };
+}
+
 async function loadEarnings(symbol: string): Promise<EarningsInfo> {
   const name = getAssetMeta(symbol)?.name_he ?? null;
   const base: EarningsInfo = { ticker: symbol, name, next_date: null, date_basis: "none", time: "unknown", eps_forecast: null, last_report: null, applicable: true };
   if (isMockMode()) return { ...base, next_date: addDays(todayIso(), 20), date_basis: "vendor_estimate", eps_forecast: 0.42 };
+
+  if (finnhubConfigured()) {
+    try {
+      const fh = await loadFromFinnhub(symbol, base);
+      if (fh) return fh;
+    } catch (err) {
+      console.error(`[earnings] finnhub failed for ${symbol}: ${(err as Error).message}; trying Nasdaq`);
+    }
+  }
 
   const [dateRes, surpriseRes] = await Promise.all([
     fetchJson<NasdaqEnvelope<EarningsDateData>>(`${NASDAQ}/analyst/${encodeURIComponent(symbol)}/earnings-date`, { timeoutMs: 8000, headers: HEADERS }).catch(() => null),

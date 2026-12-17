@@ -67,7 +67,7 @@ function initialHealth(): Record<SourceKey, SourceHealthStatus> {
   });
   return {
     crypto_live: mk("crypto_live", "Binance WebSocket"),
-    equities_quotes: mk("equities_quotes", "Nasdaq / Yahoo Finance"),
+    equities_quotes: mk("equities_quotes", "Finnhub / Nasdaq / Yahoo Finance"),
     news_and_youtube: mk("news_and_youtube", "Google News / YouTube RSS"),
   };
 }

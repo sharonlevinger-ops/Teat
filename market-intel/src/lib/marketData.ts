@@ -13,6 +13,7 @@ import type {
 } from "@/types/assetIntel";
 import type { AssetMeta } from "./assets";
 import { cached } from "./cache";
+import { finnhubConfigured, finnhubGet, type FinnhubQuote } from "./finnhub";
 import { fetchJson, fetchJsonFirst, UpstreamError } from "./http";
 import { toWeekly } from "./indicators";
 import { usMarketSession } from "./marketSession";
@@ -356,6 +357,24 @@ async function fetchYahooQuote(symbol: string, session: MarketSession): Promise<
   };
 }
 
+async function fetchFinnhubQuote(symbol: string, session: MarketSession): Promise<LiveQuote> {
+  const q = await finnhubGet<FinnhubQuote>(`/quote?symbol=${encodeURIComponent(symbol)}`);
+  if (!q || typeof q.c !== "number" || q.c <= 0) throw new Error(`finnhub ${symbol}: no price`);
+  const change = typeof q.dp === "number" ? q.dp : q.pc ? ((q.c - q.pc) / q.pc) * 100 : null;
+  return {
+    ticker: symbol,
+    price: q.c,
+    change_24h_pct: change,
+    // Finnhub's free quote has no pre/after-market price.
+    extended_price: null,
+    extended_change_pct: null,
+    session,
+    updated_at: Date.now(),
+    origin: "live",
+  };
+}
+
+/** Finnhub first (when FINNHUB_API_KEY is set), then Nasdaq, then Yahoo. */
 export async function fetchEquityQuote(symbol: string, session: MarketSession): Promise<LiveQuote> {
   if (isMockMode()) {
     const m = mockQuote(symbol);
@@ -368,8 +387,17 @@ export async function fetchEquityQuote(symbol: string, session: MarketSession): 
       origin: "demo",
     };
   }
+  const useFinnhub = finnhubConfigured() && !symbol.startsWith("^");
+  if (useFinnhub) {
+    try {
+      return await fetchFinnhubQuote(symbol, session);
+    } catch (err) {
+      logThrottled(`quotes:finnhub:${symbol}`, `[quotes] finnhub failed for ${symbol}: ${(err as Error).message}; trying Nasdaq`);
+    }
+  }
   try {
-    return await fetchNasdaqQuote(symbol, session);
+    const q = await fetchNasdaqQuote(symbol, session);
+    return useFinnhub ? { ...q, origin: "fallback" } : q;
   } catch (err) {
     logThrottled(`quotes:nasdaq:${symbol}`, `[quotes] nasdaq failed for ${symbol}: ${(err as Error).message}; trying Yahoo`);
     const q = await fetchYahooQuote(symbol, session);
@@ -504,13 +532,21 @@ export async function fetchEquityHistory(symbol: string): Promise<RawHistory> {
   }
 }
 
-/** History cached for 30 minutes (charts do not need tick precision; the client overlays live price). */
+/**
+ * History cached for 30 minutes (charts do not need tick precision; the client overlays live price).
+ * Stock history is also kept in Redis for 30 days, so charts stay visible while Nasdaq/Yahoo block the server.
+ */
 export async function getHistoryCached(
   key: string,
   loader: () => Promise<RawHistory>,
   force = false,
 ): Promise<{ raw: RawHistory; stale: boolean }> {
-  const r = await cached(`history:${key}`, 30 * 60_000, loader, { force, maxStaleMs: 7 * 24 * 3600_000 });
+  const isEquity = key.startsWith("eq:");
+  const r = await cached(`history:${key}`, 30 * 60_000, loader, {
+    force,
+    maxStaleMs: (isEquity ? 30 : 7) * 24 * 3600_000,
+    keepLastGood: isEquity,
+  });
   return { raw: r.value, stale: r.status === "stale" };
 }
 
