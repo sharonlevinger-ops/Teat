@@ -27,7 +27,22 @@ export function getHistory(): AlertEvent[] {
   return readStore<AlertEvent[]>(STORAGE_KEYS.alertHistory, []);
 }
 
+/** The existing rule with the same asset, kind and value (prices within 0.1%), if any. */
+export function findSameRule(input: Pick<ThresholdRule, "ticker" | "kind" | "value">): ThresholdRule | undefined {
+  return getRules().find(
+    (r) =>
+      r.ticker === input.ticker &&
+      r.kind === input.kind &&
+      (r.value === null || input.value === null
+        ? r.value === input.value
+        : r.value === input.value || Math.abs(r.value - input.value) / Math.abs(input.value) < 0.001),
+  );
+}
+
+/** Adds a rule; an identical one is not added twice (double taps, repeated form submits). */
 export function addRule(input: Pick<ThresholdRule, "ticker" | "asset_name" | "kind" | "value" | "label_he"> & { vol_daily_pct?: number | null }): ThresholdRule {
+  const same = findSameRule(input);
+  if (same) return same;
   const rule: ThresholdRule = {
     ...input,
     id: uid(),

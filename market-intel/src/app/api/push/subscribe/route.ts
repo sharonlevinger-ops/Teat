@@ -5,8 +5,16 @@ import { isValidSubscription, sanitizePrefs, type PushRecord } from "@/lib/push"
 /**
  * Push subscription for this device's sync token (header x-sync-token).
  *   POST   { subscription, prefs } → create / update
+ *   GET    → { subscribed, alerts } (lets the device notice that the push service dropped it)
  *   DELETE → unsubscribe
  */
+export async function GET(req: NextRequest) {
+  const token = req.headers.get("x-sync-token");
+  if (!isValidToken(token)) return NextResponse.json({ error: "invalid_token" }, { status: 401 });
+  const rec = await kv().get<PushRecord>(userKeys.push(userIdOf(token)));
+  return NextResponse.json({ subscribed: !!rec, alerts: !!rec?.prefs?.alerts }, { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function POST(req: NextRequest) {
   const token = req.headers.get("x-sync-token");
   if (!isValidToken(token)) return NextResponse.json({ error: "invalid_token" }, { status: 401 });

@@ -4,7 +4,8 @@ import { Bell, BellRing } from "lucide-react";
 import type { AssetIntelPayload } from "@/types/assetIntel";
 import { formatPrice } from "@/lib/format";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
-import { addRule, removeRule, requestNotificationPermission, type AlertKind, type ThresholdRule } from "@/lib/thresholdAlerts";
+import { addRule, removeRule, type AlertKind, type ThresholdRule } from "@/lib/thresholdAlerts";
+import { deliverNewRule } from "@/lib/alertSetup";
 
 const EMPTY_RULES: ThresholdRule[] = [];
 
@@ -44,7 +45,7 @@ export function ChartAlertBar({ data, price }: { data: AssetIntelPayload; price:
     if (r) removeRule(r.id);
     else {
       addRule({ ticker: data.ticker, asset_name: data.profile.name_he, kind: l.kind, value: l.value, label_he: l.label });
-      void requestNotificationPermission();
+      void deliverNewRule(l.kind);
     }
   };
 

@@ -12,6 +12,10 @@ import { ensureToken, setBackupEnabled } from "./sync";
 export interface PushClientState {
   subscribed: boolean;
   prefs: PushPrefs;
+  /** The server no longer has this device's subscription (the push service dropped it). */
+  lost?: boolean;
+  /** The user turned push off on purpose: never turn it back on automatically. */
+  opted_out?: boolean;
 }
 
 export const DEFAULT_PREFS: PushPrefs = { morning: true, alerts: true, weekly: true, earnings: true, journal: true };
@@ -100,7 +104,25 @@ export async function disablePush(): Promise<void> {
   } catch {
     /* local state is cleared anyway */
   }
-  writeStore<PushClientState>(STORAGE_KEYS.pushPrefs, { ...getPushState(), subscribed: false });
+  writeStore<PushClientState>(STORAGE_KEYS.pushPrefs, { ...getPushState(), subscribed: false, lost: false, opted_out: true });
+}
+
+/**
+ * Checks once per app open that the server still has this device's subscription.
+ * The server deletes it when the push service reports it gone (404/410); without this check the
+ * device would keep showing "on" and also mute its own local alerts, so nothing would arrive.
+ */
+export async function verifyPushSubscription(): Promise<void> {
+  const state = getPushState();
+  if (!state.subscribed) return;
+  try {
+    const res = await fetch("/api/push/subscribe", { headers: { "x-sync-token": ensureToken() }, cache: "no-store" });
+    if (!res.ok) return;
+    const body = (await res.json()) as { subscribed?: boolean };
+    if (body.subscribed === false) writeStore<PushClientState>(STORAGE_KEYS.pushPrefs, { ...getPushState(), subscribed: false, lost: true });
+  } catch {
+    /* offline: check again next time */
+  }
 }
 
 export async function sendTestPush(): Promise<{ ok: boolean; message_he: string }> {
