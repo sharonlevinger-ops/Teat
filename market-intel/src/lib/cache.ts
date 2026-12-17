@@ -36,6 +36,12 @@ export interface CachedOptions {
   maxStaleMs?: number;
   /** Also keep the value in shared storage (Redis) for other instances. */
   persist?: boolean;
+  /**
+   * Keep the last good value in shared storage for up to maxStaleMs, outside the refresh epoch,
+   * and serve it (status "stale") when the loader fails and this instance has no copy of its own.
+   * Survives new serverless instances and manual refresh.
+   */
+  keepLastGood?: boolean;
 }
 
 /* ----------------------------- Shared (L2) layer ----------------------------- */
@@ -74,6 +80,38 @@ async function writePersisted(key: string, value: unknown, storedAt: number, ttl
     await kv().set(persistKey(await currentEpoch(), key), body, ttlMs);
   } catch {
     /* the in-process copy still serves this instance */
+  }
+}
+
+/* ----------------------------- Last good value ----------------------------- */
+
+/** At most one write per key per instance in this window (keeps Redis command counts low). */
+const LAST_GOOD_WRITE_MS = 30 * 60_000;
+const lastGoodKey = (key: string) => `lastgood/${key}`;
+const lgGlobals = globalThis as unknown as { __marketIntelLastGood?: Map<string, number> };
+const lastGoodWrittenAt: Map<string, number> = (lgGlobals.__marketIntelLastGood ??= new Map());
+
+async function writeLastGood(key: string, value: unknown, storedAt: number, maxStaleMs: number): Promise<void> {
+  if (!sharedKvConfigured()) return;
+  if (storedAt - (lastGoodWrittenAt.get(key) ?? 0) < LAST_GOOD_WRITE_MS) return;
+  lastGoodWrittenAt.set(key, storedAt);
+  try {
+    const body = { value, storedAt };
+    if (JSON.stringify(body).length > MAX_PERSIST_BYTES) return;
+    await kv().set(lastGoodKey(key), body, maxStaleMs);
+  } catch {
+    lastGoodWrittenAt.delete(key);
+  }
+}
+
+async function readLastGood<T>(key: string, maxStaleMs: number): Promise<{ value: T; storedAt: number } | null> {
+  if (!sharedKvConfigured()) return null;
+  try {
+    const hit = await kv().get<{ value: T; storedAt: number }>(lastGoodKey(key));
+    if (!hit || typeof hit.storedAt !== "number" || Date.now() - hit.storedAt > maxStaleMs) return null;
+    return hit;
+  } catch {
+    return null;
   }
 }
 
@@ -131,11 +169,21 @@ export async function cached<T>(
     store.set(key, { value, storedAt, expiresAt: storedAt + ttlMs });
     pruneIfLarge();
     if (opts.persist) await writePersisted(key, value, storedAt, ttlMs);
+    if (opts.keepLastGood) await writeLastGood(key, value, storedAt, opts.maxStaleMs ?? 24 * 3600 * 1000);
     return { value, status: "live", storedAt };
   } catch (err) {
     const maxStale = opts.maxStaleMs ?? 24 * 3600 * 1000;
     if (hit && now - hit.storedAt <= maxStale) {
       return { value: hit.value as T, status: "stale", storedAt: hit.storedAt };
+    }
+    if (opts.keepLastGood) {
+      const lg = await readLastGood<T>(key, maxStale);
+      if (lg) {
+        // Already expired here, so it is only reused by the stale path above, never served as fresh.
+        store.set(key, { value: lg.value, storedAt: lg.storedAt, expiresAt: lg.storedAt + ttlMs });
+        pruneIfLarge();
+        return { value: lg.value, status: "stale", storedAt: lg.storedAt };
+      }
     }
     throw err;
   } finally {

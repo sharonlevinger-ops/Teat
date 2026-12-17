@@ -26,7 +26,7 @@ export function EarningsView() {
   const { list } = useWatchlist();
   const [positions] = usePositions();
   const symbols = earningsSymbolsFor(list, positions);
-  const { items, upcoming, loading, error } = useEarnings(symbols);
+  const { items, upcoming, loading, error, missing } = useEarnings(symbols);
   const held = new Set(Object.entries(positions).filter(([, p]) => p.units > 0).map(([k]) => k.split(":")[1]));
   const notApplicable = items.filter((i) => !i.applicable);
 
@@ -55,7 +55,23 @@ export function EarningsView() {
         </div>
       ) : (
         <div className="space-y-4">
-          {error && items.length === 0 ? <p className="text-sm text-rose-300">{error}</p> : null}
+          {error && items.length === 0 ? (
+            <Card>
+              <p className="text-sm text-rose-300" role="status">
+                {error}
+              </p>
+            </Card>
+          ) : null}
+          {!error && missing.length ? (
+            <p className="text-sm text-amber-200" role="status">
+              מקור הדוחות לא זמין כרגע עבור <bdi className="num">{missing.join(", ")}</bdi>. ננסה שוב בעוד כמה דקות.
+            </p>
+          ) : null}
+          {!error && !loading && upcoming.length === 0 && missing.length === 0 ? (
+            <Card>
+              <p className="text-sm">אין כרגע מועדי דוחות ידועים למניות שלך.</p>
+            </Card>
+          ) : null}
           {groups.map((g) =>
             g.rows.length ? (
               <section key={g.title}>

@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import type { AssetSummary, WatchlistEntry } from "@/types/assetIntel";
 import { useLiveQuote } from "@/hooks/useLiveMarket";
 import { getAssetMeta } from "@/lib/assets";
+import { relativeTimeHe } from "@/lib/format";
 import { Delta, ScoreBadge, Sparkline, TickPrice } from "./ui";
 
 export function assetHref(e: Pick<WatchlistEntry, "ticker" | "asset_type" | "coingecko_id">): string {
@@ -45,6 +46,7 @@ export function WatchlistRow({
         <div className="flex min-w-[88px] flex-col items-end">
           <TickPrice value={price} className="text-sm font-semibold" />
           <Delta value={change} className="text-xs" />
+          {live?.is_stale ? <span className="text-[11px] text-amber-200">שמור, {relativeTimeHe(live.updated_at)}</span> : null}
           {showExtended ? (
             <span className="text-xs text-muted">
               {live?.session === "PRE" ? "לפני פתיחה" : "אחרי סגירה"} <Delta value={live?.extended_change_pct} />

@@ -26,6 +26,11 @@ const STATE_EXPLAIN_HE: Record<SourceState, string> = {
   stale: "לא מעודכן: אין חיבור כרגע, ומוצגים הנתונים האחרונים שנשמרו.",
 };
 
+/** Not tried yet (e.g. news loads only when an asset or the morning brief is opened): neutral, not a fault. */
+const NOT_LOADED = { dot: "bg-slate-500", label: "עוד לא נטען" };
+const isNotLoaded = (s: SourceHealthStatus) => s.state === "stale" && s.last_updated === null;
+const styleOf = (s: SourceHealthStatus) => (isNotLoaded(s) ? NOT_LOADED : STATE_STYLE[s.state]);
+
 /** A source needs attention only when it was tried and has no fresh data (a fallback provider still gives fresh prices). */
 const isProblem = (s: SourceHealthStatus) => s.state === "stale" && s.last_updated !== null;
 
@@ -59,9 +64,9 @@ export function SourceHealthBar() {
         <div className="no-scrollbar flex flex-1 items-center gap-3 overflow-x-auto" tabIndex={0} role="group" aria-label="מצב מקורות הנתונים">
           {items.map((s) => (
             <span key={s.source} className="flex shrink-0 items-center gap-1.5">
-              <span className={`size-2 rounded-full ${STATE_STYLE[s.state].dot} ${s.state === "live" ? "animate-pulse" : ""}`} />
+              <span className={`size-2 rounded-full ${styleOf(s).dot} ${s.state === "live" ? "animate-pulse" : ""}`} />
               <span>{SOURCE_LABEL_HE[s.source]}</span>
-              <span className="text-muted">{STATE_STYLE[s.state].label}</span>
+              <span className="text-muted">{styleOf(s).label}</span>
             </span>
           ))}
           {isDemo ? <span className="shrink-0 rounded bg-fuchsia-500/20 px-1.5 text-fuchsia-200">מצב הדגמה</span> : null}
@@ -74,8 +79,8 @@ export function SourceHealthBar() {
             <div key={s.source}>
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2 font-medium">
-                  <span className={`size-2 rounded-full ${STATE_STYLE[s.state].dot}`} />
-                  {SOURCE_LABEL_HE[s.source]}: {STATE_STYLE[s.state].label}
+                  <span className={`size-2 rounded-full ${styleOf(s).dot}`} />
+                  {SOURCE_LABEL_HE[s.source]}: {styleOf(s).label}
                 </span>
                 <span className="text-xs text-muted">{relativeTimeHe(s.last_updated)}</span>
               </div>
@@ -88,6 +93,7 @@ export function SourceHealthBar() {
             {(Object.keys(STATE_EXPLAIN_HE) as SourceState[]).map((k) => (
               <li key={k}>{STATE_EXPLAIN_HE[k]}</li>
             ))}
+            <li>עוד לא נטען: עדיין לא היה צורך לטעון את המקור הזה. זו לא תקלה.</li>
             {isDemo ? <li className="text-fuchsia-200">מצב הדגמה: כל המחירים סינתטיים ומיועדים לבדיקה בלבד.</li> : null}
           </ul>
         </div>

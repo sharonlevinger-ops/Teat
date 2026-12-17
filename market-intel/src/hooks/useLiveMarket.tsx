@@ -16,6 +16,7 @@ import { equityPollInterval, SESSION_LABEL_HE, usMarketSession } from "@/lib/mar
 import { evaluatePriceRules } from "@/lib/thresholdAlerts";
 import { liveTickersFor, useWatchlist } from "./useWatchlist";
 import { positionEntries, usePositions } from "@/lib/portfolio";
+import { readStore, writeStore } from "@/lib/storage";
 
 /**
  * Global live market layer:
@@ -29,6 +30,12 @@ const BINANCE_WS_HOSTS = ["wss://stream.binance.com:9443/stream?streams=", "wss:
 const FLUSH_MS = 1000;
 const WS_SILENCE_MS = 15_000;
 const REST_FALLBACK_MS = 20_000;
+/** Last known equity prices on this device, shown when the app opens while the providers are unreachable. */
+const LAST_QUOTES_KEY = "mi.quotes.last.v1";
+const LAST_QUOTES_MAX_AGE_MS = 7 * 24 * 3600_000;
+const LAST_QUOTES_WRITE_MS = 60_000;
+/** After a failed equity poll: 30s, 1m, 2m, 4m, then every 5 minutes. */
+const equityRetryMs = (failStreak: number) => Math.min(30_000 * 2 ** Math.max(0, failStreak - 1), 5 * 60_000);
 
 interface LiveMarketContextValue {
   quotes: Record<string, LiveQuote>;
@@ -75,6 +82,8 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
   const [refreshTick, setRefreshTick] = useState(0);
 
   const pending = useRef<Record<string, LiveQuote>>({});
+  const lastQuotesWrite = useRef(0);
+  const haveEquityPrice = useRef(false);
   const lastWsMessage = useRef<number>(0);
   const restFallbackActive = useRef(false);
 
@@ -113,6 +122,35 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
     pending.current[q.ticker] = q;
   }, []);
 
+  /* ---------- Last known equity prices on this device ---------- */
+  useEffect(() => {
+    const saved = readStore<Record<string, LiveQuote> | null>(LAST_QUOTES_KEY, null);
+    if (!saved || typeof saved !== "object") return;
+    const seed: Record<string, LiveQuote> = {};
+    for (const q of Object.values(saved)) {
+      if (!q || typeof q.ticker !== "string" || typeof q.price !== "number" || typeof q.updated_at !== "number") continue;
+      if (Date.now() - q.updated_at > LAST_QUOTES_MAX_AGE_MS) continue;
+      seed[q.ticker] = { ...q, origin: "cached", is_stale: true };
+    }
+    if (Object.keys(seed).length === 0) return;
+    haveEquityPrice.current = true;
+    // Anything that already arrived from the network wins over the saved copy.
+    setQuotes((prev) => ({ ...seed, ...prev }));
+  }, []);
+
+  useEffect(() => {
+    if (Date.now() - lastQuotesWrite.current < LAST_QUOTES_WRITE_MS) return;
+    // Equity quotes carry a market session; crypto ticks do not.
+    const keep: Record<string, LiveQuote> = {};
+    for (const q of Object.values(quotes)) {
+      if (q.session !== undefined && q.price !== null && !q.is_stale) keep[q.ticker] = q;
+    }
+    if (Object.keys(keep).length === 0) return;
+    lastQuotesWrite.current = Date.now();
+    const prev = readStore<Record<string, LiveQuote> | null>(LAST_QUOTES_KEY, null);
+    writeStore(LAST_QUOTES_KEY, { ...(prev && typeof prev === "object" ? prev : {}), ...keep });
+  }, [quotes]);
+
   /* ---------- Flush buffered quotes once per second + evaluate alerts ---------- */
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -121,7 +159,8 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
       if (keys.length) {
         pending.current = {};
         setQuotes((prev) => ({ ...prev, ...batch }));
-        for (const k of keys) evaluatePriceRules(k, batch[k].price, batch[k].change_24h_pct);
+        // A saved (stale) price is not a live condition: never alert on it.
+        for (const k of keys) if (!batch[k].is_stale) evaluatePriceRules(k, batch[k].price, batch[k].change_24h_pct);
       }
       // WebSocket liveness → crypto health
       const since = Date.now() - lastWsMessage.current;
@@ -292,7 +331,12 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
         nextSession = data.session;
         if (data.is_demo) setIsDemo(true);
         for (const q of data.quotes) if (q.price !== null) queueQuote(q);
+        if (data.quotes.some((q) => q.price !== null)) haveEquityPrice.current = true;
         if (data.origin === "unavailable") throw new Error("unavailable");
+        if (!data.is_demo && data.quotes.length > 0 && data.quotes.every((q) => q.price === null || q.is_stale)) {
+          // Providers are down; the server answered with saved prices only.
+          throw new Error("stale-only");
+        }
         ok = true;
         failStreak = 0;
         const state: SourceState =
@@ -311,12 +355,20 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
       } catch {
         failStreak++;
         // One failed poll is usually a blip: only show "not updated" after two in a row.
-        if (failStreak >= 2) reportHealth("equities_quotes", "stale", "אין חיבור למקור המניות כרגע. מוצגים המחירים האחרונים שנשמרו.");
+        if (failStreak >= 2) {
+          reportHealth(
+            "equities_quotes",
+            "stale",
+            haveEquityPrice.current
+              ? "אין חיבור למקורות המניות כרגע. מוצגים המחירים האחרונים שנשמרו."
+              : "אין חיבור למקורות המניות כרגע, ואין עדיין מחיר שמור להצגה.",
+          );
+        }
       }
       if (cancelled) return;
       setSession(nextSession);
       // After a failure, retry soon instead of waiting a full (possibly 5-minute) interval.
-      timer = window.setTimeout(poll, ok ? equityPollInterval(nextSession) : Math.min(15_000 * failStreak, equityPollInterval(nextSession)));
+      timer = window.setTimeout(poll, ok ? equityPollInterval(nextSession) : equityRetryMs(failStreak));
     };
 
     void poll();

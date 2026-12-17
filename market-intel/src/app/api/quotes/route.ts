@@ -29,6 +29,11 @@ export async function GET(req: NextRequest) {
     "equities_quotes",
     allFailed ? "stale" : origin === "live" ? "live" : origin === "fallback" ? "fallback" : anyStale ? "stale" : "cached",
     "Nasdaq / Yahoo Finance",
+    allFailed
+      ? "אין חיבור למקורות המניות כרגע, ואין עדיין מחיר שמור להצגה."
+      : !anyFresh && anyStale
+        ? "אין חיבור למקורות המניות כרגע. מוצגים המחירים האחרונים שנשמרו."
+        : undefined,
   );
   const body: EquityQuotesResponse = {
     quotes,

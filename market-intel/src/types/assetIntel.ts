@@ -251,6 +251,8 @@ export interface LiveQuote {
   session?: MarketSession;
   updated_at: number;
   origin: DataOrigin;
+  /** True when every provider failed and this is the last saved price (updated_at = when it was fetched). */
+  is_stale?: boolean;
 }
 
 export interface EquityQuotesResponse {
