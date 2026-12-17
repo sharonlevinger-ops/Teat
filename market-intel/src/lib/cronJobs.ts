@@ -116,7 +116,8 @@ export async function runAlerts(): Promise<{ users: number; sent: number }> {
       cryptos.length ? getCryptoSnapshot(cryptos).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
     ]);
     const prices = new Map<string, { price: number | null; change: number | null }>();
-    for (const q of eq.quotes) prices.set(q.ticker, { price: q.price, change: q.change_24h_pct });
+    // A saved (stale) price is not a live condition: never alert or re-arm on it.
+    for (const q of eq.quotes) if (!q.is_stale) prices.set(q.ticker, { price: q.price, change: q.change_24h_pct });
     for (const c of cr.items) prices.set(c.ticker, { price: c.price, change: c.change_24h_pct });
 
     const state = (await kv().get<AlertState>(userKeys.alertState(u.uid))) ?? { armed: {}, last: {} };

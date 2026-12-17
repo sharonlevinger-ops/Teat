@@ -239,7 +239,23 @@ const nasdaqClass = globalThis as unknown as { __nasdaqClass?: Map<string, "stoc
 const classCache: Map<string, "stocks" | "etf"> = (nasdaqClass.__nasdaqClass ??= new Map());
 
 /** Calls a Nasdaq quote endpoint, trying "stocks" then "etf" (the API needs the right asset class). */
+/** When Nasdaq times out or rate-limits (it does this to cloud IPs), skip it for a while and go straight to Yahoo. */
+const NASDAQ_BACKOFF_MS = 5 * 60_000;
+const nasdaqState = globalThis as unknown as { __nasdaqBlockedUntil?: number };
+
 async function nasdaqGet<T>(symbol: string, path: string, extra = ""): Promise<T> {
+  if ((nasdaqState.__nasdaqBlockedUntil ?? 0) > Date.now()) throw new UpstreamError("nasdaq: backing off after timeout/429", null, "nasdaq");
+  try {
+    return await nasdaqGetOnce<T>(symbol, path, extra);
+  } catch (err) {
+    if (err instanceof UpstreamError && (err.status === null || err.status === 429 || err.status === 403)) {
+      nasdaqState.__nasdaqBlockedUntil = Date.now() + NASDAQ_BACKOFF_MS;
+    }
+    throw err;
+  }
+}
+
+async function nasdaqGetOnce<T>(symbol: string, path: string, extra = ""): Promise<T> {
   const known = classCache.get(symbol);
   const classes: Array<"stocks" | "etf"> = known ? [known, known === "stocks" ? "etf" : "stocks"] : ["stocks", "etf"];
   let lastMsg = "nasdaq: no data";
@@ -361,7 +377,28 @@ export async function fetchEquityQuote(symbol: string, session: MarketSession): 
   }
 }
 
-/** Quotes for many symbols, cached 15s per symbol. */
+/** Runs fn over items with at most `limit` calls in flight (polite to free upstreams). */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+const QUOTE_CONCURRENCY = 4;
+/** Prices barely move while the US market is closed, so they are kept longer then. */
+const quoteTtl = (session: MarketSession) => (session === "CLOSED" ? 5 * 60_000 : 15_000);
+
+/**
+ * Quotes for many symbols: cached per symbol (15s, 5 min when closed), at most 4 upstream calls at a time.
+ * When every provider fails, the last good price (up to 7 days, kept in Redis) is returned with is_stale.
+ */
 export async function getEquityQuotes(
   symbols: string[],
 ): Promise<{ quotes: LiveQuote[]; anyStale: boolean; allFailed: boolean; failures: number; usedFallback: boolean }> {
@@ -369,22 +406,23 @@ export async function getEquityQuotes(
   let anyStale = false;
   let usedFallback = false;
   let failures = 0;
-  const quotes = await Promise.all(
-    symbols.map(async (s): Promise<LiveQuote> => {
-      try {
-        const r = await cached(`quote:${s}`, 15_000, () => fetchEquityQuote(s, session), { maxStaleMs: 7 * 24 * 3600_000 });
-        if (r.status === "stale") anyStale = true;
-        if (r.value.origin === "fallback") usedFallback = true;
-        const origin: DataOrigin =
-          r.value.origin === "demo" ? "demo" : r.status === "live" ? (r.value.origin === "fallback" ? "fallback" : "live") : "cached";
-        return { ...r.value, session, origin };
-      } catch (err) {
-        failures++;
-        console.error(`[quotes] all providers failed for ${s}: ${(err as Error).message}`);
-        return { ticker: s, price: null, change_24h_pct: null, session, updated_at: Date.now(), origin: "unavailable" };
-      }
-    }),
-  );
+  const quotes = await mapLimit(symbols, QUOTE_CONCURRENCY, async (s): Promise<LiveQuote> => {
+    try {
+      const r = await cached(`quote:${s}`, quoteTtl(session), () => fetchEquityQuote(s, session), {
+        maxStaleMs: 7 * 24 * 3600_000,
+        keepLastGood: true,
+      });
+      if (r.status === "stale") anyStale = true;
+      if (r.value.origin === "fallback") usedFallback = true;
+      const origin: DataOrigin =
+        r.value.origin === "demo" ? "demo" : r.status === "live" ? (r.value.origin === "fallback" ? "fallback" : "live") : "cached";
+      return { ...r.value, session, origin, is_stale: r.status === "stale" };
+    } catch (err) {
+      failures++;
+      console.error(`[quotes] all providers failed for ${s}: ${(err as Error).message}`);
+      return { ticker: s, price: null, change_24h_pct: null, session, updated_at: Date.now(), origin: "unavailable" };
+    }
+  });
   return { quotes, anyStale, allFailed: symbols.length > 0 && failures === symbols.length, failures, usedFallback };
 }
 

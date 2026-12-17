@@ -119,6 +119,11 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
           <span className="text-xs text-muted">{type === "sector" ? "שינוי ממוצע היום" : "ב-24 שעות"}</span>
         </div>
         {type !== "crypto" ? <p className="mt-1 text-xs text-muted">{SESSION_LABEL_HE[session]}</p> : null}
+        {live?.is_stale ? (
+          <p className="text-xs text-amber-200" role="status">
+            מחיר שמור מ{relativeTimeHe(live.updated_at)}: אין חיבור למקורות המניות כרגע.
+          </p>
+        ) : null}
         {live?.extended_price && (live.session === "PRE" || live.session === "POST") ? (
           <p className="text-xs text-muted">
             {live.session === "PRE" ? "מסחר מוקדם" : "מסחר מאוחר"}: <TickPrice value={live.extended_price} /> <Delta value={live.extended_change_pct} />

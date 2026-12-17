@@ -114,7 +114,8 @@ async function loadEarnings(symbol: string): Promise<EarningsInfo> {
 
 export async function getEarnings(symbol: string): Promise<EarningsInfo | null> {
   try {
-    return (await cached(`earn:${symbol}`, TTL, () => loadEarnings(symbol), { maxStaleMs: 3 * 86400_000, persist: true })).value;
+    return (await cached(`earn:${symbol}`, TTL, () => loadEarnings(symbol), { maxStaleMs: 3 * 86400_000, persist: true, keepLastGood: true }))
+      .value;
   } catch (err) {
     console.error(`[earnings] ${symbol}: ${(err as Error).message}`);
     return null;
@@ -123,12 +124,18 @@ export async function getEarnings(symbol: string): Promise<EarningsInfo | null> 
 
 /** Several symbols, 4 at a time (polite to the free endpoint). */
 export async function getEarningsMany(symbols: string[]): Promise<EarningsInfo[]> {
-  const out: EarningsInfo[] = [];
+  return (await getEarningsManyWithFailures(symbols)).items;
+}
+
+/** Like getEarningsMany, plus the symbols that had neither fresh nor saved data (so the caller can tell "partial" from "complete"). */
+export async function getEarningsManyWithFailures(symbols: string[]): Promise<{ items: EarningsInfo[]; failed: string[] }> {
+  const items: EarningsInfo[] = [];
+  const failed: string[] = [];
   const queue = [...new Set(symbols)];
   while (queue.length) {
     const batch = queue.splice(0, 4);
     const res = await Promise.all(batch.map(getEarnings));
-    for (const r of res) if (r) out.push(r);
+    res.forEach((r, i) => (r ? items.push(r) : failed.push(batch[i])));
   }
-  return out;
+  return { items, failed };
 }
