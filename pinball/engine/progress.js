@@ -3,7 +3,9 @@
 // first-hit explanations already shown, and a resumable saved game.
 import { store } from './store.js';
 
-const J = (k, d) => { try { return JSON.parse(store.get(k) || '') ?? d; } catch { return d; } };
+// read JSON; a value of the wrong shape (corrupted / edited storage) falls back to the default
+const shapeOk = (v, d) => (Array.isArray(d) ? Array.isArray(v) : d && typeof d === 'object' ? !!v && typeof v === 'object' && !Array.isArray(v) : v != null);
+const J = (k, d) => { try { const v = JSON.parse(store.get(k) || ''); return shapeOk(v, d) ? v : d; } catch { return d; } };
 const fmt = (n) => n.toLocaleString('en-US');
 const pad = (n) => String(n).padStart(2, '0');
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -95,13 +97,16 @@ export class Progress {
   }
   resetExplain() { this.seen.clear(); store.set('pb-seen-' + this.id, '[]'); }
   // ---- score history -----------------------------------------------------------
-  get history() { return J('pb-hist-' + this.id, []); }
+  get history() { return J('pb-hist-' + this.id, []).filter((e) => e && Number.isFinite(e.s)); }
   addHistory(score) {
     const h = this.history; h.push({ s: score, d: Date.now() });
     store.set('pb-hist-' + this.id, JSON.stringify(h.slice(-50)));
   }
   // ---- saved game --------------------------------------------------------------
-  get saved() { return J('pb-save-' + this.id, null); }
+  get saved() {
+    const s = J('pb-save-' + this.id, {});
+    return Number.isFinite(s.score) && Number.isInteger(s.ballNo) && s.ballNo >= 1 ? s : null;
+  }
   save(snap) { store.set('pb-save-' + this.id, JSON.stringify(snap)); }
   clearSave() { store.set('pb-save-' + this.id, ''); }
 }

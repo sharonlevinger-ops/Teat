@@ -14,7 +14,8 @@ export class Game {
     this.state = 'attract'; this.paused = false;
     this.time = 0; this.score = 0; this.ballNo = 0;
     this.assets = {};
-    this.highScore = +(store.get('pb-hi-' + table.id) || 0);
+    const hi = Number(store.get('pb-hi-' + table.id));
+    this.highScore = Number.isFinite(hi) && hi > 0 ? hi : 0;   // corrupted value -> 0
     this.fx = []; this.popups = []; this.shakeAmt = 0; this.flashColor = null; this.flashT = 0;
     this.freeze = 0; this.show = null;
     this.timers = [];
@@ -302,6 +303,9 @@ export class Game {
   // ---- main update -----------------------------------------------------------
   update(dt) {
     if (this.paused) return;
+    // below 30 fps the whole simulation (physics, timers, rides) slows down
+    // together, so ball save / combo windows stay in step with the ball
+    dt = Math.min(dt, 1 / 30);
     this.time += dt;
     const T = this.table, R = T.rules, inp = this.input, P = T.plunger;
 
@@ -352,7 +356,7 @@ export class Game {
     const frozen = this.freeze > 0;
     if (frozen) this.freeze -= dt;
     else {
-      this.world.step(Math.min(dt, 1 / 30));
+      this.world.step(dt);
       for (const b of this.balls) if (b.free) this.guardBall(b);
     }
 
@@ -508,6 +512,7 @@ export class Game {
     this.summary = { ball: this.ballNo, items, subtotal, mult, total, tilted: this.tilted, last, score: this.score };
     this.message(this.tilted ? ['TILT', 'NO BONUS'] : ['TOTAL BONUS', fmt(total)], 3, { prio: 8 });
     this._continued = false;
+    this.onBallEnd?.(this.summary);   // shell: the drained ball is consumed in the save slot
     if (this.onBallSummary) this.onBallSummary(this.summary);
     else this.after(2.2, () => this.continueBall());
   }
@@ -527,6 +532,8 @@ export class Game {
     // personal top-5 per table
     let top = [];
     try { top = JSON.parse(store.get('pb-top-' + id) || '[]'); } catch { top = []; }
+    if (!Array.isArray(top)) top = [];
+    top = top.filter((e) => e && Number.isFinite(e.s));
     const entry = { s: this.score, d: Date.now() };
     top.push(entry); top.sort((a, b) => b.s - a.s); top = top.slice(0, 5);
     this.rank = top.indexOf(entry) + 1;

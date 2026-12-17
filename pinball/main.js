@@ -420,6 +420,13 @@ tap($('btnResumeSaved'), () => { const s = progress.saved; if (!s) return; claim
 let saveT = 0;
 // another tab saved: keep this tab's "resume" button up to date
 window.addEventListener('storage', (e) => { if (e.key === 'pb-save-' + table.id && currentPanel() === 'startPanel') refreshResume(); });
+// a drained ball is consumed at once: reloading before the summary / game over
+// can no longer replay it (the save moves on to the next ball, or is cleared)
+game.onBallEnd = (sum) => {
+  if (!ownsSave() || game.practice) return;
+  if (sum.last) progress.clearSave();
+  else { progress.save({ ...game.snapshot(), ballNo: game.ballNo + 1 }); saveT = performance.now(); }
+};
 function autosave(now, force) {
   if (!ownsSave() || game.state !== 'play' || game.practice || game.tilted) return;
   if (!force && now - saveT < 5000) return;
@@ -618,6 +625,10 @@ function updateHud(now) {
 function layout() { drawHudFrame(); dmd.resize(); renderer.resize(); }
 let rz;
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(layout, 120); });
+// landscape on a phone covers the table with the "rotate" notice: pause the game behind it
+const landscapeMQ = matchMedia('(orientation: landscape) and (max-height: 500px)');
+const onOrient = () => { if (landscapeMQ.matches) pause(); };
+landscapeMQ.addEventListener?.('change', onOrient);
 showPanel('startPanel');
 game.assets = await loadAssets(table.assets);
 layout(); applyCam(false); refreshMenu(); renderChallenge();
