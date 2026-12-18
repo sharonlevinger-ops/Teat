@@ -65,7 +65,10 @@ function build(b) {
   b.post('postL', 107, 990, 5); b.post('postR', 569, 990, 5);
 
   // flippers (the art's ivory flippers with magenta trim)
-  const fl = { len: 66, r0: 12, r1: 8, rest: 0.5, up: -0.46, upSpeed: 33, downSpeed: 21, e: 0.4, aim: [0.95, 1.95] };
+  // len 70 (was 66, v1.5.1): the gap between the tips was over 3 ball widths (~2 on a standard table)
+  // and most balls were lost down the middle (73 was measured too: ~73 s/ball and a Storm every game,
+  // too easy); the sprite is scaled to match (FLIP_ART_LEN)
+  const fl = { len: 70, r0: 12, r1: 8, rest: 0.5, up: -0.46, upSpeed: 33, downSpeed: 21, e: 0.4, aim: [0.95, 1.95] };
   b.flipper('flipL', Object.assign({ x: 238, y: 1203, side: 'L' }, fl));
   b.flipper('flipR', Object.assign({ x: 458, y: 1203, side: 'R' }, fl));
 
@@ -706,12 +709,14 @@ function drawDynamic(ctx, g, t) {
 
 // flippers: sprites cut from the art, rotated around the pivot
 const FLIP_ART = { flipL: { x0: 214, y0: 1179 }, flipR: { x0: 373, y0: 1179 } };
+const FLIP_ART_LEN = 66;   // flipper length painted in the art; the sprite is scaled to the physics length
 function drawFlippers(ctx, g) {
   for (const f of g.flippers) {
     const img = g.assets[f.id], art = FLIP_ART[f.id];
     const rot = (f.angle - f.rest) * (f.side === 'L' ? 1 : -1);
     ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(rot);
     if (img) {
+      const k = f.len / FLIP_ART_LEN; ctx.scale(k, k);   // grow around the pivot
       ctx.globalAlpha = 0.45;
       ctx.drawImage(img, art.x0 - f.x + 2, art.y0 - f.y + 5);
       ctx.globalAlpha = 1;
