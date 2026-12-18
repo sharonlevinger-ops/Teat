@@ -1,3 +1,3 @@
 // Single source of the app version (shown in settings, sent in bug reports,
 // names the offline cache). Bump on every release.
-export const VERSION = '1.5.4';
+export const VERSION = '1.5.5';

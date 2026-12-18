@@ -409,11 +409,26 @@ async function testKickFeelAndSave(ctx) {
   await p.close();
 }
 
+async function testCenterPost(ctx) {
+  // v1.5.5: the Garden Post stops a ball falling straight down the middle; ball save is 15 s
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(() => {
+    const g = window.__pinball.game; g.paused = true;
+    const step = (n) => { for (let i = 0; i < n; i++) { g.paused = false; g.update(1 / 60); g.paused = true; } };
+    g.world.balls.slice().forEach((x) => g.world.removeBall(x));
+    const b = g.addBall(348, 1120, 0, 300); let minVy = 999;
+    for (let i = 0; i < 20; i++) { step(1); minVy = Math.min(minVy, b.vy); }
+    return { bounced: minVy < 0 || Math.abs(b.x - 348) > 15, save: g.table.rules.ballSaveSecs };
+  });
+  check('Garden Post: a ball falling straight down the middle is deflected; ball save 15 s', r.bounced && r.save === 15, r);
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest, testFlipperFeel, testKickFeelAndSave]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest, testFlipperFeel, testKickFeelAndSave, testCenterPost]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;

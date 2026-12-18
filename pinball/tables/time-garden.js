@@ -72,6 +72,10 @@ function build(b) {
   const fl = { len: 70, r0: 12, r1: 8, rest: 0.5, up: -0.46, upSpeed: 33, downSpeed: 21, e: 0.4, aim: [0.95, 1.95] };
   b.flipper('flipL', Object.assign({ x: 238, y: 1203, side: 'L' }, fl));
   b.flipper('flipR', Object.assign({ x: 458, y: 1203, side: 'R' }, fl));
+  // v1.5.5 Garden Post: a small golden post in the gap between the flipper tips (classic centre post).
+  // Most lost balls went straight down the middle; with it a casual player keeps a ball about
+  // 1.7x longer (measured 20 -> 35-45 s per ball together with the 15 s ball save).
+  if (CENTER_POST.on) b.post('gardenPost', CENTER_POST.x, CENTER_POST.y, CENTER_POST.r, { e: CENTER_POST.e });
 
   // slingshots (the butterfly-wing triangles): first edge is the rubber kicker
   b.sling('slingL', [182, 990], [230, 1112], [172, 1088]);
@@ -132,6 +136,7 @@ const LOCK_HITS = 2;            // hits on the watch that light TIME LOCK (v1.4.
 // to the left inlane and the path drops it onto a flipper, so the very next flip went straight back onto
 // a rail: 1 in 3 rail shots came right after another rail and runs of 3-5 in a row were common.
 // While resting, a ball that reaches an entrance passes under the rail into the garden.
+const CENTER_POST = { on: true, x: 348, y: 1232, r: 9, e: 0.45 };   // v1.5.5: centre post between the flippers
 const RAIL_REST = 3;              // v1.5.3: 4 -> 3 s (same effect on repeats, balls last a little longer)
 const COMBO_WINDOW = 9;           // Starlight Combo: the other rail within 9 s (was 5 s; the rails rest 3 s in between)
 const STORM_EVERY = 4;            // every 4th ball into the watch starts the Time Storm
@@ -148,7 +153,7 @@ const STORM_SPAWNS = [
 const RIVER_RGB = { starlight: '170,110,255', warp: '255,200,110', planet: '90,200,255', moon: '220,230,255', tour: '255,120,230', storm: '170,110,255' };
 
 const rules = {
-  ballSaveSecs: 10,
+  ballSaveSecs: 15,                // v1.5.5: 10 -> 15 s (half the lost balls went in the first seconds)
   tiltPerNudge: 34,
 
   init(g) {
@@ -675,6 +680,17 @@ function drawDynamic(ctx, g, t) {
       ctx.beginPath(); ctx.moveTo(s.ax, s.ay); ctx.lineTo(s.bx, s.by); ctx.stroke();
     }
   }
+  // Garden Post: a golden pin in the centre of the last vortex disc; glows when a ball is close
+  if (CENTER_POST.on) {
+    const P = CENTER_POST, near = g.balls.some((q) => Math.hypot(q.x - P.x, q.y - P.y) < P.r + 26);
+    glow(ctx, P.x, P.y, 26, '255,215,130', near ? 0.9 : 0.3 + 0.08 * Math.sin(t * 2));
+    ctx.save(); ctx.globalCompositeOperation = 'source-over';
+    const gr = ctx.createRadialGradient(P.x - 3, P.y - 3, 1, P.x, P.y, P.r);
+    gr.addColorStop(0, '#fff3c4'); gr.addColorStop(0.5, '#d9a845'); gr.addColorStop(1, '#6b4a14');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(P.x, P.y, P.r, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,25,5,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.restore();
+  }
   // multiplier vortex discs: reached = solid, next one pulses
   for (const [x, y, m] of VORTEX) {
     let a = g.mult >= m ? 0.8 + 0.15 * Math.sin(t * 3 + m) : 0.05;
@@ -810,7 +826,8 @@ export default {
     ['Garden Guardians', 'פגעו ב-4 הפסלים (שומרי הגן). כולם = GARDEN AWAKENED: ‏+1X למכפיל ומדליק מחדש Kickback ו-Angel Save.'],
     ['Multiplier', 'המכפיל עולה עד 5X (בזמן Time Storm הוא לא עולה): ירח מלא, שומרי הגן וכל 6 מסילות. עיגולי המערבולת בין הפליפרים מראים אותו. בונוס הגן בסוף הכדור מוכפל בו. ג׳קפוטים של מולטיבול (Time / Storm Jackpot) לא מוכפלים.'],
     ['Kickback / Angel Save', 'הירח השמאלי מחזיר כדור מה-outlane השמאלי כשנורית KICKBACK דולקת. ANGEL SAVE מחזיר כדור מה-outlane הימני כשהוא דולק (אחרי GARDEN AWAKENED).'],
-    ['Ball Save', 'ב-10 השניות הראשונות של כל כדור (ו-15 בתחילת Multiball) כדור שנופל חוזר. הנורית SAVE מימין מראה את הזמן.'],
+    ['Ball Save', 'ב-15 השניות הראשונות של כל כדור (ו-15 בתחילת Multiball) כדור שנופל חוזר. הנורית SAVE מימין מראה את הזמן.'],
+    ['Garden Post', 'עמוד זהב קטן בין שני הפליפרים חוסם חלק מהכדורים שנופלים באמצע ומחזיר אותם לפליפרים.'],
     ['Nudge / Tilt', 'החלקה כלפי מעלה מנערת את השולחן. מד ה-TILT בתצוגה מתמלא; בכתום מגיעה אזהרה, במלא – TILT: הפליפרים כבים ואין בונוס.'],
   ],
   // first time the player touches an element: what is it for? (key groups similar parts)
