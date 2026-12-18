@@ -1,3 +1,4 @@
+import type { BtcLink } from "@/lib/correlation";
 /**
  * Unified asset intelligence schema.
  * Every tracked asset (crypto / equity) and every sector card normalizes into AssetIntelPayload.
@@ -212,6 +213,8 @@ export interface AssetIntelPayload {
   /** Present only for asset_type === "sector". */
   constituents?: SectorConstituent[];
   benchmark: BenchmarkSeries | null;
+  /** Equities and sectors only: how closely daily moves followed Bitcoin over the last 90 days. */
+  btc_link?: BtcLink | null;
   /** Earliest available data point if history is shorter than requested (e.g. recent IPO). */
   history_note_he: string | null;
   data_sources: {

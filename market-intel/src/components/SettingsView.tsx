@@ -22,6 +22,7 @@ import {
   type SyncState,
 } from "@/lib/sync";
 import { APP_VERSION } from "@/lib/version";
+import { MyAlertsSection } from "./MyAlertsSection";
 import { Card, SectionTitle } from "./ui";
 
 export function SettingsView() {
@@ -32,6 +33,7 @@ export function SettingsView() {
       </h1>
       <div className="space-y-3">
         <PushSection />
+        <MyAlertsSection />
         <BackupSection />
         <UsageSection />
         <DataSection />

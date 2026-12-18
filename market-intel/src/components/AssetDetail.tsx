@@ -14,6 +14,7 @@ import { formatNumber, relativeTimeHe } from "@/lib/format";
 import { SESSION_LABEL_HE } from "@/lib/marketSession";
 import { evaluateNewsRules } from "@/lib/thresholdAlerts";
 import { BenchmarkChart } from "./BenchmarkChart";
+import { BtcLinkCard } from "./BtcLinkCard";
 import { CatalystsPanel } from "./CatalystsPanel";
 import { ChartAlertBar } from "./ChartAlertBar";
 import { DecisionJournalPanel } from "./DecisionJournalPanel";
@@ -208,6 +209,8 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
               <p className="mt-1 text-xs text-muted">כמה אחוזים כל אחד עלה או ירד מתחילת התקופה. ככה רואים אם הנכס עשה יותר טוב מהשוק.</p>
             </Card>
           ) : null}
+
+          {type !== "crypto" && data.btc_link ? <BtcLinkCard link={data.btc_link} /> : null}
 
           <TechnicalsPanel data={data} />
           <ScenariosPanel data={data} />

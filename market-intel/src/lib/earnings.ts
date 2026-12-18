@@ -118,10 +118,13 @@ async function loadEarnings(symbol: string): Promise<EarningsInfo> {
   const base: EarningsInfo = { ticker: symbol, name, next_date: null, date_basis: "none", time: "unknown", eps_forecast: null, last_report: null, applicable: true };
   if (isMockMode()) return { ...base, next_date: addDays(todayIso(), 20), date_basis: "vendor_estimate", eps_forecast: 0.42 };
 
+  /** Finnhub answered and knows the company, but has no report dates for it (e.g. a recent listing). */
+  let finnhubNoDates = false;
   if (finnhubConfigured()) {
     try {
       const fh = await loadFromFinnhub(symbol, base);
       if (fh) return fh;
+      finnhubNoDates = true;
     } catch (err) {
       console.error(`[earnings] finnhub failed for ${symbol}: ${(err as Error).message}; trying Nasdaq`);
     }
@@ -134,6 +137,8 @@ async function loadEarnings(symbol: string): Promise<EarningsInfo> {
   // ETFs (and unknown symbols) come back with data: null on both endpoints.
   if (!dateRes?.data && !surpriseRes?.data?.earningsSurpriseTable?.rows?.length) {
     if (dateRes && !dateRes.data) return { ...base, applicable: false };
+    // No date anywhere we can reach: say "no known date" rather than "source unavailable".
+    if (finnhubNoDates) return base;
     throw new Error(`earnings ${symbol}: nasdaq unavailable`);
   }
 

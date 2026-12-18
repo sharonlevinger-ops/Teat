@@ -29,6 +29,7 @@ export function EarningsView() {
   const { items, upcoming, loading, error, missing } = useEarnings(symbols);
   const held = new Set(Object.entries(positions).filter(([, p]) => p.units > 0).map(([k]) => k.split(":")[1]));
   const notApplicable = items.filter((i) => !i.applicable);
+  const noDate = items.filter((i) => i.applicable && !i.next_date);
 
   const groups: Array<{ title: string; rows: EarningsInfo[] }> = [
     { title: "בשבוע הקרוב", rows: upcoming.filter((i) => daysUntil(i.next_date!) <= 7) },
@@ -67,7 +68,7 @@ export function EarningsView() {
               מקור הדוחות לא זמין כרגע עבור <bdi className="num">{missing.join(", ")}</bdi>. ננסה שוב בעוד כמה דקות.
             </p>
           ) : null}
-          {!error && !loading && upcoming.length === 0 && missing.length === 0 ? (
+          {!error && !loading && upcoming.length === 0 && missing.length === 0 && noDate.length === 0 ? (
             <Card>
               <p className="text-sm">אין כרגע מועדי דוחות ידועים למניות שלך.</p>
             </Card>
@@ -84,6 +85,11 @@ export function EarningsView() {
               </section>
             ) : null,
           )}
+          {noDate.length ? (
+            <p className="text-xs text-muted">
+              אין עדיין תאריך דוח ידוע: <bdi className="num">{noDate.map((i) => i.ticker).join(", ")}</bdi>
+            </p>
+          ) : null}
           {notApplicable.length ? (
             <p className="text-xs text-muted">
               אין דוחות לקרנות סל: <bdi className="num">{notApplicable.map((i) => i.ticker).join(", ")}</bdi>
