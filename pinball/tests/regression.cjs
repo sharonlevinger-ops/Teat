@@ -70,18 +70,20 @@ async function testFps(ctx) {
   const r = await p.evaluate(() => {
     const g = window.__pinball.game, out = {};
     g.paused = true;   // stop the page loop; step by hand
+    const hs = g.hitStop; g.hitStop = () => {};   // hit-stop freezes are random per path: leave them out
     for (const fps of [20, 30, 60, 120]) {
       g.paused = false; g.freeze = 0;
       g.world.balls.slice().forEach((x) => g.world.removeBall(x)); g.world._acc = 0;
       g.addBall(330, 820, 120, -900);
       const t0 = g.time, w0 = g.world.time;
       for (let i = 0; i < fps; i++) g.update(1 / fps);
-      out[fps] = +((g.world.time - w0) / (g.time - t0)).toFixed(2);   // physics time per game time (hit-stop accounts for the gap below 1)
+      out[fps] = +((g.world.time - w0) / (g.time - t0)).toFixed(2);   // physics time per game time
       g.paused = true;
     }
+    g.hitStop = hs;
     return out;
   });
-  check('fps: physics and game timers stay in step at 20/30/60/120 fps', Object.values(r).every((x) => Math.abs(x - r[60]) <= 0.05), r);
+  check('fps: physics and game timers stay in step at 20/30/60/120 fps', Object.values(r).every((x) => Math.abs(x - 1) <= 0.03), r);
   await p.close();
 }
 
@@ -106,7 +108,7 @@ async function testTiltStorm(ctx) {
     const g = window.__pinball.game; g.onBallSummary = null;
     g.world.balls.slice().forEach((x) => g.world.removeBall(x));
     g.addBall(352, 760, 0, -600);                      // into the watch lid
-    g.vars.stormCount = 5;
+    g.vars.stormCount = 3;   // STORM_EVERY = 4: the next ball into the watch starts the storm
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (let i = 0; i < 40 && !g.vars.storm; i++) await sleep(50);
     const storm = g.vars.storm;
@@ -173,11 +175,28 @@ async function testNudgeSwipe(ctx) {
   await p.close();
 }
 
+async function testStormEvery4(ctx) {
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(async () => {
+    const g = window.__pinball.game, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), seen = [];
+    for (let k = 0; k < 4; k++) {
+      g.world.balls.slice().forEach((x) => g.world.removeBall(x));
+      g.addBall(352, 760, 0, -600);
+      for (let i = 0; i < 40 && g.vars.stormCount === k && !g.vars.storm; i++) await sleep(50);
+      seen.push(g.vars.storm ? 'storm' : g.vars.stormCount);
+      await sleep(1200);
+    }
+    return seen;
+  });
+  check('Time Storm starts on the 4th ball into the watch', JSON.stringify(r) === '[1,2,3,"storm"]', r);
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;

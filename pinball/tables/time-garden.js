@@ -119,7 +119,7 @@ const MOON_IDS = Object.keys(MOONS), GUARD_IDS = [...Object.keys(GUARDIANS), 'gL
 const WATCH_PT = { x: WATCH.x, y: WATCH.y };
 const MAX_MULT = 5;
 const LOCK_HITS = 3;
-const STORM_EVERY = 6;            // every 6th ball into the watch starts the Time Storm
+const STORM_EVERY = 4;            // every 4th ball into the watch starts the Time Storm
 const STORM_BALLS = 5;            // ...which throws in 5 extra balls
 const STORM_GLOW = 5;             // seconds the watch lid glows red -> blue -> green
 const STORM_RGB = ['255,60,70', '70,140,255', '60,255,120'];
@@ -542,11 +542,11 @@ function drawDynamic(ctx, g, t) {
     glow(ctx, WATCH.x, 650, 50, rgb, 1); glow(ctx, WATCH.x, 650, 34, rgb, 1);   // strong core: pure colour over the gold lid
     glow(ctx, WATCH.x, WATCH.y, 120, rgb, 0.35 * pulse);
   }
-  // storm progress: 6 small lamps under the lid, one per ball into the watch
+  // storm progress: 4 small lamps under the lid, one per ball into the watch
   for (let i = 0; i < STORM_EVERY; i++) {
     const on = v.storm ? Math.sin(t * 9 + i) > 0 : i < v.stormCount;
     const next = !v.storm && !v.multiball && i === v.stormCount;
-    glow(ctx, WATCH.x - 50 + i * 20, 712, on ? 10 : 7, STORM_RGB[i % 3], on ? 0.9 : next ? 0.25 + 0.25 * Math.sin(t * 6) : 0.1);
+    glow(ctx, WATCH.x - (STORM_EVERY - 1) * 10 + i * 20, 712, on ? 10 : 7, STORM_RGB[i % 3], on ? 0.9 : next ? 0.25 + 0.25 * Math.sin(t * 6) : 0.1);
   }
   // the blue cosmic river lights up while a combo is running: light flows downstream
   if (v.river && t < v.river.until) {
@@ -716,7 +716,7 @@ export default {
     ['Time Lock / Cosmic Multiball', '3 פגיעות בשעון הכיס מדליקות TIME LOCK. ירייה לתוך המכסה הפתוח של השעון נועלת כדור (500,000). הנעילה השלישית מפעילה COSMIC MULTIBALL עם 3 כדורים.'],
     ['Time Jackpot', 'בזמן Multiball כל כדור לשעון = TIME JACKPOT ‏(1,500,000+). כל מסילה במולטיבול מוסיפה 250,000 לג׳קפוט.'],
     ['Starlight Orbit / Garden Path', 'מסילת התיל הכסופה (כניסה משמאל, בתחתית המסילה): הכדור עולה בצד שמאל, עובר מעל העץ, יורד בצד ימין, חוצה את הגשר מול השעון ונוחת ב-inlane השמאלי. שביל האבן (כניסה מימין): מקיף את כדור הארץ, השעון ושבתאי ויוצא לכיוון הפליפר השמאלי.'],
-    ['Time Storm', 'כל כדור שנכנס לשעון מדליק נורה אחת מתוך 6 מתחת למכסה. בכדור השישי מתחילה סערה: המכסה זוהר 5 שניות באדום, בכחול ובירוק, ו-5 כדורים נכנסים למשחק ממקומות אקראיים. המולטיבול נמשך עד שנשאר כדור אחד. כל כדור לשעון בזמן הסערה = STORM JACKPOT ‏(2,500,000+).'],
+    ['Time Storm', 'כל כדור שנכנס לשעון מדליק נורה אחת מתוך 4 מתחת למכסה. בכדור הרביעי מתחילה סערה: המכסה זוהר 5 שניות באדום, בכחול ובירוק, ו-5 כדורים נכנסים למשחק ממקומות אקראיים. המולטיבול נמשך עד שנשאר כדור אחד. כל כדור לשעון בזמן הסערה = STORM JACKPOT ‏(2,500,000+).'],
     ['Starlight Combo', 'Orbit ← → Garden Path ברצף בתוך 5 שניות. החץ של המסלול הבא מהבהב COMBO. בזמן קומבו הנחל הכחול זוהר.'],
     ['קומבו מיוחדים (הנחל זוהר)', 'TIME WARP: יציאה מהשעון וישר למסילה בתוך 6 שניות (300,000). PLANET HOP: כדור הארץ ושבתאי בתוך 2.5 שניות (50,000). MOON RUN: שלושה ירחים שונים בתוך 2.5 שניות (100,000). GRAND TOUR: Orbit, Garden Path והשעון בתוך 12 שניות (1,000,000).'],
     ['Full Moon / Eclipse Jackpot', 'גלגלו מעל 6 מופעי הירח בקונסטלציה. ירח מלא = +1X למכפיל ומדליק ECLIPSE JACKPOT ‏(1,000,000+) בגביש שבראש עץ החיים.'],
