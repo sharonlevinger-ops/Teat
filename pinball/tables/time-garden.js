@@ -34,6 +34,7 @@ const STATUE_L = [[79, 700], [113, 742], [119, 790], [84, 832]];
 // the lower-right statue does the same on the right rail: it turns balls that
 // roll down the wall back toward the inlane instead of straight into the outlane
 const STATUE_R = [[LANE_X0, 805], [566, 832], [550, 870], [562, 912], [LANE_X0, 935]];
+const CENTER_POST = { on: true, x: 348, y: 1232, r: 9, e: 0.45 };   // v1.5.5: centre post between the flippers
 const VORTEX = [[352, 1118, 2], [300, 1168, 3], [398, 1168, 4], [350, 1245, 5]];   // multiplier lamps (the spiral discs)
 // the painted blue cosmic river (centre line, traced from the art): it lights up on combos
 const RIVER = [[410, 725], [400, 760], [410, 800], [440, 850], [462, 900], [445, 950], [395, 1000], [335, 1050], [292, 1100], [265, 1150], [262, 1200], [285, 1250]];
@@ -136,7 +137,6 @@ const LOCK_HITS = 2;            // hits on the watch that light TIME LOCK (v1.4.
 // to the left inlane and the path drops it onto a flipper, so the very next flip went straight back onto
 // a rail: 1 in 3 rail shots came right after another rail and runs of 3-5 in a row were common.
 // While resting, a ball that reaches an entrance passes under the rail into the garden.
-const CENTER_POST = { on: true, x: 348, y: 1232, r: 9, e: 0.45 };   // v1.5.5: centre post between the flippers
 const RAIL_REST = 3;              // v1.5.3: 4 -> 3 s (same effect on repeats, balls last a little longer)
 const COMBO_WINDOW = 9;           // Starlight Combo: the other rail within 9 s (was 5 s; the rails rest 3 s in between)
 const STORM_EVERY = 4;            // every 4th ball into the watch starts the Time Storm
