@@ -1,7 +1,7 @@
 // Offline support. Network-first so a new deploy is picked up as soon as the
 // phone is online; every successful same-origin GET is cached, and the cache
 // answers when the network is unavailable.
-const VERSION = '1.5.7';
+const VERSION = '1.5.8';
 const CACHE = 'pinball-' + VERSION;
 const CORE = ['./', './index.html', './main.js', './manifest.json', './css/pinball.css',
   './engine/artkit.js', './engine/assets.js', './engine/audio.js', './engine/builder.js', './engine/dmd.js', './engine/game.js',

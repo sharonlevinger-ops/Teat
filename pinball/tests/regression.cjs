@@ -436,11 +436,25 @@ async function testFlipperGap(ctx) {
   await p.close();
 }
 
+async function testNoComboRiver(ctx) {
+  // v1.5.8: a Starlight Combo or a special combo does not light the river; the Time Storm still does
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(() => {
+    const g = window.__pinball.game, v = g.vars, R = g.table.rules, b = g.balls[0] || g.addBall(300, 600, 0, 0);
+    const [orbit, path] = ['orbit', 'path'].map((id) => g.builder.ramps.find((q) => q.id === id));
+    R.rampComplete(g, orbit, b); R.rampComplete(g, path, b);
+    const combo = v.combo.n, river = v.river;
+    return { combo, river: river ? true : false };
+  });
+  check('combos: no river light', r.combo >= 1 && !r.river, r);
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest, testFlipperFeel, testKickFeelAndSave, testCenterPost, testFlipperGap]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest, testFlipperFeel, testKickFeelAndSave, testCenterPost, testFlipperGap, testNoComboRiver]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;

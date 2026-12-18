@@ -40,7 +40,7 @@ const STATUE_R = [[LANE_X0, 805], [566, 832], [550, 870], [562, 912], [LANE_X0, 
 // The inlane rails still end on top of each pivot (fTop). The art's pivots stay at 238/458 (FLIP_ART).
 const FLIP_X = { L: 250, R: 446 };
 const VORTEX = [[352, 1118, 2], [300, 1168, 3], [398, 1168, 4], [350, 1245, 5]];   // multiplier lamps (the spiral discs)
-// the painted blue cosmic river (centre line, traced from the art): it lights up on combos
+// the painted blue cosmic river (centre line, traced from the art): it lights up in the Time Storm
 const RIVER = [[410, 725], [400, 760], [410, 800], [440, 850], [462, 900], [445, 950], [395, 1000], [335, 1050], [292, 1100], [265, 1150], [262, 1200], [285, 1250]];
 
 // The two painted paths (traced from the art):
@@ -149,6 +149,8 @@ const STORM_SPAWNS = [
   { x: 150, y: 640, vx: 90, vy: 40 }, { x: 560, y: 650, vx: -90, vy: 40 }, { x: 360, y: 790, vx: 60, vy: -380 },
   { watch: true },
 ];
+// v1.5.8: combos no longer light the river (it distracted the player mid-play); the Time Storm still does
+const RIVER_ON_COMBO = false;
 // river light colours per combo
 const RIVER_RGB = { starlight: '170,110,255', warp: '255,200,110', planet: '90,200,255', moon: '220,230,255', tour: '255,120,230', storm: '170,110,255' };
 
@@ -295,7 +297,7 @@ const rules = {
       const c = g.addScore(250000 * v.combo.n);
       g.stats.maxCombo = Math.max(g.stats.maxCombo || 0, v.combo.n + 1);
       g.event('combo'); g.sfx.play('combo'); g.flash('#9fe8ff', 0.25); g.lightshow('combo', 1.3); g.haptic('medium');
-      riverGlow(g, 'starlight', 3.5);
+      if (RIVER_ON_COMBO) riverGlow(g, 'starlight', 3.5);
       g.popup(b.x, b.y - 40, 'STARLIGHT x' + (v.combo.n + 1), { color: '#9fe8ff', size: 26, life: 1.5 });
       g.message(['STARLIGHT COMBO x' + (v.combo.n + 1), fmt(c)], 2, { prio: 5, color: '#9fe8ff' });
     } else {
@@ -454,12 +456,12 @@ function eclipseJackpot(g, ball) {
   g.message(['ECLIPSE JACKPOT', fmt(pts)], 2.6, { blink: true, prio: 6, color: '#e8f0ff' });
 }
 
-// ---- combos that light the river ---------------------------------------------------
+// ---- special combos (they no longer light the river, v1.5.8) ---------------------------------------------------
 function riverGlow(g, kind, secs) { g.vars.river = { rgb: RIVER_RGB[kind] || RIVER_RGB.starlight, t0: g.time, until: g.time + secs }; }
 function comboAward(g, name, points, event, kind, b) {
   const pts = g.addScore(points, b);
   g.stat('combos'); g.event(event);
-  g.sfx.play('combo'); g.haptic('medium'); riverGlow(g, kind, 3);
+  g.sfx.play('combo'); g.haptic('medium'); if (RIVER_ON_COMBO) riverGlow(g, kind, 3);
   if (b) g.popup(b.x, b.y - 40, name + '!', { color: 'rgb(' + RIVER_RGB[kind] + ')', size: 20, life: 1.4 });
   g.message([name, fmt(pts)], 1.8, { prio: 5, color: 'rgb(' + RIVER_RGB[kind] + ')' });
 }
@@ -809,8 +811,8 @@ export default {
     ['Time Jackpot', 'בזמן Multiball כל כדור לשעון = TIME JACKPOT ‏(1,500,000+). כל מסילה במולטיבול מוסיפה 250,000 לג׳קפוט.'],
     ['Starlight Orbit / Garden Path', 'מסילת התיל הכסופה (כניסה משמאל, בתחתית המסילה): הכדור עולה בצד שמאל, עובר מעל העץ, יורד בצד ימין, חוצה את הגשר מול השעון ונוחת ב-inlane השמאלי. שביל האבן (כניסה מימין): מקיף את כדור הארץ, השעון ושבתאי ויוצא לכיוון הפליפר השמאלי.'],
     ['Time Storm', 'כל כדור שנכנס לשעון מדליק נורה אחת מתוך 4 מתחת למכסה. בכדור הרביעי מתחילה סערה: המכסה זוהר 5 שניות באדום, בכחול ובירוק, ו-5 כדורים נכנסים למשחק ממקומות אקראיים. המולטיבול נמשך עד שנשאר כדור אחד. כל כדור לשעון בזמן הסערה = STORM JACKPOT ‏(2,500,000+).'],
-    ['Starlight Combo', 'Orbit ← → Garden Path ברצף בתוך 9 שניות. החץ של המסלול הבא מהבהב COMBO. בזמן קומבו הנחל הכחול זוהר. אחרי כל מסילה שתי הכניסות נחות 3 שניות (פס כתום על הכניסה), כך שהכדור לא חוזר מיד למסילה. במולטיבול הן תמיד פתוחות.'],
-    ['קומבו מיוחדים (הנחל זוהר)', 'TIME WARP: יציאה מהשעון וישר למסילה בתוך 6 שניות (300,000). PLANET HOP: כדור הארץ ושבתאי בתוך 2.5 שניות (50,000). MOON RUN: שלושה ירחים שונים בתוך 2.5 שניות (100,000). GRAND TOUR: Orbit, Garden Path והשעון בתוך 12 שניות (1,000,000).'],
+    ['Starlight Combo', 'Orbit ← → Garden Path ברצף בתוך 9 שניות. החץ של המסלול הבא מהבהב COMBO. אחרי כל מסילה שתי הכניסות נחות 3 שניות (פס כתום על הכניסה), כך שהכדור לא חוזר מיד למסילה. במולטיבול הן תמיד פתוחות.'],
+    ['קומבו מיוחדים', 'TIME WARP: יציאה מהשעון וישר למסילה בתוך 6 שניות (300,000). PLANET HOP: כדור הארץ ושבתאי בתוך 2.5 שניות (50,000). MOON RUN: שלושה ירחים שונים בתוך 2.5 שניות (100,000). GRAND TOUR: Orbit, Garden Path והשעון בתוך 12 שניות (1,000,000).'],
     ['Full Moon / Eclipse Jackpot', 'גלגלו מעל 6 מופעי הירח בקונסטלציה. ירח מלא = +1X למכפיל ומדליק ECLIPSE JACKPOT ‏(1,000,000+) בגביש שבראש עץ החיים.'],
     ['Garden Guardians', 'פגעו ב-4 הפסלים (שומרי הגן). כולם = GARDEN AWAKENED: ‏+1X למכפיל ומדליק מחדש Kickback ו-Angel Save.'],
     ['Multiplier', 'המכפיל עולה עד 5X (בזמן Time Storm הוא לא עולה): ירח מלא, שומרי הגן וכל 6 מסילות. עיגולי המערבולת בין הפליפרים מראים אותו. בונוס הגן בסוף הכדור מוכפל בו. ג׳קפוטים של מולטיבול (Time / Storm Jackpot) לא מוכפלים.'],
