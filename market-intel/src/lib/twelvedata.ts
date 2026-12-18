@@ -1,13 +1,13 @@
 import "server-only";
 import type { Candle } from "@/types/assetIntel";
-import { fetchJson, UpstreamError } from "./http";
+import { UpstreamError } from "./http";
 import { isMockMode } from "./mock";
 
 /**
  * Twelve Data: an official, keyed market-data API meant for servers.
  * Used as the primary source of daily stock history (charts, score, floor/ceiling, volatility) when
  * TWELVEDATA_API_KEY is set; Nasdaq/Yahoo stay as fallbacks. Free tier: 8 calls/minute, 800/day.
- * The key is read on the server only and sent in a header, never in the URL.
+ * The key is read on the server only; it is sent in a header, with the query parameter as a fallback.
  */
 
 const TWELVEDATA = "https://api.twelvedata.com";
@@ -21,8 +21,28 @@ interface TdGlobals {
 }
 const g = globalThis as unknown as TdGlobals;
 
+/** The key as saved in Vercel, without stray spaces or line breaks from copy-paste. */
+const apiKey = (): string => (process.env.TWELVEDATA_API_KEY ?? "").trim();
+
 export function twelveDataConfigured(): boolean {
-  return !!process.env.TWELVEDATA_API_KEY && !isMockMode();
+  return !!apiKey() && !isMockMode();
+}
+
+/** Twelve Data reports errors as JSON { code, message, status: "error" }, sometimes with HTTP 200. */
+async function tdGet(url: string, headers: Record<string, string>): Promise<TdSeries> {
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: { Accept: "application/json", ...headers }, signal: AbortSignal.timeout(10_000), cache: "no-store" });
+  } catch (err) {
+    throw new UpstreamError(`network error: ${(err as Error).message}`, null, "twelvedata");
+  }
+  const body = (await res.json().catch(() => null)) as TdSeries | null;
+  if (!res.ok || !body || body.status === "error") {
+    const code = body?.code ?? res.status;
+    // The provider's own message (never the URL or the key) makes a wrong key easy to tell apart from a limit.
+    throw new UpstreamError(`HTTP ${res.status}${body?.message ? `: ${body.message.slice(0, 160)}` : ""}`, code, "twelvedata");
+  }
+  return body;
 }
 
 interface TdSeries {
@@ -34,7 +54,7 @@ interface TdSeries {
 
 /** Daily candles, oldest first (up to ~5 years). */
 export async function fetchTwelveDataDaily(symbol: string, days = 5 * 366): Promise<Candle[]> {
-  const key = process.env.TWELVEDATA_API_KEY;
+  const key = apiKey();
   if (!key) throw new UpstreamError("twelvedata: no API key", null, "twelvedata");
   const now = Date.now();
   if ((g.__tdBlockedUntil ?? 0) > now) throw new UpstreamError("twelvedata: backing off after rate limit", 429, "twelvedata");
@@ -47,16 +67,19 @@ export async function fetchTwelveDataDaily(symbol: string, days = 5 * 366): Prom
   const url = `${TWELVEDATA}/time_series?symbol=${encodeURIComponent(symbol)}&interval=1day&outputsize=${outputsize}&order=asc`;
   let d: TdSeries;
   try {
-    d = await fetchJson<TdSeries>(url, { timeoutMs: 10_000, headers: { Authorization: `apikey ${key}` } });
+    try {
+      d = await tdGet(url, { Authorization: `apikey ${key}` });
+    } catch (err) {
+      // If the header form is not accepted, use the documented query parameter instead (server-side only;
+      // the URL is never logged: errors carry only the provider's message).
+      if (!(err instanceof UpstreamError) || err.status !== 401) throw err;
+      d = await tdGet(`${url}&apikey=${encodeURIComponent(key)}`, {});
+    }
   } catch (err) {
     if (err instanceof UpstreamError && err.status === 429) g.__tdBlockedUntil = Date.now() + BACKOFF_MS;
     throw err;
   }
-  // Twelve Data reports errors (including rate limits) with HTTP 200 and status "error".
-  if (d.status === "error" || !Array.isArray(d.values)) {
-    if (d.code === 429) g.__tdBlockedUntil = Date.now() + BACKOFF_MS;
-    throw new UpstreamError(`twelvedata ${symbol}: ${d.message ?? "no data"}`, d.code ?? null, "twelvedata");
-  }
+  if (!Array.isArray(d.values)) throw new UpstreamError(`twelvedata ${symbol}: ${d.message ?? "no data"}`, d.code ?? null, "twelvedata");
   const candles: Candle[] = [];
   for (const v of d.values) {
     // Same convention as the Nasdaq history: the session open, 14:30 UTC.
