@@ -92,6 +92,12 @@ export class Sfx {
       // mechanical: solenoid thunk + metal clack
       case 'flip': this.noise(0.05, 0.4, 900 * r, 2); this.tone('square', 150 * r, 55, 0.06, 0.14); this.noise(0.02, 0.2, 4200, 4, 0.01); break;
       case 'flipDown': this.noise(0.04, 0.13, 600 * r, 2); break;
+      // flipper hits the ball: a short crack, brighter and louder for a stronger shot (k 0..1)
+      case 'flipHit': this.noise(0.025, 0.1 + 0.2 * k, (2600 + 1600 * k) * r, 3); this.tone('triangle', (420 + 380 * k) * r, 160, 0.05, 0.05 + 0.09 * k); break;
+      // ball caught on a held flipper: soft low thud
+      case 'thud': this.noise(0.06, 0.08 + 0.12 * k, 320 * r, 1, 0, 'lowpass'); this.tone('sine', 95 * r, 50, 0.08, 0.06 + 0.08 * k); break;
+      // the rails reopen: two soft chimes
+      case 'railOpen': this.tone('sine', 1320, 1320, 0.09, 0.05 * k); this.tone('sine', 1760, 1760, 0.12, 0.05 * k, 0.07); break;
       case 'wall': this.noise(0.03, Math.min(0.28, 0.05 + k * 0.1), 2400 * r, 3); break;
       case 'metal': this.tone('triangle', 1900 * r, 1500, 0.08, 0.06 + Math.min(0.1, k * 0.08)); this.noise(0.03, 0.1, 5000, 5); break;
       case 'bumper': this.tone('sawtooth', 330 * r, 90, 0.14, 0.22); this.noise(0.08, 0.28, 1200, 1.5); this.tone('sine', 60, 40, 0.12, 0.25); break;

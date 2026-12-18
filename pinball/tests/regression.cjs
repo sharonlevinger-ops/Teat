@@ -329,7 +329,7 @@ async function testWatchRules(ctx) {
 }
 
 async function testRailRest(ctx) {
-  // v1.5.2: after a rail (Orbit / Garden Path) both entrances rest 4 s in single-ball play, so the next
+  // v1.5.2: after a rail (Orbit / Garden Path) both entrances rest (3 s since v1.5.3) in single-ball play, so the next
   // flip cannot go straight back onto a rail; a shot right at the orbit then passes under it. Multiball: always open.
   const { p } = await fresh(ctx); await start(p);
   const r = await p.evaluate(() => {
@@ -340,13 +340,41 @@ async function testRailRest(ctx) {
     const before = fire();
     const b = g.addBall(300, 600, 0, 0); g.table.rules.rampComplete(g, orbit, b); step(1);
     const closed = g.builder.ramps.every((q) => q.enabled === false), during = fire();
-    step(Math.round(4.2 * 60)); const reopened = g.builder.ramps.every((q) => q.enabled !== false), after = fire();
+    step(Math.round(1.9 * 60)); const still = g.builder.ramps.every((q) => q.enabled === false);
+    step(Math.round(1.0 * 60)); const reopened = g.builder.ramps.every((q) => q.enabled !== false), after = fire();
     v.multiball = true; g.addBall(300, 600, 0, 0); g.addBall(320, 600, 0, 0); g.table.rules.rampComplete(g, orbit, g.balls[0]); step(1);
     const mbOpen = g.builder.ramps.every((q) => q.enabled !== false); v.multiball = false;
-    return { before, closed, during, reopened, after, mbOpen };
+    return { before, closed, during, still, reopened, after, mbOpen };
   });
-  check('rail rest: after a rail both entrances close, a shot passes under, they reopen after 4 s', r.before && r.closed && !r.during && r.reopened && r.after, r);
+  check('rail rest: after a rail both entrances close, a shot passes under, they reopen after 3 s', r.before && r.closed && !r.during && r.still && r.reopened && r.after, r);
   check('rail rest: multiball keeps the rails open', r.mbOpen, r);
+  await p.close();
+}
+
+async function testFlipperFeel(ctx) {
+  // v1.5.3: a strong flipper shot gives sound, sparks, flipper glow, haptic and hit-stop; a weak one is quiet; a catch thuds
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(() => {
+    const g = window.__pinball.game; g.paused = true;
+    const step = (n) => { for (let i = 0; i < n; i++) { g.paused = false; g.update(1 / 60); g.paused = true; } };
+    const snd = []; const op = g.sfx.play.bind(g.sfx); g.sfx.play = (n, k) => { snd.push(n); return op(n, k); };
+    const hap = []; g.haptic = (k) => hap.push(k); let stops = 0; const oh = g.hitStop.bind(g); g.hitStop = (s) => { stops++; return oh(s); };
+    const f = g.flippers.find((q) => q.side === 'L'), inp = window.__pinball.input;
+    const shot = (vy) => {
+      g.world.balls.slice().forEach((x) => g.world.removeBall(x)); snd.length = 0; hap.length = 0; stops = 0; inp.left = false; step(20);
+      const fx0 = g.fx.length; const b = g.addBall(f.x + 45, f.y - 30, 0, vy); step(2); inp.left = true; let glow = 0;
+      for (let i = 0; i < 12; i++) { step(1); glow = Math.max(glow, f.hitGlow || 0); }
+      inp.left = false; const out = { sp: Math.round(Math.hypot(b.vx, b.vy)), sound: snd.includes('flipHit'), sparks: g.fx.length - fx0, glow: +glow.toFixed(2), hap: hap.join(), stops };
+      g.world.balls.slice().forEach((x) => g.world.removeBall(x)); return out;
+    };
+    const strong = shot(100);
+    // catch: ball dropped onto the held flipper
+    g.world.balls.slice().forEach((x) => g.world.removeBall(x)); inp.left = true; step(10); snd.length = 0;
+    g.addBall(f.x + 40, f.y - 70, 0, 450); step(30); const thud = snd.includes('thud'); inp.left = false;
+    return { strong, thud };
+  });
+  check('flipper feel: a strong shot gets sound, sparks, glow, haptic and hit-stop', r.strong.sound && r.strong.sparks >= 3 && r.strong.sparks <= 10 && r.strong.glow > 0.5 && r.strong.hap.length > 0 && (r.strong.sp < 1500 || r.strong.stops === 1), r.strong);
+  check('flipper feel: a ball caught on a held flipper thuds', r.thud, r);
   await p.close();
 }
 
@@ -354,7 +382,7 @@ async function testRailRest(ctx) {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest, testFlipperFeel]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;

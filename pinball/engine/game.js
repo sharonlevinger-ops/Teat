@@ -5,7 +5,7 @@
 import { World, Ball, pointAt, clamp } from './physics.js';
 import { TableBuilder } from './builder.js';
 import { store } from './store.js';
-import { DEBUG } from './config.js';
+import { DEBUG, FEEL } from './config.js';
 
 const fmt = (n) => n.toLocaleString('en-US');
 
@@ -161,6 +161,34 @@ export class Game {
   // table-wide light show; the table art reads g.show { name, t0, until }
   lightshow(name, secs = 2) { this.show = { name, t0: this.time, until: this.time + secs }; }
   haptic(kind) { this.haptics?.pulse(kind); }
+  // flipper impact feedback (FEEL.flipperHit in config.js): sound, sparks, glow, haptic,
+  // and for strong / huge shots hit-stop, a tiny shake and a bright trail. Scaled by exit speed.
+  flipperFeel(dt) {
+    const F = FEEL.flipperHit;
+    for (const f of this.flippers) if (f.hitGlow > 0) f.hitGlow = Math.max(0, f.hitGlow - dt * 1000 / F.glow.ms);
+    const h = this._flipHit;
+    if (!h || this.world.time - h.t < F.delayMs / 1000) return;
+    this._flipHit = null;
+    const b = h.b, sp = Math.hypot(b.vx, b.vy);
+    if (b.dead || sp < F.minSpeed || b.vy > 0) return;
+    const k = clamp((sp - F.minSpeed) / (F.hugeSpeed - F.minSpeed), 0, 1);
+    if (F.sound.on) this.sfx.play('flipHit', k * F.sound.volume);
+    if (F.sparks.on && this.fx.length < 260) {
+      const n = Math.min(F.sparks.cap, Math.round((F.sparks.min + (F.sparks.max - F.sparks.min) * k) * (this.reduceFx ? 0.5 : 1)));
+      const dir = Math.atan2(b.vy, b.vx);
+      for (let i = 0; i < n; i++) {
+        const a = dir + (Math.random() - 0.5) * 1.2, s = F.sparks.speed * (0.5 + Math.random()) * (0.7 + 0.6 * k);
+        this.fx.push({ x: h.x, y: h.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.2 + Math.random() * 0.2, age: 0, color: F.sparks.color, size: 1.2 + Math.random() * 1.8 });
+      }
+    }
+    if (F.glow.on) { h.f.hitGlow = 1; h.f.hitGlowK = (0.4 + 0.6 * k) * F.glow.intensity * (this.reduceFx ? 0.4 : 1); }
+    if (F.haptic.on) this.haptic(sp >= F.strongSpeed ? 'medium' : 'light');
+    if (sp >= F.strongSpeed && F.hitStop.on && this.time - (this._lastFlipStop ?? -9) > F.hitStop.cooldownMs / 1000) { this._lastFlipStop = this.time; this.hitStop(F.hitStop.ms / 1000); }
+    if (sp >= F.hugeSpeed) {
+      if (F.shake.on) this.shake(F.shake.px);
+      if (F.trail.on) b.trailUntil = this.time + F.trail.ms / 1000;
+    }
+  }
   sparks(x, y, color, n = 10, speed = 260) {
     if (this.fx.length > 260) n = Math.min(n, 4);
     for (let i = 0; i < n; i++) {
@@ -225,7 +253,13 @@ export class Game {
       case 'wall': case 'gate': case 'post': case 'plunger':
         if (speed > 220) this.sfx.play(o.metal ? 'metal' : 'wall', speed / 1500);
         return;
-      case 'flipper': if (speed > 500) this.sfx.play('wall', speed / 2500); return;
+      case 'flipper': {
+        const moving = Math.abs(o.omega) > 2;
+        if (moving && FEEL.flipperHit.on) this._flipHit = { b, f: o, t: now, x: b.x, y: b.y };   // effects in flipperFeel()
+        else if (!moving && o.pressed && FEEL.cradle.on && speed > FEEL.cradle.minImpact) this.sfx.play('thud', Math.min(1, speed / 900) * FEEL.cradle.volume);
+        else if (speed > 500) this.sfx.play('wall', speed / 2500);
+        return;
+      }
       case 'bumper': o.flash = 1; this.sfx.play('bumper'); this.sparks(b.x, b.y, '#d8ff4a', 8); this.shake(3); this.haptic('light'); break;
       case 'sling': o.flash = 1; this.sfx.play('sling'); this.shake(2); this.haptic('light'); break;
       case 'drop':
@@ -378,6 +412,7 @@ export class Game {
       this.world.step(dt);
       for (const b of this.balls) if (b.free) this.guardBall(b);
     }
+    this.flipperFeel(dt);
 
     // rides (wire ramps)
     for (const b of this.balls) {

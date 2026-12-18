@@ -3,3 +3,30 @@
 // entry cone), ball velocity vectors, FPS, game state and the last ramp entry
 // (angle to the mouth's axis, accepted or rejected).
 export const DEBUG = false;
+
+// Game feel ("juice") settings, v1.5.3. Every effect has its own on/off switch and
+// intensity, so it can be tuned without touching the code. Speeds are in table
+// units per second (the ball leaves a strong flip at roughly 1500-2500).
+// The "reduced effects" setting (game.reduceFx) turns off the screen shake,
+// halves the sparks and dims the flipper glow.
+export const FEEL = {
+  // the moment a swinging flipper bats the ball
+  flipperHit: {
+    on: true,
+    delayMs: 20,          // effects fire 20 ms after first contact, when the ball has its real exit speed
+    minSpeed: 600,        // weaker shots get no impact effects
+    strongSpeed: 1500,    // from here: hit-stop and a "medium" haptic
+    hugeSpeed: 2100,      // from here: a tiny screen shake and a bright ball trail
+    sound: { on: true, volume: 1 },                                   // 'flipHit': pitch and volume follow the shot strength
+    sparks: { on: true, min: 3, max: 8, cap: 10, speed: 220, color: '#ffe9b8' },   // burst at the contact point, along the shot
+    hitStop: { on: true, ms: 30, cooldownMs: 300 },                   // strong hits only; never two in a row
+    haptic: { on: true },                                             // light (medium for strong hits); iOS may only buzz on the press
+    glow: { on: true, intensity: 0.55, ms: 110 },                     // the flipper lights up briefly
+    shake: { on: true, px: 1.5 },                                     // huge hits only; off with reduced effects
+    trail: { on: true, ms: 250 },                                     // huge hits only
+  },
+  // a ball caught on a raised (held) flipper
+  cradle: { on: true, minImpact: 260, volume: 1 },
+  // the rails reopening after the rail rest (Time Garden)
+  railOpen: { on: true, volume: 1 },
+};

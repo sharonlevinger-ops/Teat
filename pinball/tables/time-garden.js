@@ -6,6 +6,7 @@
 // ============================================================================
 
 import { glow, arrow, pill, centroid } from '../engine/artkit.js';
+import { FEEL } from '../engine/config.js';
 
 const W = 704, TOP = 262, BOTTOM = 1392;   // visible part of the image (below the painted HUD)
 const CX = 348;                             // centre between the flippers
@@ -131,8 +132,8 @@ const LOCK_HITS = 2;            // hits on the watch that light TIME LOCK (v1.4.
 // to the left inlane and the path drops it onto a flipper, so the very next flip went straight back onto
 // a rail: 1 in 3 rail shots came right after another rail and runs of 3-5 in a row were common.
 // While resting, a ball that reaches an entrance passes under the rail into the garden.
-const RAIL_REST = 4;
-const COMBO_WINDOW = 9;           // Starlight Combo: the other rail within 9 s (was 5 s; the rails rest 4 s in between)
+const RAIL_REST = 3;              // v1.5.3: 4 -> 3 s (same effect on repeats, balls last a little longer)
+const COMBO_WINDOW = 9;           // Starlight Combo: the other rail within 9 s (was 5 s; the rails rest 3 s in between)
 const STORM_EVERY = 4;            // every 4th ball into the watch starts the Time Storm
 const STORM_BALLS = 5;            // ...which throws in 5 extra balls
 const STORM_GLOW = 5;             // seconds the watch lid glows red -> blue -> green
@@ -182,10 +183,12 @@ const rules = {
     if (v.comboLit && g.time - v.combo.t > COMBO_WINDOW) v.comboLit = null;
     // rail rest: entrances closed for a few seconds after a rail, never during multiball
     const closed = railsResting(g);
+    let reopened = false;
     for (const r of g.builder.ramps) {
-      if (r.enabled === false && !closed) r.flash = 1;   // reopened: the entrance blinks once
+      if (r.enabled === false && !closed) { r.flash = 1; reopened = true; }   // reopened: the entrance blinks once
       r.enabled = !closed;
     }
+    if (reopened && FEEL.railOpen.on && g.state === 'play') g.sfx.play('railOpen', FEEL.railOpen.volume);
     v.hands += (v.handsTo - v.hands) * Math.min(1, dt * 6);   // clock hands glide to the new hour
   },
 
@@ -746,6 +749,11 @@ function drawFlippers(ctx, g) {
       ctx.drawImage(img, art.x0 - f.x + 2, art.y0 - f.y + 5);
       ctx.globalAlpha = 1;
       ctx.drawImage(img, art.x0 - f.x, art.y0 - f.y);
+      if (f.hitGlow > 0) {   // FEEL.flipperHit.glow: the flipper lights up when it bats the ball
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = f.hitGlow * (f.hitGlowK || 0.5);
+        ctx.drawImage(img, art.x0 - f.x, art.y0 - f.y);
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      }
     } else { ctx.fillStyle = '#eee'; ctx.fillRect(0, -6, f.len * (f.side === 'L' ? 1 : -1), 12); }
     ctx.restore();
   }
@@ -793,7 +801,7 @@ export default {
     ['Time Jackpot', 'בזמן Multiball כל כדור לשעון = TIME JACKPOT ‏(1,500,000+). כל מסילה במולטיבול מוסיפה 250,000 לג׳קפוט.'],
     ['Starlight Orbit / Garden Path', 'מסילת התיל הכסופה (כניסה משמאל, בתחתית המסילה): הכדור עולה בצד שמאל, עובר מעל העץ, יורד בצד ימין, חוצה את הגשר מול השעון ונוחת ב-inlane השמאלי. שביל האבן (כניסה מימין): מקיף את כדור הארץ, השעון ושבתאי ויוצא לכיוון הפליפר השמאלי.'],
     ['Time Storm', 'כל כדור שנכנס לשעון מדליק נורה אחת מתוך 4 מתחת למכסה. בכדור הרביעי מתחילה סערה: המכסה זוהר 5 שניות באדום, בכחול ובירוק, ו-5 כדורים נכנסים למשחק ממקומות אקראיים. המולטיבול נמשך עד שנשאר כדור אחד. כל כדור לשעון בזמן הסערה = STORM JACKPOT ‏(2,500,000+).'],
-    ['Starlight Combo', 'Orbit ← → Garden Path ברצף בתוך 9 שניות. החץ של המסלול הבא מהבהב COMBO. בזמן קומבו הנחל הכחול זוהר. אחרי כל מסילה שתי הכניסות נחות 4 שניות (פס כתום על הכניסה), כך שהכדור לא חוזר מיד למסילה. במולטיבול הן תמיד פתוחות.'],
+    ['Starlight Combo', 'Orbit ← → Garden Path ברצף בתוך 9 שניות. החץ של המסלול הבא מהבהב COMBO. בזמן קומבו הנחל הכחול זוהר. אחרי כל מסילה שתי הכניסות נחות 3 שניות (פס כתום על הכניסה), כך שהכדור לא חוזר מיד למסילה. במולטיבול הן תמיד פתוחות.'],
     ['קומבו מיוחדים (הנחל זוהר)', 'TIME WARP: יציאה מהשעון וישר למסילה בתוך 6 שניות (300,000). PLANET HOP: כדור הארץ ושבתאי בתוך 2.5 שניות (50,000). MOON RUN: שלושה ירחים שונים בתוך 2.5 שניות (100,000). GRAND TOUR: Orbit, Garden Path והשעון בתוך 12 שניות (1,000,000).'],
     ['Full Moon / Eclipse Jackpot', 'גלגלו מעל 6 מופעי הירח בקונסטלציה. ירח מלא = +1X למכפיל ומדליק ECLIPSE JACKPOT ‏(1,000,000+) בגביש שבראש עץ החיים.'],
     ['Garden Guardians', 'פגעו ב-4 הפסלים (שומרי הגן). כולם = GARDEN AWAKENED: ‏+1X למכפיל ומדליק מחדש Kickback ו-Angel Save.'],
