@@ -34,6 +34,11 @@ const STATUE_L = [[79, 700], [113, 742], [119, 790], [84, 832]];
 // the lower-right statue does the same on the right rail: it turns balls that
 // roll down the wall back toward the inlane instead of straight into the outlane
 const STATUE_R = [[LANE_X0, 805], [566, 832], [550, 870], [562, 912], [LANE_X0, 935]];
+// flipper pivots. v1.5.7: 238/458 -> 250/446 (12 px closer each). The gap between the tips was almost
+// 3 ball widths (a standard table has about 2) and nearly every lost ball went down the middle.
+// Measured: casual player 25-28 -> 31 s per ball, aiming player 33 -> 45 s, no stuck balls.
+// The inlane rails still end on top of each pivot (fTop). The art's pivots stay at 238/458 (FLIP_ART).
+const FLIP_X = { L: 250, R: 446 };
 const VORTEX = [[352, 1118, 2], [300, 1168, 3], [398, 1168, 4], [350, 1245, 5]];   // multiplier lamps (the spiral discs)
 // the painted blue cosmic river (centre line, traced from the art): it lights up on combos
 const RIVER = [[410, 725], [400, 760], [410, 800], [440, 850], [462, 900], [445, 950], [395, 1000], [335, 1050], [292, 1100], [265, 1150], [262, 1200], [285, 1250]];
@@ -61,8 +66,8 @@ function build(b) {
   // the flipper at rest), so a ball leaves the inlane straight onto the flipper
   // with no step or notch to catch on.
   const fTop = (x, side) => { const n = side === 'L' ? [0.479, -0.878] : [-0.479, -0.878]; return [x + n[0] * 13, 1203 + n[1] * 13]; };
-  b.wall([[107, 990], [107, 1122], fTop(238, 'L')], { style: 'none', e: 0.2, f: 0.005, metal: true });
-  b.wall([[569, 990], [569, 1122], fTop(458, 'R')], { style: 'none', e: 0.2, f: 0.005, metal: true });
+  b.wall([[107, 990], [107, 1122], fTop(FLIP_X.L, 'L')], { style: 'none', e: 0.2, f: 0.005, metal: true });
+  b.wall([[569, 990], [569, 1122], fTop(FLIP_X.R, 'R')], { style: 'none', e: 0.2, f: 0.005, metal: true });
   b.post('postL', 107, 990, 5); b.post('postR', 569, 990, 5);
 
   // flippers (the art's ivory flippers with magenta trim)
@@ -70,8 +75,8 @@ function build(b) {
   // and most balls were lost down the middle (73 was measured too: ~73 s/ball and a Storm every game,
   // too easy); the sprite is scaled to match (FLIP_ART_LEN)
   const fl = { len: 70, r0: 12, r1: 8, rest: 0.5, up: -0.46, upSpeed: 33, downSpeed: 21, e: 0.4, aim: [0.95, 1.95] };
-  b.flipper('flipL', Object.assign({ x: 238, y: 1203, side: 'L' }, fl));
-  b.flipper('flipR', Object.assign({ x: 458, y: 1203, side: 'R' }, fl));
+  b.flipper('flipL', Object.assign({ x: FLIP_X.L, y: 1203, side: 'L' }, fl));
+  b.flipper('flipR', Object.assign({ x: FLIP_X.R, y: 1203, side: 'R' }, fl));
 
   // slingshots (the butterfly-wing triangles): first edge is the rubber kicker
   b.sling('slingL', [182, 990], [230, 1112], [172, 1088]);
@@ -739,7 +744,7 @@ function drawDynamic(ctx, g, t) {
 }
 
 // flippers: sprites cut from the art, rotated around the pivot
-const FLIP_ART = { flipL: { x0: 214, y0: 1179 }, flipR: { x0: 373, y0: 1179 } };
+const FLIP_ART = { flipL: { x0: 214, y0: 1179, px: 238 }, flipR: { x0: 373, y0: 1179, px: 458 } };   // px: the pivot in the art
 const FLIP_ART_LEN = 66;   // flipper length painted in the art; the sprite is scaled to the physics length
 function drawFlippers(ctx, g) {
   for (const f of g.flippers) {
@@ -749,12 +754,12 @@ function drawFlippers(ctx, g) {
     if (img) {
       const k = f.len / FLIP_ART_LEN; ctx.scale(k, k);   // grow around the pivot
       ctx.globalAlpha = 0.45;
-      ctx.drawImage(img, art.x0 - f.x + 2, art.y0 - f.y + 5);
+      ctx.drawImage(img, art.x0 - art.px + 2, art.y0 - f.y + 5);   // the sprite follows the physics pivot
       ctx.globalAlpha = 1;
-      ctx.drawImage(img, art.x0 - f.x, art.y0 - f.y);
+      ctx.drawImage(img, art.x0 - art.px, art.y0 - f.y);
       if (f.hitGlow > 0) {   // FEEL.flipperHit.glow: the flipper lights up when it bats the ball
         ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = f.hitGlow * (f.hitGlowK || 0.5);
-        ctx.drawImage(img, art.x0 - f.x, art.y0 - f.y);
+        ctx.drawImage(img, art.x0 - art.px, art.y0 - f.y);
         ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
       }
     } else { ctx.fillStyle = '#eee'; ctx.fillRect(0, -6, f.len * (f.side === 'L' ? 1 : -1), 12); }

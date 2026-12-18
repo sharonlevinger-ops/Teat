@@ -424,11 +424,23 @@ async function testCenterPost(ctx) {
   await p.close();
 }
 
+async function testFlipperGap(ctx) {
+  // v1.5.7: flipper pivots 12 px closer (250 / 446): the tip-to-tip opening is about 2 ball widths
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(() => {
+    const g = window.__pinball.game, [L, R] = ['L', 'R'].map((s) => g.flippers.find((f) => f.side === s));
+    const tipL = L.tip(L.rest), tipR = R.tip(R.rest), open = (tipR[0] - tipL[0]) - L.r1 - R.r1, d = g.balls[0]?.r * 2 || 28;
+    return { pivots: [L.x, R.x], open: Math.round(open), balls: +(open / d).toFixed(2) };
+  });
+  check('flipper gap: pivots 250/446, opening about 2 ball widths', r.pivots[0] === 250 && r.pivots[1] === 446 && r.balls > 1.8 && r.balls < 2.3, r);
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest, testFlipperFeel, testKickFeelAndSave, testCenterPost]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest, testFlipperFeel, testKickFeelAndSave, testCenterPost, testFlipperGap]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;
