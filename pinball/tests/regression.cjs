@@ -1,4 +1,4 @@
-// Regression suite for the QA findings (v1.4.1 / v1.4.2). Run from the pinball folder:
+// Regression suite for the QA findings and table fixes (v1.4.1 - v1.4.8). Run from the pinball folder:
 //   NODE_PATH=$(npm root -g) node tests/regression.cjs
 // Starts its own static server, drives the game with Playwright (iPhone 14)
 // and exits non-zero if any check fails.
@@ -214,7 +214,7 @@ async function testPathShare(ctx) {
     }
     return out;
   });
-  check('stone path: reachable but not most flipper shots (<= 15%)', (r.path || 0) >= 3 && (r.path || 0) <= 10, r);
+  check('stone path: reachable but not most flipper shots (<= 15%)', (r.path || 0) >= 2 && (r.path || 0) <= 10, r);
   await p.close();
 }
 
@@ -270,11 +270,41 @@ async function testKickbacks(ctx) {
   await p.close();
 }
 
+async function testRightFlipperPath(ctx) {
+  // live flips on the right flipper (balls arriving from the inlane and from above, flipped at a
+  // random point along the flipper): the stone path must not take most of them (it took 39/240
+  // shots = 89% of the shots that reached a ramp or the watch before v1.4.8)
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(() => {
+    let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const g = window.__pinball.game, inp = window.__pinball.input; g.paused = true; g.hitStop = () => {};
+    const f = g.flippers.find((q) => q.side === 'R'), out = {};
+    for (let k = 0; k < 240; k++) {
+      g.paused = false; g.state = 'play'; g.tilted = false; g.timers = []; g.pending = 0;
+      g.world.balls.slice().forEach((x) => g.world.removeBall(x)); inp.left = inp.right = false;
+      const ball = k % 3 === 0 ? g.addBall(546, 1050, 0, 150) : g.addBall(f.x - (-60 + rnd() * 140), 880 + rnd() * 80, (rnd() - 0.5) * 300, 150 + rnd() * 350);
+      const u = 0.1 + rnd() * 0.9, trigX = f.x - Math.cos(0.5) * f.len * u;
+      let flipped = false, ff = 0, res = null;
+      for (let i = 0; i < 240; i++) {
+        if (!flipped && ball.y > f.y - 60 && Math.abs(ball.x - f.x) < f.len + 10 && ball.x <= trigX) { flipped = true; inp.right = true; }
+        if (flipped && ++ff === 15) inp.right = false;
+        g.update(1 / 60);
+        if (ball.ride) { res = ball.ride.ramp.id; break; } if (ball.held) { res = 'scoop'; break; } if (ball.dead) break;
+      }
+      if (res) out[res] = (out[res] || 0) + 1;
+      g.paused = true;
+    }
+    inp.right = false; return out;
+  });
+  check('right flipper: the stone path no longer takes most live shots (<= 25 of 240)', (r.path || 0) <= 25 && (r.path || 0) >= 5, r);
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;

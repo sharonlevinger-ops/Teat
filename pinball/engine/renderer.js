@@ -1,3 +1,5 @@
+import { DEBUG } from './config.js';
+
 // Canvas renderer + camera. Draws generic pieces (balls, trails, flippers,
 // particles, score popups) and delegates all table artwork to table.art.
 // Camera modes:
@@ -135,6 +137,38 @@ export class Renderer {
     return { ox: (this.vw - T.width * s) / 2, oy, s, sY };
   }
 
+  // DEBUG overlay (engine/config.js): ramp mouths with axis + entry cone, ball velocity
+  // vectors, and a text box with FPS, state, balls and the last ramp entry angle
+  drawDebug(ctx, g, dt) {
+    this._fps = (this._fps || 60) * 0.95 + (dt > 0 ? 1 / dt : 60) * 0.05;
+    ctx.save(); ctx.lineWidth = 2; ctx.font = '14px monospace'; ctx.textAlign = 'center';
+    for (const r of g.builder.ramps) {
+      const s = r.sensor, mx = (s.ax + s.bx) / 2, my = (s.ay + s.by) / 2, L = 90;
+      ctx.strokeStyle = '#00ff88'; ctx.beginPath(); ctx.moveTo(s.ax, s.ay); ctx.lineTo(s.bx, s.by); ctx.stroke();
+      ctx.strokeStyle = '#ffee00'; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx - r.dir[0] * L, my - r.dir[1] * L); ctx.stroke();
+      if (r.entryCone) {
+        ctx.strokeStyle = 'rgba(255,238,0,0.5)'; ctx.setLineDash([6, 6]);
+        for (const sg of [1, -1]) {
+          const a = Math.atan2(r.dir[1], r.dir[0]) + sg * r.entryCone;
+          ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx - Math.cos(a) * L, my - Math.sin(a) * L); ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      ctx.fillStyle = '#00ff88'; ctx.fillText(r.id + (r.entryCone ? ' ±' + Math.round(r.entryCone * 180 / Math.PI) + '°' : ''), mx, my + 22);
+    }
+    ctx.strokeStyle = '#ff3b6b';
+    for (const b of g.balls) { ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + b.vx * 0.08, b.y + b.vy * 0.08); ctx.stroke(); }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const e = g.dbgEntry, lines = [
+      'FPS ' + Math.round(this._fps) + '  state ' + g.state + (g.paused ? ' (paused)' : ''),
+      'balls ' + g.balls.length + '  t ' + g.time.toFixed(1),
+      e ? 'ramp ' + e.id + ' ' + e.deg + '° ' + (e.ok ? 'IN' : 'REJECTED') + ' (' + (g.time - e.t).toFixed(1) + 's ago)' : 'ramp -',
+    ];
+    const fs = 13 * this.dpr; ctx.font = fs + 'px monospace'; ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, this.canvas.height - fs * 4.2, fs * 22, fs * 4.2);
+    ctx.fillStyle = '#00ff88'; lines.forEach((l, i) => ctx.fillText(l, fs * 0.5, this.canvas.height - fs * (3.1 - i * 1.25)));
+    ctx.restore();
+  }
   draw(dt) {
     const g = this.game, T = this.table, ctx = this.ctx, dpr = this.dpr;
     if (!this.staticLayer) return;
@@ -180,6 +214,7 @@ export class Renderer {
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
     this.drawPopups(ctx, g);
+    if (DEBUG) this.drawDebug(ctx, g, dt);
 
     if (g.flashT > 0) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);

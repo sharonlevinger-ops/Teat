@@ -5,6 +5,7 @@
 import { World, Ball, pointAt, clamp } from './physics.js';
 import { TableBuilder } from './builder.js';
 import { store } from './store.js';
+import { DEBUG } from './config.js';
 
 const fmt = (n) => n.toLocaleString('en-US');
 
@@ -247,6 +248,11 @@ export class Game {
     if (s.kind === 'ramp') {
       const r = s.ramp, dot = b.vx * r.dir[0] + b.vy * r.dir[1];
       if (dot <= 40 || r.enabled === false) return; // moving out of / along the entrance
+      // optional mouth width in angle: a ball crossing the lip at a steep angle to the
+      // ramp's axis glances off the side instead of riding up (ramps without entryCone accept any forward ball)
+      const sp = Math.hypot(b.vx, b.vy) || 1, ok = !r.entryCone || dot >= Math.cos(r.entryCone) * sp;
+      if (DEBUG) this.dbgEntry = { id: r.id, deg: Math.round(Math.acos(Math.min(1, dot / sp)) * 180 / Math.PI), ok, t: this.time };
+      if (!ok) return;
       // Enter the ramp. Keep where the ball crossed the lip so the ride starts
       // exactly there and blends onto the ramp's centre line (no snapping).
       const p0 = r.path.pts[0];

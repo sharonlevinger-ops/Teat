@@ -98,7 +98,9 @@ function build(b) {
   // Starlight Orbit (wire, left lip) and Garden Path (stone walkway, right lip)
   b.ramp('orbit', { lip: { x: 204, y: 832, axis: [-0.36, -0.93], width: 70 }, assist: { range: 180, cone: 0.34, rate: 2.4 }, path: ORBIT, climb: 0.28, minSpeed: 650, speed: 1800, exitSpeed: 520 });
   // moderate mouth + aim assist: makeable on purpose, but it must not swallow every flipper shot (v1.4.4)
-  b.ramp('path', { lip: { x: 448, y: 702, axis: [0.4, -0.92], width: 80 }, assist: { range: 175, cone: 0.28, rate: 2.2 }, path: PATH, climb: 0.3, height: 0.35, minSpeed: 490, speed: 1300, exitSpeed: 480 });
+  // entryCone: the mouth faces the left flipper; a near-vertical ball from the right flipper (8-28° off the
+  // axis) used to ride up as well, so most right-flipper shots ended on the path. Left-flipper shots are <= 11°.
+  b.ramp('path', { lip: { x: 448, y: 702, axis: [0.4, -0.92], width: 80 }, entryCone: 0.25, assist: { range: 175, cone: 0.28, rate: 2.2 }, path: PATH, climb: 0.3, height: 0.35, minSpeed: 490, speed: 1300, exitSpeed: 480 });
 
   // lane roll-overs, the moon kickback (left) and the angel-wing save (right)
   b.rollover('outL', 86, 1050, 13);
