@@ -14,6 +14,7 @@ import type {
 import type { AssetMeta } from "./assets";
 import { cached } from "./cache";
 import { finnhubConfigured, finnhubGet, type FinnhubQuote } from "./finnhub";
+import { fetchTwelveDataDaily, twelveDataConfigured } from "./twelvedata";
 import { fetchJson, fetchJsonFirst, UpstreamError } from "./http";
 import { toWeekly } from "./indicators";
 import { usMarketSession } from "./marketSession";
@@ -514,14 +515,33 @@ export async function fetchEquityHistory(symbol: string): Promise<RawHistory> {
     const [d, w] = await Promise.all([fetchYahooChart(symbol, "2y", "1d"), fetchYahooChart(symbol, "5y", "1wk")]);
     return { daily: d.candles, weekly: w.candles, origin };
   };
+  const viaTwelveData = async (sym: string, origin: DataOrigin): Promise<RawHistory> => {
+    const daily = await fetchTwelveDataDaily(sym, 5 * 366);
+    return { daily, weekly: toWeekly(daily) as Candle[], origin };
+  };
   // Indices (^GSPC) are not on Nasdaq's quote API: try Yahoo, then SPY (tracks the S&P 500) via Nasdaq.
   if (symbol.startsWith("^")) {
     try {
       return await viaYahoo("live");
     } catch (err) {
-      logThrottled(`history:yahoo:${symbol}`, `[history] yahoo failed for ${symbol}: ${(err as Error).message}; using SPY via Nasdaq`);
-      if (symbol === "^GSPC") return viaNasdaq("SPY", "fallback");
-      throw err;
+      logThrottled(`history:yahoo:${symbol}`, `[history] yahoo failed for ${symbol}: ${(err as Error).message}; using SPY instead`);
+      if (symbol !== "^GSPC") throw err;
+      // SPY tracks the S&P 500.
+      if (twelveDataConfigured()) {
+        try {
+          return await viaTwelveData("SPY", "fallback");
+        } catch (e) {
+          logThrottled("history:twelvedata:SPY", `[history] twelvedata failed for SPY: ${(e as Error).message}; trying Nasdaq`);
+        }
+      }
+      return viaNasdaq("SPY", "fallback");
+    }
+  }
+  if (twelveDataConfigured()) {
+    try {
+      return await viaTwelveData(symbol, "live");
+    } catch (err) {
+      logThrottled(`history:twelvedata:${symbol}`, `[history] twelvedata failed for ${symbol}: ${(err as Error).message}; trying Nasdaq`);
     }
   }
   try {
@@ -533,8 +553,10 @@ export async function fetchEquityHistory(symbol: string): Promise<RawHistory> {
 }
 
 /**
- * History cached for 30 minutes (charts do not need tick precision; the client overlays live price).
- * Stock history is also kept in Redis for 30 days, so charts stay visible while Nasdaq/Yahoo block the server.
+ * History cached for 30 minutes; stock history for 3 hours, shared across server instances through Redis,
+ * because its source (Twelve Data, free tier: 800 calls a day) is metered and daily candles change once a day
+ * (the client overlays the live price). Stock history is also kept in Redis for 30 days as the last good copy,
+ * so charts stay visible while the sources are unreachable.
  */
 export async function getHistoryCached(
   key: string,
@@ -542,8 +564,9 @@ export async function getHistoryCached(
   force = false,
 ): Promise<{ raw: RawHistory; stale: boolean }> {
   const isEquity = key.startsWith("eq:");
-  const r = await cached(`history:${key}`, 30 * 60_000, loader, {
+  const r = await cached(`history:${key}`, isEquity ? 3 * 3600_000 : 30 * 60_000, loader, {
     force,
+    persist: isEquity,
     maxStaleMs: (isEquity ? 30 : 7) * 24 * 3600_000,
     keepLastGood: isEquity,
   });
