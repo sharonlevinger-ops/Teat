@@ -192,11 +192,37 @@ async function testStormEvery4(ctx) {
   await p.close();
 }
 
+async function testPathShare(ctx) {
+  // cradle a ball, release, flip at 35 different timings per flipper: the stone path
+  // must be one target among others, not where every shot ends up
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(() => {
+    const g = window.__pinball.game, inp = window.__pinball.input; g.paused = true; g.hitStop = () => {};
+    const out = {};
+    for (const side of ['L', 'R']) for (let delay = 0; delay <= 34; delay++) {
+      g.paused = false; g.state = 'play'; g.tilted = false; g.timers = []; g.pending = 0;
+      g.world.balls.slice().forEach((x) => g.world.removeBall(x));
+      const f = g.flippers.find((q) => q.side === side), s = side === 'L' ? 1 : -1;
+      const hold = (v) => { inp.left = side === 'L' && v; inp.right = side === 'R' && v; };
+      hold(true); const ball = g.addBall(f.x + s * 40, f.y - 80, 0, 0);
+      for (let i = 0; i < 90; i++) g.update(1 / 60);
+      hold(false); for (let i = 0; i < delay; i++) g.update(1 / 60);
+      hold(true); let res = 'other';
+      for (let i = 0; i < 150; i++) { g.update(1 / 60); if (i === 20) hold(false); if (ball.ride) { res = ball.ride.ramp.id; break; } if (ball.held) { res = 'scoop'; break; } if (ball.dead) break; }
+      out[res] = (out[res] || 0) + 1;
+      g.paused = true;
+    }
+    return out;
+  });
+  check('stone path: reachable but not most flipper shots (<= 15%)', (r.path || 0) >= 3 && (r.path || 0) <= 10, r);
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;
