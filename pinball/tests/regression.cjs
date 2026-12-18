@@ -410,7 +410,7 @@ async function testKickFeelAndSave(ctx) {
 }
 
 async function testCenterPost(ctx) {
-  // v1.5.5: the Garden Post stops a ball falling straight down the middle; ball save is 15 s
+  // v1.5.6: the Garden Post was removed (the player wants no helper in the gap); ball save stays 15 s
   const { p } = await fresh(ctx); await start(p);
   const r = await p.evaluate(() => {
     const g = window.__pinball.game; g.paused = true;
@@ -418,9 +418,9 @@ async function testCenterPost(ctx) {
     g.world.balls.slice().forEach((x) => g.world.removeBall(x));
     const b = g.addBall(348, 1120, 0, 300); let minVy = 999;
     for (let i = 0; i < 20; i++) { step(1); minVy = Math.min(minVy, b.vy); }
-    return { bounced: minVy < 0 || Math.abs(b.x - 348) > 15, save: g.table.rules.ballSaveSecs };
+    return { noPost: !g.el.gardenPost, fallsThrough: minVy > 0 && Math.abs(b.x - 348) < 5, save: g.table.rules.ballSaveSecs };
   });
-  check('Garden Post: a ball falling straight down the middle is deflected; ball save 15 s', r.bounced && r.save === 15, r);
+  check('no centre post: a ball straight down the middle falls through; ball save 15 s', r.noPost && r.fallsThrough && r.save === 15, r);
   await p.close();
 }
 

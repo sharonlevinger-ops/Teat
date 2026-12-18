@@ -34,7 +34,6 @@ const STATUE_L = [[79, 700], [113, 742], [119, 790], [84, 832]];
 // the lower-right statue does the same on the right rail: it turns balls that
 // roll down the wall back toward the inlane instead of straight into the outlane
 const STATUE_R = [[LANE_X0, 805], [566, 832], [550, 870], [562, 912], [LANE_X0, 935]];
-const CENTER_POST = { on: true, x: 348, y: 1232, r: 9, e: 0.45 };   // v1.5.5: centre post between the flippers
 const VORTEX = [[352, 1118, 2], [300, 1168, 3], [398, 1168, 4], [350, 1245, 5]];   // multiplier lamps (the spiral discs)
 // the painted blue cosmic river (centre line, traced from the art): it lights up on combos
 const RIVER = [[410, 725], [400, 760], [410, 800], [440, 850], [462, 900], [445, 950], [395, 1000], [335, 1050], [292, 1100], [265, 1150], [262, 1200], [285, 1250]];
@@ -73,10 +72,6 @@ function build(b) {
   const fl = { len: 70, r0: 12, r1: 8, rest: 0.5, up: -0.46, upSpeed: 33, downSpeed: 21, e: 0.4, aim: [0.95, 1.95] };
   b.flipper('flipL', Object.assign({ x: 238, y: 1203, side: 'L' }, fl));
   b.flipper('flipR', Object.assign({ x: 458, y: 1203, side: 'R' }, fl));
-  // v1.5.5 Garden Post: a small golden post in the gap between the flipper tips (classic centre post).
-  // Most lost balls went straight down the middle; with it a casual player keeps a ball about
-  // 1.7x longer (measured 20 -> 35-45 s per ball together with the 15 s ball save).
-  if (CENTER_POST.on) b.post('gardenPost', CENTER_POST.x, CENTER_POST.y, CENTER_POST.r, { e: CENTER_POST.e });
 
   // slingshots (the butterfly-wing triangles): first edge is the rubber kicker
   b.sling('slingL', [182, 990], [230, 1112], [172, 1088]);
@@ -680,17 +675,6 @@ function drawDynamic(ctx, g, t) {
       ctx.beginPath(); ctx.moveTo(s.ax, s.ay); ctx.lineTo(s.bx, s.by); ctx.stroke();
     }
   }
-  // Garden Post: a golden pin in the centre of the last vortex disc; glows when a ball is close
-  if (CENTER_POST.on) {
-    const P = CENTER_POST, near = g.balls.some((q) => Math.hypot(q.x - P.x, q.y - P.y) < P.r + 26);
-    glow(ctx, P.x, P.y, 26, '255,215,130', near ? 0.9 : 0.3 + 0.08 * Math.sin(t * 2));
-    ctx.save(); ctx.globalCompositeOperation = 'source-over';
-    const gr = ctx.createRadialGradient(P.x - 3, P.y - 3, 1, P.x, P.y, P.r);
-    gr.addColorStop(0, '#fff3c4'); gr.addColorStop(0.5, '#d9a845'); gr.addColorStop(1, '#6b4a14');
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(P.x, P.y, P.r, 0, 6.283); ctx.fill();
-    ctx.strokeStyle = 'rgba(40,25,5,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.restore();
-  }
   // multiplier vortex discs: reached = solid, next one pulses
   for (const [x, y, m] of VORTEX) {
     let a = g.mult >= m ? 0.8 + 0.15 * Math.sin(t * 3 + m) : 0.05;
@@ -827,7 +811,6 @@ export default {
     ['Multiplier', 'המכפיל עולה עד 5X (בזמן Time Storm הוא לא עולה): ירח מלא, שומרי הגן וכל 6 מסילות. עיגולי המערבולת בין הפליפרים מראים אותו. בונוס הגן בסוף הכדור מוכפל בו. ג׳קפוטים של מולטיבול (Time / Storm Jackpot) לא מוכפלים.'],
     ['Kickback / Angel Save', 'הירח השמאלי מחזיר כדור מה-outlane השמאלי כשנורית KICKBACK דולקת. ANGEL SAVE מחזיר כדור מה-outlane הימני כשהוא דולק (אחרי GARDEN AWAKENED).'],
     ['Ball Save', 'ב-15 השניות הראשונות של כל כדור (ו-15 בתחילת Multiball) כדור שנופל חוזר. הנורית SAVE מימין מראה את הזמן.'],
-    ['Garden Post', 'עמוד זהב קטן בין שני הפליפרים חוסם חלק מהכדורים שנופלים באמצע ומחזיר אותם לפליפרים.'],
     ['Nudge / Tilt', 'החלקה כלפי מעלה מנערת את השולחן. מד ה-TILT בתצוגה מתמלא; בכתום מגיעה אזהרה, במלא – TILT: הפליפרים כבים ואין בונוס.'],
   ],
   // first time the player touches an element: what is it for? (key groups similar parts)
