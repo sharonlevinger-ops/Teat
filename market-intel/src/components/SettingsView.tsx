@@ -6,7 +6,7 @@ import type { PushPrefs } from "@/types/assetIntel";
 import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { relativeTimeHe } from "@/lib/format";
 import { nextSlotLabelHe } from "@/lib/schedule";
-import { DEFAULT_PUSH_STATE, PREF_LABEL_HE, disablePush, enablePush, pushSupport, sendTestPush, updatePushPrefs, type PushClientState } from "@/lib/pushClient";
+import { DEFAULT_PREFS, DEFAULT_PUSH_STATE, PREF_LABEL_HE, disablePush, enablePush, pushSupport, sendTestPush, updatePushPrefs, type PushClientState } from "@/lib/pushClient";
 import { STORAGE_KEYS, useStoredState, writeStore } from "@/lib/storage";
 import {
   DEFAULT_SYNC_STATE,
@@ -112,12 +112,14 @@ function PushSection() {
     setBusy(false);
   };
 
-  const setPref = (k: keyof PushPrefs, v: boolean) => void updatePushPrefs({ ...state.prefs, [k]: v });
+  // Settings saved by older versions lack newer switches: show them with their default.
+  const prefs: PushPrefs = { ...DEFAULT_PREFS, ...state.prefs };
+  const setPref = (k: keyof PushPrefs, v: boolean) => void updatePushPrefs({ ...prefs, [k]: v });
 
   return (
     <Card>
       <SectionTitle icon={<Bell className="size-4 text-accent" />}>התראות לטלפון</SectionTitle>
-      <p className="mb-2 text-xs leading-relaxed text-muted">האפליקציה תשלח התראה גם כשהיא סגורה: תדריך בוקר, חציית מחיר, דוח מחר, תזכורת מהיומן וסקירה שבועית.</p>
+      <p className="mb-2 text-xs leading-relaxed text-muted">האפליקציה תשלח התראה גם כשהיא סגורה: תדריך בוקר, חציית מחיר, דוח מחר, תזכורת מהיומן, סקירה שבועית, תחום שזז חזק ופריצת תקרה או רצפה.</p>
       {support === "needs_install" ? (
         <p className="mb-2 rounded-xl bg-amber-400/10 p-2.5 text-xs leading-relaxed text-amber-200">
           באייפון, התראות עובדות רק מהאפליקציה שבמסך הבית: בספארי לוחצים על כפתור השיתוף ← &quot;הוספה למסך הבית&quot;, ואז פותחים משם ומפעילים כאן.
@@ -126,7 +128,7 @@ function PushSection() {
       {state.subscribed ? (
         <>
           {(Object.keys(PREF_LABEL_HE) as Array<keyof PushPrefs>).map((k) => (
-            <Toggle key={k} label={PREF_LABEL_HE[k]} checked={state.prefs[k]} onChange={(v) => setPref(k, v)} />
+            <Toggle key={k} label={PREF_LABEL_HE[k]} checked={prefs[k]} onChange={(v) => setPref(k, v)} />
           ))}
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button disabled={busy} onClick={() => void run(sendTestPush)} className="min-h-11 rounded-xl border border-line text-sm">

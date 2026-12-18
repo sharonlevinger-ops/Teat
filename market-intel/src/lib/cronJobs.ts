@@ -1,6 +1,6 @@
 import "server-only";
 import type { BackupPayload, PushPrefs, WatchlistEntry } from "@/types/assetIntel";
-import { COOLDOWN_MS, conditionMet, exitRulesFromJournal, messageFor, type AlertEvent, type JournalExitLike, type ThresholdRule } from "./alertRules";
+import { COOLDOWN_MS, SECTOR_MOVE_PCT, conditionMet, sectorMove, exitRulesFromJournal, messageFor, type AlertEvent, type JournalExitLike, type ThresholdRule } from "./alertRules";
 
 /** Alerts sent by the server, kept for the device's history (it merges them when the app opens). */
 const SENT_LOG_LIMIT = 50;
@@ -12,8 +12,10 @@ import { formatPct } from "./format";
 import { kv, userIdsFromKeys, userKeys } from "./kv";
 import { getCryptoSnapshot, getEquityQuotes } from "./marketData";
 import { getMorningPulse } from "./pulse";
-import { pushConfigured, sendPush, type PushMessage, type PushRecord } from "./push";
-import { REFRESH_TZ } from "./schedule";
+import { DEFAULT_PUSH_PREFS, pushConfigured, sendPush, type PushMessage, type PushRecord } from "./push";
+import { REFRESH_TZ, currentSlotId } from "./schedule";
+import { usMarketSession } from "./marketSession";
+import { formatPrice } from "./format";
 import { STORAGE_KEYS } from "./storageKeys";
 import { isoDate, zonedParts } from "./timeZones";
 
@@ -55,7 +57,8 @@ async function loadUsers(pref: keyof PushPrefs): Promise<UserCtx[]> {
       uids.slice(i, i + CONCURRENCY).map(async (uid): Promise<UserCtx | null> => {
         try {
           const push = await store.get<PushRecord>(userKeys.push(uid));
-          if (!push || !push.prefs[pref]) return null;
+          // Users subscribed before a switch existed get its default.
+          if (!push || !(push.prefs?.[pref] ?? DEFAULT_PUSH_PREFS[pref])) return null;
           return { uid, push, backup: await store.get<BackupPayload>(userKeys.backup(uid)) };
         } catch {
           return null; // one unreadable user must not stop the run for everyone else
@@ -73,6 +76,17 @@ const positionsOf = (b: BackupPayload | null) =>
     string,
     { units?: number; coingecko_id?: string }
   >;
+
+/** Stocks whose earnings matter to this user: watched stocks, the stocks inside watched sectors, and held stocks. */
+export function earningsSymbolsOf(b: BackupPayload | null): string[] {
+  const symbols = new Set<string>();
+  for (const e of watchlistOf(b)) {
+    if (e.asset_type === "equity") symbols.add(e.ticker);
+    if (e.asset_type === "sector") SECTORS.find((s) => s.id === e.ticker)?.constituents.forEach((c) => symbols.add(c));
+  }
+  for (const [k, p] of Object.entries(positionsOf(b))) if (k.startsWith("equity:") && (p.units ?? 0) > 0) symbols.add(k.slice(7));
+  return [...symbols];
+}
 
 /** Resolves a rule's ticker to crypto/equity using the user's own lists, then known metadata. */
 function typeOf(ticker: string, list: WatchlistEntry[], positions: Record<string, unknown>): { type: "crypto" | "equity"; cg?: string } | null {
@@ -161,6 +175,170 @@ export async function runAlerts(): Promise<{ users: number; sent: number }> {
   return { users: users.length, sent };
 }
 
+/* ----------------------- Automatic alerts: sector moves, floor/ceiling breaks ----------------------- */
+
+/** Floor/ceiling levels: at most this many assets per user. */
+const LEVELS_MAX_ASSETS = 40;
+
+interface AutoState {
+  date: string;
+  sent: string[];
+}
+
+interface LevelsDoc {
+  slot: string;
+  levels: Record<string, { s: number | null; r: number | null }>;
+}
+
+async function loadAutoState(uid: string): Promise<AutoState> {
+  const st = await kv().get<AutoState>(userKeys.autoAlerts(uid));
+  const date = todayIso();
+  return st && st.date === date && Array.isArray(st.sent) ? st : { date, sent: [] };
+}
+
+async function logSent(uid: string, events: AlertEvent[]): Promise<void> {
+  if (!events.length) return;
+  const prev = (await kv().get<AlertEvent[]>(userKeys.alertsSent(uid))) ?? [];
+  await kv().set(userKeys.alertsSent(uid), [...events, ...(Array.isArray(prev) ? prev : [])].slice(0, SENT_LOG_LIMIT), SENT_LOG_TTL_MS);
+}
+
+/** Every 15 minutes while the US market is open: a watched sector moved SECTOR_MOVE_PCT or more today. Once per sector and direction a day. */
+export async function runSectorMoves(): Promise<{ users: number; sent: number }> {
+  if (!pushConfigured() || usMarketSession() !== "REGULAR") return { users: 0, sent: 0 };
+  const users = await loadUsers("sectors");
+  let sent = 0;
+  for (const u of users) {
+    const sectors = watchlistOf(u.backup)
+      .filter((e) => e.asset_type === "sector")
+      .map((e) => SECTORS.find((s) => s.id === e.ticker))
+      .filter((s): s is (typeof SECTORS)[number] => !!s);
+    if (!sectors.length) continue;
+    const tickers = [...new Set(sectors.flatMap((s) => s.constituents))];
+    const { quotes } = await getEquityQuotes(tickers);
+    const byTicker = new Map(quotes.filter((q) => !q.is_stale).map((q) => [q.ticker, q]));
+    const state = await loadAutoState(u.uid);
+    const fired: AlertEvent[] = [];
+    const now = Date.now();
+    for (const sec of sectors) {
+      const avg = sectorMove(sec.constituents.map((t) => byTicker.get(t)?.change_24h_pct));
+      if (avg === null || Math.abs(avg) < SECTOR_MOVE_PCT) continue;
+      const key = `sec:${sec.id}:${avg > 0 ? "up" : "down"}`;
+      if (state.sent.includes(key)) continue;
+      const top = sec.constituents
+        .map((t) => ({ t, ch: byTicker.get(t)?.change_24h_pct }))
+        .filter((x): x is { t: string; ch: number } => typeof x.ch === "number")
+        .sort((a, b) => (avg > 0 ? b.ch - a.ch : a.ch - b.ch))[0];
+      const body = `${sec.name_he} ${avg > 0 ? "עלה" : "ירד"} ${formatPct(Math.abs(avg), 1).replace("+", "")} היום (ממוצע ${sec.constituents.length} המניות).${
+        top ? ` הכי זזה: ${getAssetMeta(top.t)?.name_he ?? top.t} ${formatPct(top.ch, 1)}.` : ""
+      }`;
+      if (await sendPush(u.uid, u.push, { title: avg > 0 ? "תחום שלם עולה חזק" : "תחום שלם יורד חזק", body, url: assetUrl(sec.id, "sector"), tag: key })) sent++;
+      state.sent.push(key);
+      fired.push({ id: `srv-${key}-${now}`, rule_id: `auto-${key}`, ticker: sec.id, message_he: body, triggered_at: now });
+    }
+    if (fired.length) {
+      await kv().set(userKeys.autoAlerts(u.uid), state, 2 * 86400_000);
+      await logSent(u.uid, fired);
+    }
+  }
+  return { users: users.length, sent };
+}
+
+/**
+ * Every 15 minutes: a watched coin or stock went above its nearest ceiling or below its nearest floor
+ * (the same levels the app shows). Levels are recomputed once per 08:00/17:00 slot; stocks are checked
+ * only while the US market is open. Once per asset and direction a day.
+ */
+export async function runLevelBreaks(deadline: number): Promise<{ users: number; sent: number }> {
+  if (!pushConfigured()) return { users: 0, sent: 0 };
+  const users = await loadUsers("levels");
+  const slot = currentSlotId();
+  const marketOpen = usMarketSession() === "REGULAR";
+  let sent = 0;
+  for (const u of users) {
+    const assets = watchlistOf(u.backup)
+      .filter((e) => e.asset_type === "crypto" || e.asset_type === "equity")
+      .slice(0, LEVELS_MAX_ASSETS);
+    if (!assets.length) continue;
+    const key = (e: WatchlistEntry) => `${e.asset_type}:${e.ticker}`;
+
+    let doc = await kv().get<LevelsDoc>(userKeys.levels(u.uid));
+    if (!doc || doc.slot !== slot || typeof doc.levels !== "object") doc = { slot, levels: {} };
+    const missing = assets.filter((e) => !(key(e) in doc!.levels));
+    let changed = false;
+    for (let i = 0; i < missing.length && Date.now() < deadline; i += 6) {
+      const batch = missing.slice(i, i + 6);
+      const res = await Promise.allSettled(batch.map((e) => buildAssetIntel(e.ticker, e.asset_type, { coingeckoId: e.coingecko_id, lite: true })));
+      res.forEach((r, j) => {
+        if (r.status !== "fulfilled") return; // try again on the next run
+        doc!.levels[key(batch[j])] = { s: r.value.technicals.support_levels[0] ?? null, r: r.value.technicals.resistance_levels[0] ?? null };
+        changed = true;
+      });
+    }
+    if (changed) await kv().set(userKeys.levels(u.uid), doc, 2 * 86400_000);
+
+    const eqs = marketOpen ? assets.filter((e) => e.asset_type === "equity").map((e) => e.ticker) : [];
+    const crs = assets
+      .filter((e) => e.asset_type === "crypto")
+      .map((e) => {
+        const meta = resolveMeta(e.ticker, "crypto", e.coingecko_id);
+        return { ticker: e.ticker, coingecko_id: meta.coingecko_id, binance_symbol: meta.binance_symbol };
+      });
+    const [eq, cr] = await Promise.all([
+      eqs.length ? getEquityQuotes(eqs) : Promise.resolve({ quotes: [] }),
+      crs.length ? getCryptoSnapshot(crs).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+    ]);
+    const prices = new Map<string, number>();
+    for (const q of eq.quotes) if (!q.is_stale && typeof q.price === "number") prices.set(`equity:${q.ticker}`, q.price);
+    for (const c of cr.items) if (typeof c.price === "number") prices.set(`crypto:${c.ticker}`, c.price);
+
+    const state = await loadAutoState(u.uid);
+    const lines: string[] = [];
+    const fired: AlertEvent[] = [];
+    const now = Date.now();
+    let first: WatchlistEntry | null = null;
+    for (const e of assets) {
+      const lv = doc.levels[key(e)];
+      const price = prices.get(key(e));
+      if (!lv || price === undefined) continue;
+      const dir = lv.r !== null && price > lv.r ? "up" : lv.s !== null && price < lv.s ? "down" : null;
+      if (!dir) continue;
+      const k = `lv:${key(e)}:${dir}`;
+      if (state.sent.includes(k)) continue;
+      const text =
+        dir === "up"
+          ? `${e.name} פרץ את התקרה ${formatPrice(lv.r)} (עכשיו ${formatPrice(price)})`
+          : `${e.name} שבר את הרצפה ${formatPrice(lv.s)} (עכשיו ${formatPrice(price)})`;
+      lines.push(text);
+      state.sent.push(k);
+      fired.push({ id: `srv-${k}-${now}`, rule_id: `auto-${k}`, ticker: e.ticker, message_he: text, triggered_at: now });
+      first ??= e;
+    }
+    if (!fired.length || !first) continue;
+    const body = lines.length === 1 ? `${lines[0]}. כדאי לבדוק אם התנועה מחזיקה.` : `${lines.slice(0, 3).join(" · ")}${lines.length > 3 ? ` ועוד ${lines.length - 3}` : ""}`;
+    if (await sendPush(u.uid, u.push, { title: "פריצת תקרה או שבירת רצפה", body, url: lines.length === 1 ? assetUrl(first.ticker, first.asset_type) : "/", tag: "levels" })) sent++;
+    await kv().set(userKeys.autoAlerts(u.uid), state, 2 * 86400_000);
+    await logSent(u.uid, fired);
+  }
+  return { users: users.length, sent };
+}
+
+/** The 15-minute job: price rules, then sector moves, then floor/ceiling breaks. One failing part does not stop the others. */
+export async function runAlertsJob(startedAt = Date.now()): Promise<Record<string, unknown>> {
+  const part = async <T,>(fn: () => Promise<T>): Promise<T | { error: string }> => {
+    try {
+      return await fn();
+    } catch (err) {
+      console.error(`[cron] alerts part failed: ${(err as Error).message}`);
+      return { error: "failed" };
+    }
+  };
+  const rules = await part(runAlerts);
+  const sectors = await part(runSectorMoves);
+  // Leave time for sending before the 60s function limit.
+  const levels = await part(() => runLevelBreaks(startedAt + 40_000));
+  return { rules, sectors, levels };
+}
+
 /* ----------------------------- Daily jobs (hourly trigger) ----------------------------- */
 
 async function morningBrief(): Promise<number> {
@@ -190,13 +368,7 @@ async function earningsTomorrow(): Promise<number> {
   const tomorrow = new Date(Date.parse(`${date}T12:00:00Z`) + 86400_000).toISOString().slice(0, 10);
   let sent = 0;
   for (const u of users.filter((x) => x.push.sent?.earnings !== date)) {
-    const symbols = new Set<string>();
-    for (const e of watchlistOf(u.backup)) {
-      if (e.asset_type === "equity") symbols.add(e.ticker);
-      if (e.asset_type === "sector") SECTORS.find((s) => s.id === e.ticker)?.constituents.forEach((c) => symbols.add(c));
-    }
-    for (const [k, p] of Object.entries(positionsOf(u.backup))) if (k.startsWith("equity:") && (p.units ?? 0) > 0) symbols.add(k.slice(7));
-    const due = (await getEarningsMany([...symbols])).filter((e) => e.next_date === tomorrow && e.date_basis !== "projected");
+    const due = (await getEarningsMany(earningsSymbolsOf(u.backup))).filter((e) => e.next_date === tomorrow && e.date_basis !== "projected");
     if (due.length) {
       const names = due.map((e) => e.name ?? e.ticker).join(", ");
       const when = due.length === 1 ? (due[0].time === "pre_market" ? " לפני פתיחת המסחר" : due[0].time === "after_hours" ? " אחרי סגירת המסחר" : "") : "";

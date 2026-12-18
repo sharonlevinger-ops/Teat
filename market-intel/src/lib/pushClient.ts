@@ -18,7 +18,7 @@ export interface PushClientState {
   opted_out?: boolean;
 }
 
-export const DEFAULT_PREFS: PushPrefs = { morning: true, alerts: true, weekly: true, earnings: true, journal: true };
+export const DEFAULT_PREFS: PushPrefs = { morning: true, alerts: true, weekly: true, earnings: true, journal: true, sectors: true, levels: true };
 export const DEFAULT_PUSH_STATE: PushClientState = { subscribed: false, prefs: DEFAULT_PREFS };
 
 export const PREF_LABEL_HE: Record<keyof PushPrefs, string> = {
@@ -27,10 +27,14 @@ export const PREF_LABEL_HE: Record<keyof PushPrefs, string> = {
   earnings: "דוח כספי מחר",
   journal: "תזכורות מיומן ההחלטות",
   weekly: "סקירה שבועית (שישי 17:00)",
+  sectors: "תחום שלם זז 3% ומעלה ביום",
+  levels: "נכס מהרשימה פרץ תקרה או שבר רצפה",
 };
 
 export function getPushState(): PushClientState {
-  return readStore<PushClientState>(STORAGE_KEYS.pushPrefs, DEFAULT_PUSH_STATE);
+  const st = readStore<PushClientState>(STORAGE_KEYS.pushPrefs, DEFAULT_PUSH_STATE);
+  // Settings saved by older versions lack newer switches: those start with their default.
+  return Object.keys(DEFAULT_PREFS).every((k) => k in st.prefs) ? st : { ...st, prefs: { ...DEFAULT_PREFS, ...st.prefs } };
 }
 
 export function pushSupport(): "ok" | "needs_install" | "unsupported" {

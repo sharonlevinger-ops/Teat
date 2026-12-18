@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { runAlerts, runHourly } from "@/lib/cronJobs";
+import { runAlertsJob, runHourly } from "@/lib/cronJobs";
 
 export const maxDuration = 60;
 
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   const forceParam = req.nextUrl.searchParams.get("force");
   const force = forceParam === "morning" || forceParam === "earnings" || forceParam === "journal" || forceParam === "weekly" ? forceParam : undefined;
   try {
-    if (job === "alerts") return NextResponse.json(await runAlerts());
+    if (job === "alerts") return NextResponse.json(await runAlertsJob());
     if (job === "hourly") return NextResponse.json(await runHourly(force));
     return NextResponse.json({ error: "unknown job" }, { status: 400 });
   } catch (err) {

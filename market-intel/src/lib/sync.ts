@@ -37,6 +37,12 @@ const VALIDATORS: Record<string, (v: unknown) => unknown | undefined> = {
   [STORAGE_KEYS.notes]: (v) => (isPlainObject(v) ? v : undefined),
   [STORAGE_KEYS.portfolio]: (v) => (isPlainObject(v) ? v : undefined),
   [STORAGE_KEYS.taxYear]: (v) => (isPlainObject(v) ? v : undefined),
+  [STORAGE_KEYS.tracking]: (v) =>
+    isPlainObject(v)
+      ? Object.fromEntries(
+          Object.entries(v).filter(([, b]) => isPlainObject(b) && typeof b.at === "number" && typeof b.price === "number" && b.price > 0),
+        )
+      : undefined,
 };
 
 export function sanitizeBackupKeys(keys: unknown): Record<string, unknown> {
