@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { BackupPayload } from "@/types/assetIntel";
 import { allowShared } from "@/lib/rateLimit";
-import { isValidToken, kv, userIdOf, userKeys } from "@/lib/kv";
+import { calendarKey, isValidToken, kv, userIdOf, userKeys } from "@/lib/kv";
 import { SYNCED_KEYS } from "@/lib/storageKeys";
 
 /**
@@ -10,7 +10,7 @@ import { SYNCED_KEYS } from "@/lib/storageKeys";
  *   GET    → latest backup for this token (404 if none)
  *   POST   → { app_version, keys, base_saved_at, force } replaces the backup. If the stored backup is newer
  *            than the one this device last saw (another device saved meanwhile), answers 409 unless force.
- *   DELETE → removes everything stored for this token (backup, push subscription, alert state)
+ *   DELETE → removes everything stored for this token (backup, push subscription, alert state, calendar link)
  */
 
 const MAX_BYTES = 512 * 1024;
@@ -99,7 +99,17 @@ export async function DELETE(req: NextRequest) {
   const uid = userIdOf(token);
   const store = kv();
   try {
-    await Promise.all([store.del(userKeys.backup(uid)), store.del(userKeys.push(uid)), store.del(userKeys.alertState(uid))]);
+    const calId = await store.get<string>(userKeys.calendar(uid));
+    await Promise.all([
+      store.del(userKeys.backup(uid)),
+      store.del(userKeys.push(uid)),
+      store.del(userKeys.alertState(uid)),
+      store.del(userKeys.alertsSent(uid)),
+      store.del(userKeys.autoAlerts(uid)),
+      store.del(userKeys.levels(uid)),
+      store.del(userKeys.calendar(uid)),
+      ...(typeof calId === "string" ? [store.del(calendarKey(calId))] : []),
+    ]);
   } catch {
     return storageDown();
   }

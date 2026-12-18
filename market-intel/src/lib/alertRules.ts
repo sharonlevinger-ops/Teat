@@ -97,3 +97,13 @@ export function exitHit(e: JournalExitLike, price: number | null): "below" | "ab
   if (typeof e.exit_above === "number" && e.exit_above > 0 && price >= e.exit_above) return "above";
   return null;
 }
+
+/** A watched sector whose stocks moved this much on average today triggers a server alert. */
+export const SECTOR_MOVE_PCT = 3;
+
+/** Average daily move of a sector from its stocks' live changes; null when fewer than half have a live price. */
+export function sectorMove(changes: Array<number | null | undefined>): number | null {
+  const fresh = changes.filter((c): c is number => typeof c === "number" && Number.isFinite(c));
+  if (fresh.length === 0 || fresh.length < Math.ceil(changes.length / 2)) return null;
+  return fresh.reduce((a, b) => a + b, 0) / fresh.length;
+}

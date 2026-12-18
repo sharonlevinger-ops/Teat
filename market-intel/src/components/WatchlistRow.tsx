@@ -6,6 +6,7 @@ import type { AssetSummary, WatchlistEntry } from "@/types/assetIntel";
 import { useLiveQuote } from "@/hooks/useLiveMarket";
 import { getAssetMeta } from "@/lib/assets";
 import { relativeTimeHe } from "@/lib/format";
+import { sinceLabelHe, useTracking } from "@/lib/tracking";
 import { Delta, ScoreBadge, Sparkline, TickPrice } from "./ui";
 
 export function assetHref(e: Pick<WatchlistEntry, "ticker" | "asset_type" | "coingecko_id">): string {
@@ -29,6 +30,8 @@ export function WatchlistRow({
   const meta = getAssetMeta(entry.ticker);
   const price = live?.price ?? summary?.last_close ?? null;
   const change = live?.change_24h_pct ?? summary?.change_24h_pct ?? null;
+  const base = useTracking(entry.ticker, entry.asset_type);
+  const sincePct = base && price !== null ? ((price - base.price) / base.price) * 100 : null;
   const showExtended = live?.extended_price !== null && live?.extended_price !== undefined && (live.session === "PRE" || live.session === "POST");
 
   return (
@@ -41,6 +44,12 @@ export function WatchlistRow({
             <span className="num text-xs text-muted">{entry.ticker}</span>
           </div>
           <div className="truncate text-xs text-muted">{summary?.tag_he ?? meta?.tag_he ?? "טוען…"}</div>
+          {/* From the day after the first price: on day one the change is always about 0. */}
+          {base && sincePct !== null && Date.now() - base.at >= 86400_000 ? (
+            <div className="truncate text-[11px] text-muted">
+              מאז שעוקב ({sinceLabelHe(base.at)}): <Delta value={sincePct} />
+            </div>
+          ) : null}
         </div>
         <Sparkline values={summary?.sparkline ?? []} />
         <div className="flex min-w-[88px] flex-col items-end">

@@ -383,4 +383,8 @@ export interface PushPrefs {
   weekly: boolean;
   earnings: boolean;
   journal: boolean;
+  /** A whole watched sector moved 3% or more today (added in 1.9.0). */
+  sectors: boolean;
+  /** A watched asset broke its floor or ceiling (added in 1.9.0). */
+  levels: boolean;
 }

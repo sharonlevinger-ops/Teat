@@ -8,7 +8,8 @@ import { earningsSymbolsFor, useEarnings } from "@/hooks/useEarnings";
 import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { exitHit, type AlertEvent } from "@/lib/alertRules";
 import { daysLabelHe, daysUntil } from "@/lib/dates";
-import { formatPct, formatPrice } from "@/lib/format";
+import { formatPct, formatPrice, relativeTimeHe } from "@/lib/format";
+import { useMoveReasons } from "@/hooks/useMoveReasons";
 import { dueEntries, useJournal } from "@/lib/journal";
 import { buildPortfolio, isYearEndWindow, lossOffset, usePositions } from "@/lib/portfolio";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
@@ -23,6 +24,8 @@ interface Item {
   text: string;
   /** Lower comes first. */
   rank: number;
+  /** Unusual moves: ticker to look up a recent headline for. */
+  reasonFor?: { ticker: string; type: "crypto" | "equity" };
 }
 
 const ICONS: Record<Icon, React.ReactNode> = {
@@ -86,6 +89,7 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
             icon: change > 0 ? "unusual_up" : "unusual_down",
             rank: 1,
             text: `${e.name} ${change > 0 ? "עלה" : "ירד"} ${pctAbs(change)} ביממה, תנועה חריגה${usual}`,
+            reasonFor: { ticker: e.ticker, type: e.asset_type },
           });
         }
       }
@@ -123,6 +127,8 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
     return out.sort((a, b) => a.rank - b.rank);
   }, [journal, list, quotes, summaries, history, upcoming, positions]);
 
+  const reasons = useMoveReasons(items.flatMap((it) => (it.reasonFor ? [it.reasonFor] : [])));
+
   return (
     <Card className={`mt-3 ${items.length ? "border-accent/30" : ""}`}>
       <h2 className="mb-2 text-sm font-semibold">מה דורש תשומת לב היום</h2>
@@ -132,7 +138,18 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
             <li key={it.id}>
               <Link href={it.href} className="flex items-start gap-2 rounded-lg bg-card-2 px-2.5 py-2 text-sm leading-snug">
                 {ICONS[it.icon]}
-                <span>{it.text}</span>
+                <span>
+                  {it.text}
+                  {it.reasonFor && reasons[it.reasonFor.ticker] ? (
+                    <span className="mt-0.5 block text-xs text-muted">
+                      כותרת אחרונה ({reasons[it.reasonFor.ticker]!.source}
+                      {reasons[it.reasonFor.ticker]!.published_at ? `, ${relativeTimeHe(Date.parse(reasons[it.reasonFor.ticker]!.published_at!))}` : ""}):{" "}
+                      <span dir="auto">{reasons[it.reasonFor.ticker]!.title}</span>
+                    </span>
+                  ) : it.reasonFor && it.reasonFor.ticker in reasons ? (
+                    <span className="mt-0.5 block text-xs text-muted">לא נמצאה כותרת מהיממה וחצי האחרונות שמסבירה את התנועה.</span>
+                  ) : null}
+                </span>
               </Link>
             </li>
           ))}

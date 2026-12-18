@@ -27,7 +27,7 @@ export interface PushMessage {
   tag?: string;
 }
 
-export const DEFAULT_PUSH_PREFS: PushPrefs = { morning: true, alerts: true, weekly: true, earnings: true, journal: true };
+export const DEFAULT_PUSH_PREFS: PushPrefs = { morning: true, alerts: true, weekly: true, earnings: true, journal: true, sectors: true, levels: true };
 
 let configured: boolean | null = null;
 

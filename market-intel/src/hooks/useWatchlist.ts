@@ -4,6 +4,7 @@ import { useCallback, useEffect } from "react";
 import type { WatchlistEntry } from "@/types/assetIntel";
 import { DEFAULT_WATCHLIST, SECTORS, WATCHLIST_ADDITIONS } from "@/lib/assets";
 import { STORAGE_KEYS, readStore, useStoredState, writeStore } from "@/lib/storage";
+import { forgetTracking } from "@/lib/trackingStore";
 
 /** Device-only record of which later additions (new sectors/coins) were already offered to this watchlist. */
 const ADDITIONS_KEY = "mi.watchlist.additions.v1";
@@ -38,8 +39,11 @@ export function useWatchlist() {
   );
 
   const remove = useCallback(
-    (ticker: string, assetType: WatchlistEntry["asset_type"]) =>
-      setList((prev) => prev.filter((e) => !(e.ticker === ticker && e.asset_type === assetType))),
+    (ticker: string, assetType: WatchlistEntry["asset_type"]) => {
+      setList((prev) => prev.filter((e) => !(e.ticker === ticker && e.asset_type === assetType)));
+      // Adding it again later starts a new count.
+      forgetTracking(ticker, assetType);
+    },
     [setList],
   );
 

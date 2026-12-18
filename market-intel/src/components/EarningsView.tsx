@@ -7,6 +7,7 @@ import { earningsSymbolsFor, useEarnings } from "@/hooks/useEarnings";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import { usePositions } from "@/lib/portfolio";
 import { daysLabelHe, daysUntil, isoDateHe as dateHe } from "@/lib/dates";
+import { CalendarSubscribe } from "./CalendarSubscribe";
 import { Card, Skeleton } from "./ui";
 
 const TIME_HE: Record<EarningsInfo["time"], string> = {
@@ -43,6 +44,7 @@ export function EarningsView() {
         <CalendarDays className="size-6 text-accent" /> לוח דוחות כספיים
       </h1>
       <p className="mb-3 text-sm text-muted">מתי כל חברה שאתם עוקבים אחריה מפרסמת תוצאות. סביב דוח המחיר זז בדרך כלל בחדות.</p>
+      {symbols.length > 0 ? <CalendarSubscribe /> : null}
 
       {symbols.length === 0 ? (
         <Card>

@@ -268,8 +268,17 @@ export const userKeys = {
   alertState: (uid: string) => `users/${uid}/alert-state`,
   /** Alerts the server sent while the app was closed, so the device can show them in its history. */
   alertsSent: (uid: string) => `users/${uid}/alerts-sent`,
+  /** Id of this user's read-only earnings calendar link (see calendarKey). */
+  calendar: (uid: string) => `users/${uid}/calendar`,
+  /** Sector-move and floor/ceiling alerts already sent today. */
+  autoAlerts: (uid: string) => `users/${uid}/auto-alerts`,
+  /** Floor/ceiling levels per watched asset, recomputed once per 08:00/17:00 slot. */
+  levels: (uid: string) => `users/${uid}/levels`,
   prefix: "users/",
 };
+
+/** Calendar link id → user id. Kept outside users/ so the link reveals nothing else and can be revoked alone. */
+export const calendarKey = (id: string) => `calendars/${id}`;
 
 /** Extracts unique user ids from `users/<uid>/...` keys. */
 export function userIdsFromKeys(keys: string[]): string[] {
