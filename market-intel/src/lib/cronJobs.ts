@@ -1,6 +1,10 @@
 import "server-only";
 import type { BackupPayload, PushPrefs, WatchlistEntry } from "@/types/assetIntel";
-import { COOLDOWN_MS, conditionMet, exitRulesFromJournal, messageFor, type JournalExitLike, type ThresholdRule } from "./alertRules";
+import { COOLDOWN_MS, conditionMet, exitRulesFromJournal, messageFor, type AlertEvent, type JournalExitLike, type ThresholdRule } from "./alertRules";
+
+/** Alerts sent by the server, kept for the device's history (it merges them when the app opens). */
+const SENT_LOG_LIMIT = 50;
+const SENT_LOG_TTL_MS = 30 * 24 * 3600_000;
 import { SECTORS, getAssetMeta, resolveMeta } from "./assets";
 import { buildAssetIntel } from "./buildIntel";
 import { getEarningsMany } from "./earnings";
@@ -123,6 +127,7 @@ export async function runAlerts(): Promise<{ users: number; sent: number }> {
     const state = (await kv().get<AlertState>(userKeys.alertState(u.uid))) ?? { armed: {}, last: {} };
     const now = Date.now();
     let changed = false;
+    const fired: AlertEvent[] = [];
     for (const r of rules) {
       const p = prices.get(r.ticker);
       if (!p || p.price === null) continue;
@@ -138,6 +143,7 @@ export async function runAlerts(): Promise<{ users: number; sent: number }> {
           tag: `rule-${r.id}`,
         };
         if (await sendPush(u.uid, u.push, msg)) sent++;
+        fired.push({ id: `srv-${r.id}-${now}`, rule_id: r.id, ticker: r.ticker, message_he: msg.body, triggered_at: now });
         state.armed[r.id] = false;
         state.last[r.id] = now;
         changed = true;
@@ -147,6 +153,10 @@ export async function runAlerts(): Promise<{ users: number; sent: number }> {
       }
     }
     if (changed) await kv().set(userKeys.alertState(u.uid), state);
+    if (fired.length) {
+      const prev = (await kv().get<AlertEvent[]>(userKeys.alertsSent(u.uid))) ?? [];
+      await kv().set(userKeys.alertsSent(u.uid), [...fired, ...(Array.isArray(prev) ? prev : [])].slice(0, SENT_LOG_LIMIT), SENT_LOG_TTL_MS);
+    }
   }
   return { users: users.length, sent };
 }

@@ -1,12 +1,31 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import type { WatchlistEntry } from "@/types/assetIntel";
-import { DEFAULT_WATCHLIST, SECTORS } from "@/lib/assets";
-import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
+import { DEFAULT_WATCHLIST, SECTORS, WATCHLIST_ADDITIONS } from "@/lib/assets";
+import { STORAGE_KEYS, readStore, useStoredState, writeStore } from "@/lib/storage";
+
+/** Device-only record of which later additions (new sectors/coins) were already offered to this watchlist. */
+const ADDITIONS_KEY = "mi.watchlist.additions.v1";
 
 export function useWatchlist() {
   const [list, setList] = useStoredState<WatchlistEntry[]>(STORAGE_KEYS.watchlist, DEFAULT_WATCHLIST);
+
+  // New sectors and coins from later versions reach an existing watchlist once; removing them later sticks.
+  useEffect(() => {
+    const applied = readStore<string[]>(ADDITIONS_KEY, []);
+    const pending = WATCHLIST_ADDITIONS.filter((a) => !applied.includes(a.id));
+    if (pending.length === 0) return;
+    setList((prev) => {
+      const next = [...prev];
+      let t = Date.now();
+      for (const a of pending)
+        for (const e of a.entries)
+          if (!next.some((x) => x.ticker === e.ticker && x.asset_type === e.asset_type)) next.push({ ...e, added_at: t++ });
+      return next;
+    });
+    writeStore(ADDITIONS_KEY, [...applied, ...pending.map((a) => a.id)]);
+  }, [setList]);
 
   const add = useCallback(
     (entry: Omit<WatchlistEntry, "added_at">) =>

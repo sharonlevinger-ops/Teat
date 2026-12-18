@@ -266,6 +266,8 @@ export const userKeys = {
   backup: (uid: string) => `users/${uid}/backup`,
   push: (uid: string) => `users/${uid}/push`,
   alertState: (uid: string) => `users/${uid}/alert-state`,
+  /** Alerts the server sent while the app was closed, so the device can show them in its history. */
+  alertsSent: (uid: string) => `users/${uid}/alerts-sent`,
   prefix: "users/",
 };
 

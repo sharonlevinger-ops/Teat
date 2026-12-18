@@ -178,3 +178,29 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   if (Notification.permission !== "default") return Notification.permission;
   return Notification.requestPermission();
 }
+
+/** Device-only list of server alert ids already merged, so a cleared history does not refill. */
+const SERVER_SEEN_KEY = "mi.alerts.server-seen.v1";
+const SERVER_SEEN_LIMIT = 200;
+
+/**
+ * Adds alerts the server pushed while the app was closed to the local history. Skips ones already merged,
+ * and ones the device itself recorded for the same rule within the cooldown (the app was open too).
+ */
+export function mergeServerAlerts(events: AlertEvent[]): number {
+  const seen = readStore<string[]>(SERVER_SEEN_KEY, []);
+  const history = getHistory();
+  const fresh = events.filter(
+    (e) =>
+      e &&
+      typeof e.id === "string" &&
+      typeof e.triggered_at === "number" &&
+      !seen.includes(e.id) &&
+      !history.some((h) => h.id === e.id || (h.rule_id === e.rule_id && Math.abs(h.triggered_at - e.triggered_at) < COOLDOWN_MS)),
+  );
+  if (events.length) writeStore(SERVER_SEEN_KEY, [...new Set([...events.map((e) => e.id), ...seen])].slice(0, SERVER_SEEN_LIMIT));
+  if (fresh.length === 0) return 0;
+  const merged = [...fresh, ...history].sort((a, b) => b.triggered_at - a.triggered_at).slice(0, HISTORY_LIMIT);
+  writeStore(STORAGE_KEYS.alertHistory, merged);
+  return fresh.length;
+}

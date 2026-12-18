@@ -28,9 +28,11 @@ export const SESSION_LABEL_HE: Record<MarketSession, string> = {
   CLOSED: "השוק סגור. מוצג מחיר הסגירה האחרון",
 };
 
-/** Equity polling interval in ms: fast while trading, slow when closed. */
+/**
+ * Equity polling interval in ms: once a minute while trading, every 5 minutes when closed.
+ * With ~30 stocks this keeps the price source (Finnhub free tier: 60 calls/minute) within its free quota.
+ */
 export function equityPollInterval(session: MarketSession): number {
-  if (session === "REGULAR") return 15_000;
-  if (session === "PRE" || session === "POST") return 30_000;
-  return 5 * 60_000;
+  if (session === "CLOSED") return 5 * 60_000;
+  return 60_000;
 }

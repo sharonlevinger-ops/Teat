@@ -1,8 +1,8 @@
 "use client";
 
-import { backupNow } from "./sync";
+import { backupNow, ensureToken, getSyncState } from "./sync";
 import { enablePush, getPushState, pushSupport } from "./pushClient";
-import { requestNotificationPermission, type AlertKind } from "./thresholdAlerts";
+import { mergeServerAlerts, requestNotificationPermission, type AlertEvent, type AlertKind } from "./thresholdAlerts";
 
 /**
  * What happens right after a new alert rule is saved, so that it actually reaches the phone:
@@ -56,4 +56,17 @@ export async function enablePhoneAlerts(): Promise<DeliveryNote> {
   const r = await enablePush();
   if (!r.ok) return announceDelivery({ ok: false, message_he: r.message_he });
   return announceDelivery(await uploadRules("התראות לטלפון הופעלו, וההתראות שלך נשמרו בשרת ✓"));
+}
+
+/** Pulls the alerts the server pushed while the app was closed into the local history (on open / resume). */
+export async function syncServerAlerts(): Promise<void> {
+  if (!getPushState().subscribed && !getSyncState().token) return;
+  try {
+    const res = await fetch("/api/alerts/sent", { headers: { "x-sync-token": ensureToken() }, cache: "no-store" });
+    if (!res.ok) return;
+    const body = (await res.json()) as { events?: AlertEvent[] };
+    if (Array.isArray(body.events)) mergeServerAlerts(body.events);
+  } catch {
+    /* offline: next time */
+  }
 }

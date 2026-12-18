@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Atom, ChevronDown, ChevronLeft, Shield, Trash2 } from "lucide-react";
+import { Atom, ChevronDown, ChevronLeft, Plane, Shield, Trash2, Zap } from "lucide-react";
 import type { AssetSummary, WatchlistEntry } from "@/types/assetIntel";
 import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { getAssetMeta, getSectorMeta } from "@/lib/assets";
 import { Delta, ScoreBadge, Sparkline, TickPrice } from "./ui";
 import { assetHref } from "./WatchlistRow";
+
+const SECTOR_ICONS: Record<string, typeof Shield> = { QUANTUM: Atom, CYBER: Shield, DEFENSE: Plane, ENERGY: Zap };
 
 export function SectorCard({
   entry,
@@ -27,7 +29,7 @@ export function SectorCard({
 
   const changes = sector.constituents.map((t) => quotes[t]?.change_24h_pct).filter((x): x is number => typeof x === "number");
   const avg = changes.length ? changes.reduce((a, b) => a + b, 0) / changes.length : summary?.change_24h_pct ?? null;
-  const Icon = sector.id === "QUANTUM" ? Atom : Shield;
+  const Icon = SECTOR_ICONS[sector.id] ?? Shield;
 
   return (
     <li className="flex items-start gap-2">

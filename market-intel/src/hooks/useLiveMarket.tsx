@@ -21,7 +21,7 @@ import { readStore, writeStore } from "@/lib/storage";
 /**
  * Global live market layer:
  *  - Crypto: Binance public WebSocket (miniTicker, ~1s) with REST fallback via /api/crypto.
- *  - Equities/ETFs: polling /api/quotes every 15–30s in US trading hours (5 min when closed).
+ *  - Equities/ETFs: polling /api/quotes once a minute in US trading hours (5 min when closed).
  *  - Source health for the top bar.
  *  - Threshold-alert evaluation on every flushed price update.
  */
@@ -350,7 +350,7 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
           state,
           data.is_demo
             ? "מצב הדגמה: נתונים סינתטיים."
-            : `${SESSION_LABEL_HE[data.session]}. מתעדכן כל ${Math.round(equityPollInterval(data.session) / 1000)} שניות.${data.origin === "fallback" ? " (מקור גיבוי)" : ""}`,
+            : `${SESSION_LABEL_HE[data.session]}. מתעדכן ${equityPollInterval(data.session) >= 5 * 60_000 ? "כל 5 דקות" : "כל דקה"}.${data.origin === "fallback" ? " (מקור גיבוי)" : ""}`,
         );
       } catch {
         failStreak++;

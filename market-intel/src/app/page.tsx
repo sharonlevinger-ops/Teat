@@ -5,11 +5,13 @@ import { ArrowLeftRight, Pencil, Plus, Search, Sunrise } from "lucide-react";
 import type { WatchlistEntry } from "@/types/assetIntel";
 import { AddAssetSheet } from "@/components/AddAssetSheet";
 import { AttentionCard } from "@/components/AttentionCard";
+import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { Header } from "@/components/Header";
 import { MorningPulseView } from "@/components/MorningPulseView";
 import { PushLostBanner } from "@/components/PushLostBanner";
 import { QuickCompareModal } from "@/components/QuickCompareModal";
 import { SectorCard } from "@/components/SectorCard";
+import { SectorCompareCard } from "@/components/SectorCompareCard";
 import { SinceLastVisitCard } from "@/components/SinceLastVisitCard";
 import { SourceHealthBar } from "@/components/SourceHealthBar";
 import { Sheet } from "@/components/ui";
@@ -44,6 +46,7 @@ export default function WatchlistPage() {
     return list.filter((e) => e.ticker.toLowerCase().includes(q) || e.name.toLowerCase().includes(q));
   }, [list, filter]);
 
+  const searching = filter.trim().length > 0;
   const crypto = filtered.filter((e) => e.asset_type === "crypto");
   const equities = filtered.filter((e) => e.asset_type === "equity");
   const sectors = filtered.filter((e) => e.asset_type === "sector");
@@ -100,30 +103,22 @@ export default function WatchlistPage() {
       </div>
 
       {crypto.length > 0 ? (
-        <section className="mt-5">
-          <h2 className="mb-2 flex items-center justify-between text-sm font-semibold text-muted">
-            <span>קריפטו</span>
-            <span className="text-xs font-normal">{summariesLoading ? "מחשב ציונים…" : "מחירים חיים"}</span>
-          </h2>
+        <CollapsibleSection id="crypto" title="קריפטו" count={crypto.length} forceOpen={searching} aside={summariesLoading ? "מחשב ציונים…" : "מחירים חיים"}>
           {renderRows(crypto)}
-        </section>
+        </CollapsibleSection>
       ) : null}
 
       {equities.length > 0 ? (
-        <section className="mt-5">
-          <h2 className="mb-2 flex items-center justify-between text-sm font-semibold text-muted">
-            <span>מניות</span>
-            <span className="text-xs font-normal">{SESSION_LABEL_HE[session]}</span>
-          </h2>
+        <CollapsibleSection id="equities" title="מניות" count={equities.length} forceOpen={searching} aside={SESSION_LABEL_HE[session]}>
           {renderRows(equities)}
-        </section>
+        </CollapsibleSection>
       ) : null}
 
       {sectors.length > 0 ? (
-        <section className="mt-5">
-          <h2 className="mb-2 text-sm font-semibold text-muted">תחומים</h2>
+        <CollapsibleSection id="sectors" title="תחומים" count={sectors.length} forceOpen={searching}>
+          {searching ? null : <SectorCompareCard sectors={sectors} summaries={summaries} keyOf={keyOf} />}
           {renderRows(sectors)}
-        </section>
+        </CollapsibleSection>
       ) : null}
 
       {filtered.length === 0 ? <p className="mt-10 text-center text-sm text-muted">לא נמצאו נכסים. אפשר להוסיף נכס בכפתור +</p> : null}

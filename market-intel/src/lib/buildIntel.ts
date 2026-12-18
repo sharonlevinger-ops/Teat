@@ -35,6 +35,7 @@ import {
 } from "./marketData";
 import { isMockMode } from "./mock";
 import { getEarnings } from "./earnings";
+import { btcCorrelation, type BtcLink } from "./correlation";
 import { fetchNewsHeadlines, filterVideosFor, getAllChannelVideos, toBriefs } from "./news";
 import { currentSlotId } from "./schedule";
 import { recordHealth } from "./serverHealth";
@@ -131,6 +132,18 @@ async function loadBenchmark(assetType: AssetType, selfTicker: string, force: bo
     }
     const { raw } = await getHistoryCached("eq:^GSPC", () => fetchEquityHistory("^GSPC"), force);
     return benchmarkFrom(raw, "^GSPC", BENCHMARKS.equity.label_he);
+  } catch {
+    return null;
+  }
+}
+
+/** How closely an equity / sector follows Bitcoin over the last 90 days (null when not enough data). */
+async function loadBtcLink(daily: Candle[], force: boolean): Promise<BtcLink | null> {
+  if (daily.length < 2) return null;
+  try {
+    const btc = resolveMeta("BTC", "crypto");
+    const { raw } = await getHistoryCached("crypto:BTC", () => fetchCryptoHistory(btc), force);
+    return btcCorrelation(daily, raw.daily);
   } catch {
     return null;
   }
@@ -361,14 +374,15 @@ async function buildEquity(meta: AssetMeta, force: boolean, lite = false): Promi
     : earnings?.date_basis === "projected"
       ? "הערכה שלנו לפי הדוח הקודם"
       : earnings?.date_basis === "vendor_estimate"
-        ? "Nasdaq (תאריך משוער)"
-        : "Nasdaq";
+        ? "ספק הנתונים (תאריך משוער)"
+        : "ספק הנתונים";
   const daily = hist.raw.daily;
   const price = q?.price ?? daily[daily.length - 1]?.close ?? null;
   const change = q?.change_24h_pct ?? pctChangeOver(daily.map((c) => c.close), 1);
   const base = emptyFundamentals(daily);
+  const btc_link = lite ? null : await loadBtcLink(daily, force);
 
-  return assemble({
+  const payload = assemble({
     ticker: meta.ticker,
     asset_type: "equity",
     meta,
@@ -398,6 +412,7 @@ async function buildEquity(meta: AssetMeta, force: boolean, lite = false): Promi
     priceOrigin: q?.origin ?? "unavailable",
     fundamentalsOrigin: fund ? fund.origin : isMockMode() ? "demo" : "unavailable",
   });
+  return { ...payload, btc_link };
 }
 
 /* ----------------------------- Sector ----------------------------- */
@@ -462,8 +477,9 @@ async function buildSector(sectorId: string, force: boolean, lite = false): Prom
   const changes = constituents.map((c) => c.change_24h_pct).filter((x): x is number => x !== null);
   const avgChange = changes.length ? changes.reduce((a, b) => a + b, 0) / changes.length : null;
   const anyHistoryOrigin: DataOrigin = hists.find((h) => h)?.raw.origin ?? "unavailable";
+  const btc_link = lite ? null : await loadBtcLink(daily, force);
 
-  return assemble({
+  const payload = assemble({
     ticker: sector.id,
     asset_type: "sector",
     meta: {
@@ -489,6 +505,7 @@ async function buildSector(sectorId: string, force: boolean, lite = false): Prom
     priceOrigin: quotes.allFailed ? "unavailable" : quotes.quotes[0]?.origin ?? "unavailable",
     fundamentalsOrigin: "unavailable",
   });
+  return { ...payload, btc_link };
 }
 
 /* ----------------------------- On-demand AI summary ----------------------------- */

@@ -421,11 +421,11 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 }
 
 const QUOTE_CONCURRENCY = 4;
-/** Prices barely move while the US market is closed, so they are kept longer then. */
-const quoteTtl = (session: MarketSession) => (session === "CLOSED" ? 5 * 60_000 : 15_000);
+/** One minute while trading (matches the device's polling and the free Finnhub quota), 5 minutes when closed. */
+const quoteTtl = (session: MarketSession) => (session === "CLOSED" ? 5 * 60_000 : 60_000);
 
 /**
- * Quotes for many symbols: cached per symbol (15s, 5 min when closed), at most 4 upstream calls at a time.
+ * Quotes for many symbols: cached per symbol (1 min, 5 min when closed), at most 4 upstream calls at a time.
  * When every provider fails, the last good price (up to 7 days, kept in Redis) is returned with is_stale.
  */
 export async function getEquityQuotes(

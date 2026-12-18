@@ -93,6 +93,13 @@ export const CRYPTO_ASSETS: AssetMeta[] = [
   crypto("QNT", "Quant", "קוונט", "quant-network", true, "חיבור בין רשתות", "מחבר בין בנקים לבין בלוקצ'יינים שונים. ההיצע קטן מאוד.", "חיבור רשתות"),
   crypto("XDC", "XDC Network", "XDC", "xdce-crowd-sale", false, "מימון סחר", "מכוון למימון סחר בין-לאומי. לא נסחר בבייננס, ולכן המחיר מגיע מ-CoinGecko.", "מימון סחר"),
   crypto("IOTA", "IOTA", "איוטה", "iota", true, "אינטרנט של הדברים", "מכוון למכשירים חכמים ולשיתוף נתונים. ותיק, עם אימוץ מוגבל.", "IoT"),
+  // Added in 1.8.0: large, liquid coins traded on Binance, plus AI-related networks (ties to the AI/energy theme).
+  crypto("BNB", "BNB", "BNB", "binancecoin", true, "מטבע של בורסה ורשת", "המטבע של בייננס, הבורסה הגדולה בעולם, ושל הרשת שלה. השווי תלוי מאוד בבורסה עצמה.", "מטבע בורסה"),
+  crypto("AVAX", "Avalanche", "אבלנץ'", "avalanche-2", true, "בלוקצ'יין שכבה 1", "רשת מהירה שמאפשרת לבנות רשתות-משנה נפרדות. פופולרית בפרויקטים של נכסים מסורתיים על בלוקצ'יין.", "שכבה 1"),
+  crypto("NEAR", "NEAR Protocol", "ניר", "near", true, "בלוקצ'יין ו-AI", "רשת מהירה שמכוונת היום לשילוב בינה מלאכותית ואפליקציות. פחות מוכרת מאת'ריום וסולאנה.", "רשת ו-AI"),
+  crypto("TAO", "Bittensor", "ביטנסור", "bittensor", true, "רשת בינה מלאכותית", "רשת מבוזרת שמתגמלת מי שמספק מודלים וכוח מחשוב ל-AI. תחום חם ותנודתי מאוד.", "AI מבוזר"),
+  crypto("RENDER", "Render", "רנדר", "render-token", true, "כוח מחשוב (GPU)", "שוק מבוזר להשכרת כרטיסי מסך לרינדור ול-AI. קשור לביקוש לכוח מחשוב.", "כוח מחשוב"),
+  crypto("LTC", "Litecoin", "לייטקוין", "litecoin", true, "תשלומים", "מהמטבעות הוותיקים, דומה לביטקוין אבל מהיר וזול יותר. יציב יחסית, עם מעט חידושים.", "תשלומים"),
 ];
 
 export const EQUITY_ASSETS: AssetMeta[] = [
@@ -109,6 +116,24 @@ export const EQUITY_ASSETS: AssetMeta[] = [
   equity("RGTI", "Rigetti Computing", "ריגטי", "קוואנטום", "מחשוב קוואנטי (מוליכי-על)", "חברה קטנה בתחום, עם סיכון גבוה ותנודתיות גבוהה מאוד.", "קוואנטום"),
   equity("QBTS", "D-Wave Quantum", "די-וייב", "קוואנטום", "מחשוב קוואנטי (אנילינג)", "מתמחה בבעיות אופטימיזציה. יש לה לקוחות מסחריים ראשונים.", "קוואנטום"),
   equity("QTUM", "Defiance Quantum ETF", "קרן סל קוואנטום", "קוואנטום", "קרן סל (ETF)", "קרן שמחזיקה חברות קוואנטום ובינה מלאכותית, ולכן פחות תנודתית ממניה בודדת.", "קרן סל"),
+  // Added in 1.8.0.
+  equity("ZS", "Zscaler", "זיסקיילר", "סייבר", "אבטחת גישה בענן", "מאבטחת את החיבור של עובדים לאינטרנט ולאפליקציות דרך הענן. צמיחה מהירה במודל מנוי.", "סייבר"),
+  equity("NET", "Cloudflare", "קלאודפלייר", "סייבר", "רשת ואבטחה לאתרים", "מגינה על אתרים מפני מתקפות ומאיצה אותם. רשת עולמית גדולה, ותמחור גבוה יחסית לרווחים.", "סייבר"),
+  equity("QUBT", "Quantum Computing Inc.", "קוונטום קומפיוטינג", "קוואנטום", "מחשוב קוואנטי פוטוני", "חברה קטנה שמפתחת מחשוב קוואנטי מבוסס אור. הכנסות קטנות מאוד, סיכון ותנודתיות גבוהים מאוד.", "קוואנטום"),
+  equity("ARQQ", "Arqit Quantum", "ארקיט", "קוואנטום", "הצפנה עמידה לקוואנטום", "מפתחת הצפנה שאמורה לעמוד במחשבים קוונטיים. קשורה לחשש שמחשב קוואנטי ישבור הצפנות קיימות, כולל של קריפטו.", "הצפנה"),
+  equity("LMT", "Lockheed Martin", "לוקהיד מרטין", "ביטחון", "מטוסים וטילים", "קבלנית הביטחון הגדולה בעולם (מטוס ה-F-35). חוזים ארוכים עם ממשלת ארה\"ב ומשלמת דיבידנד.", "ביטחון"),
+  equity("RTX", "RTX (Raytheon)", "ריית'און", "ביטחון", "טילים, הגנה אווירית ומנועי מטוסים", "מייצרת מערכות הגנה אווירית וטילים, וגם מנועים למטוסים אזרחיים.", "ביטחון"),
+  equity("NOC", "Northrop Grumman", "נורת'רופ גראמן", "ביטחון", "מפציצים, חלל וטילים", "מובילה במפציצים חמקניים, בלוויינים ובטילים אסטרטגיים. חוזים ממשלתיים ארוכים.", "ביטחון"),
+  equity("ESLT", "Elbit Systems", "אלביט מערכות", "ביטחון", "מערכות ביטחוניות ורחפנים", "חברת הביטחון הגדולה בישראל. מכטב\"מים ועד מערכות לחימה, עם ביקוש גבוה בשנים האחרונות.", "ביטחון"),
+  equity("AVAV", "AeroVironment", "אירו-וויירונמנט", "רחפנים", "רחפנים ותחמושת משוטטת", "מייצרת רחפנים קטנים ותחמושת משוטטת לצבא ארה\"ב ולבעלות בריתה.", "רחפנים"),
+  equity("KTOS", "Kratos Defense", "קרייטוס", "רחפנים", "כטב\"מים ומטרות אוויריות", "מפתחת כטב\"מים זולים יחסית, כולל רחפני ליווי למטוסי קרב. צמיחה מהירה ותנודתית.", "רחפנים"),
+  equity("ITA", "iShares U.S. Aerospace & Defense ETF", "קרן סל ביטחון", "ביטחון", "קרן סל (ETF)", "קרן שמחזיקה את חברות הביטחון והתעופה הגדולות בארה\"ב, ולכן מפזרת את הסיכון.", "קרן סל"),
+  equity("VST", "Vistra", "ויסטרה", "אנרגיה", "תחנות כוח", "מפעילה תחנות כוח בגז ובגרעין. מרוויחה מהביקוש הגדל לחשמל של מרכזי נתונים ל-AI.", "חשמל ל-AI"),
+  equity("CEG", "Constellation Energy", "קונסטליישן", "אנרגיה", "חשמל גרעיני", "מפעילת תחנות הכוח הגרעיניות הגדולה בארה\"ב. חתמה על הסכמי חשמל עם חברות טכנולוגיה.", "חשמל ל-AI"),
+  equity("GEV", "GE Vernova", "ג'י-אי ורנובה", "אנרגיה", "טורבינות ורשת חשמל", "מייצרת טורבינות גז ורוח וציוד לרשת החשמל. נהנית מבניית תחנות כוח חדשות.", "תשתית חשמל"),
+  equity("CCJ", "Cameco", "קמקו", "אנרגיה", "אורניום", "מהספקיות הגדולות של אורניום לתחנות גרעיניות. קשורה לחזרה של אנרגיה גרעינית.", "אורניום"),
+  equity("LNG", "Cheniere Energy", "שנייר", "אנרגיה", "ייצוא גז טבעי נוזלי", "יצואנית הגז הטבעי הנוזלי (LNG) הגדולה בארה\"ב. חוזים ארוכי טווח עם לקוחות בעולם.", "גז טבעי"),
+  equity("XLU", "Utilities Select Sector SPDR", "קרן סל חברות חשמל", "אנרגיה", "קרן סל (ETF)", "קרן שמחזיקה את חברות החשמל והתשתיות הגדולות בארה\"ב. יציבה יחסית ומשלמת דיבידנד.", "קרן סל"),
 ];
 
 export const SECTORS: SectorMeta[] = [
@@ -117,7 +142,7 @@ export const SECTORS: SectorMeta[] = [
     name_he: "סייבר",
     name_en: "Cybersecurity",
     description_he: "חברות שמגינות על ארגונים מפני פריצות. הביקוש יציב, כי ארגונים לא נוטים לחסוך באבטחה.",
-    constituents: ["PANW", "CRWD", "FTNT", "CHKP", "CIBR"],
+    constituents: ["PANW", "CRWD", "FTNT", "CHKP", "ZS", "NET", "CIBR"],
     news_query: "cybersecurity stocks",
   },
   {
@@ -125,8 +150,45 @@ export const SECTORS: SectorMeta[] = [
     name_he: "קוואנטום",
     name_en: "Quantum Computing",
     description_he: "חברות שבונות מחשבים קוונטיים. תחום עתידי ומבטיח, אבל ספקולטיבי ותנודתי מאוד.",
-    constituents: ["IONQ", "RGTI", "QBTS", "QTUM"],
+    constituents: ["IONQ", "RGTI", "QBTS", "QUBT", "ARQQ", "QTUM"],
     news_query: "quantum computing stocks",
+  },
+  {
+    id: "DEFENSE",
+    name_he: "ביטחון ורחפנים",
+    name_en: "Defense & Drones",
+    description_he: "יצרניות נשק, מערכות הגנה ורחפנים, שחיות מחוזים ממשלתיים ארוכים. מושפעות מתקציבי ביטחון ומאירועים גיאופוליטיים.",
+    constituents: ["LMT", "RTX", "NOC", "ESLT", "AVAV", "KTOS", "ITA"],
+    news_query: "defense stocks drones military contracts",
+  },
+  {
+    id: "ENERGY",
+    name_he: "אנרגיה ו-AI",
+    name_en: "Power & Energy for AI",
+    description_he: "חשמל, גרעין, אורניום וגז טבעי. מרכזי הנתונים של ה-AI צורכים הרבה חשמל, וזה מגדיל את הביקוש לכל השרשרת.",
+    constituents: ["VST", "CEG", "GEV", "CCJ", "LNG", "XLU"],
+    news_query: "AI power demand electricity nuclear natural gas stocks",
+  },
+];
+
+/** Watchlist entries added in later versions, applied once to existing devices (see useWatchlist). */
+export const WATCHLIST_ADDITIONS: Array<{ id: string; entries: Array<Pick<WatchlistEntry, "ticker" | "asset_type" | "name">> }> = [
+  {
+    id: "1.8.0",
+    entries: [
+      ...(
+        [
+          ["BNB", "BNB"],
+          ["AVAX", "אבלנץ'"],
+          ["NEAR", "ניר"],
+          ["TAO", "ביטנסור"],
+          ["RENDER", "רנדר"],
+          ["LTC", "לייטקוין"],
+        ] as const
+      ).map(([ticker, name]) => ({ ticker, asset_type: "crypto" as const, name })),
+      { ticker: "DEFENSE", asset_type: "sector" as const, name: "ביטחון ורחפנים" },
+      { ticker: "ENERGY", asset_type: "sector" as const, name: "אנרגיה ו-AI" },
+    ],
   },
 ];
 
