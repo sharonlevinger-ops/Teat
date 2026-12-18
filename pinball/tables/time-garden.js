@@ -157,6 +157,11 @@ const rules = {
 
   update(g, dt) {
     const v = g.vars;
+    for (const b of g.balls) {
+      const k = b.kickTurn; if (!k) continue;
+      if (b.vy > 0 || b.ride) { b.kickTurn = null; continue; }   // blocked: forget the turn
+      if (b.y < k.y) { const l = Math.hypot(k.v[0], k.v[1]); b.y = k.y; b.px = b.x; b.py = b.y; b.vx = k.v[0] / l * k.sp; b.vy = k.v[1] / l * k.sp; b.kickTurn = null; }
+    }
     if (v.comboLit && g.time - v.combo.t > 5) v.comboLit = null;
     v.hands += (v.handsTo - v.hands) * Math.min(1, dt * 6);   // clock hands glide to the new hour
   },
@@ -329,6 +334,11 @@ function ejectFromScoop() {
 function kick(g, b, name, color, x) {
   g.event('kickback');
   b.y = 1092; b.x = x; b.vx = 0; b.vy = -1750;
+  // The statues sit right above both outlanes: a straight-up kick hit the left statue
+  // and bounced into the centre drain. Once the ball clears the top of the lane it is
+  // turned back into play (measured 12/12 caught): left -> upper playfield, right ->
+  // across to the moons and back down to the right flipper.
+  b.kickTurn = x < 300 ? { y: 955, v: [0.8, -1], sp: 1600 } : { y: 972, v: [-1.04, -1], sp: 1600 };
   g.sfx.play('kickback'); g.shake(8); g.flash(color, 0.2); g.hitStop(0.05); g.haptic('medium');
   g.popup(x + (x < 300 ? 40 : -40), 1060, name + '!', { color, size: 20 });
   g.message([name], 1.5, { prio: 5 });

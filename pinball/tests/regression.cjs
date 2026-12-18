@@ -241,11 +241,40 @@ async function testPathExit(ctx) {
   await p.close();
 }
 
+async function testKickbacks(ctx) {
+  // an outlane ball with the kickback lit must come back into play (flippers held up), not drain
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(() => {
+    const g = window.__pinball.game, inp = window.__pinball.input; g.paused = true; g.hitStop = () => {};
+    const out = {};
+    for (const [id, x] of [['kickL', 86], ['kickR', 589]]) {
+      let ok = 0, top = 2000;
+      for (let k = 0; k < 6; k++) {
+        g.paused = false; g.state = 'play'; g.tilted = false; g.timers = []; g.pending = 0; g.ballSaveUntil = 0;
+        g.world.balls.slice().forEach((q) => g.world.removeBall(q));
+        inp.left = inp.right = false; g.vars[id] = true;
+        const ball = g.addBall(x, 1020, (k - 2.5) * 4, 300); let raised = false, t0 = g.time;
+        for (let i = 0; i < 400; i++) {
+          if (!raised && g.time - t0 > 0.4 && ball.y > 1000 && ball.vy > 0) { inp.left = inp.right = true; raised = true; }
+          g.update(1 / 60); if (g.time - t0 > 0.3) top = Math.min(top, ball.y); if (ball.dead) break;
+        }
+        if (!ball.dead) ok++;
+        g.paused = true;
+      }
+      out[id] = { kept: ok + '/6', top: Math.round(top) };
+    }
+    inp.left = inp.right = false;
+    return out;
+  });
+  check('kickbacks: the kicked ball returns to play (6/6 each side)', r.kickL.kept === '6/6' && r.kickR.kept === '6/6' && r.kickL.top < 800 && r.kickR.top < 800, r);
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;
