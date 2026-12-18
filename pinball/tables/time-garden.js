@@ -244,6 +244,7 @@ const rules = {
 
   rampComplete(g, r, b) {
     const v = g.vars;
+    if (r.id === 'path') pathExit(b);
     v.stats.ramps++; g.stat('ramps'); v.rampCount++;
     const pts = g.addScore(r.id === 'orbit' ? 100000 : 75000, b);
     g.sfx.play('rampDone');
@@ -309,6 +310,16 @@ const rules = {
 // The watch kicks the ball out onto the middle of a flipper (alternating left / right), never into
 // the gap between the flipper tips (x 296-400) where it used to drain straight down the middle.
 // Measured landing points at the flippers: vx ±140..165 -> x 262-274 (left) / 430-444 (right).
+// The stone path's exit alternates: once onto the middle of the left flipper, once
+// onto the middle of the right one (both measured to land 10/10 on a raised flipper).
+// A single fixed exit fed the same flipper every time and the next shot went straight
+// back into the path.
+let pathSide = 1;
+function pathExit(b) {
+  pathSide = -pathSide;
+  const [dx, dy] = pathSide < 0 ? [-0.05, 1] : [0.8, 1], l = Math.hypot(dx, dy), sp = 480;
+  b.vx = dx / l * sp + (Math.random() - 0.5) * 12; b.vy = dy / l * sp;
+}
 let ejectSide = 1;
 function ejectFromScoop() {
   ejectSide = -ejectSide;

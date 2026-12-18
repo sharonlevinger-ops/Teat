@@ -218,11 +218,34 @@ async function testPathShare(ctx) {
   await p.close();
 }
 
+async function testPathExit(ctx) {
+  // the stone path's exit alternates between the left and right flipper and never drains
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(() => {
+    const g = window.__pinball.game, inp = window.__pinball.input; g.paused = true; g.hitStop = () => {};
+    const ramp = g.builder.ramps.find((q) => q.id === 'path'), out = [];
+    for (let k = 0; k < 8; k++) {
+      g.paused = false; g.state = 'play'; g.timers = []; g.pending = 0;
+      g.world.balls.slice().forEach((x) => g.world.removeBall(x));
+      inp.left = true; inp.right = true;
+      const ball = g.addBall(ramp.path.pts[0][0], ramp.path.pts[0][1], 0, 0);
+      ball.ride = { ramp, s: 0, v: 900, ox: 0, oy: 0, back: false };
+      let res = null;
+      for (let i = 0; i < 400; i++) { g.update(1 / 60); if (ball.dead) { res = 'drain'; break; } }
+      out.push(res || (ball.x < 348 ? 'L' : 'R')); g.paused = true;
+    }
+    inp.left = inp.right = false;
+    return out.join('');
+  });
+  check('stone path exit: alternates left/right flipper, no drains', /^(LR){4}$|^(RL){4}$/.test(r), r);
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;
