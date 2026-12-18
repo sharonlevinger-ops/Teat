@@ -126,6 +126,13 @@ const WATCH_PT = { x: WATCH.x, y: WATCH.y };
 const MAX_MULT = 5;
 const JACKPOT_MAX = 4_000_000;   // jackpot value stops growing here (Storm adds +1M on top), v1.4.9
 const LOCK_HITS = 2;            // hits on the watch that light TIME LOCK (v1.4.9: 3 -> 2, Cosmic Multiball was out of reach)
+// RAIL REST (v1.5.2): after a ball finishes the Orbit or the Garden Path, both rail entrances close
+// for RAIL_REST seconds (single-ball play only; multiball keeps them open). The orbit returns the ball
+// to the left inlane and the path drops it onto a flipper, so the very next flip went straight back onto
+// a rail: 1 in 3 rail shots came right after another rail and runs of 3-5 in a row were common.
+// While resting, a ball that reaches an entrance passes under the rail into the garden.
+const RAIL_REST = 4;
+const COMBO_WINDOW = 9;           // Starlight Combo: the other rail within 9 s (was 5 s; the rails rest 4 s in between)
 const STORM_EVERY = 4;            // every 4th ball into the watch starts the Time Storm
 const STORM_BALLS = 5;            // ...which throws in 5 extra balls
 const STORM_GLOW = 5;             // seconds the watch lid glows red -> blue -> green
@@ -147,7 +154,7 @@ const rules = {
     g.vars = {
       kickL: true, kickR: true, watchHits: 0, lockLit: false, locks: 0,
       multiball: false, jackpot: 1_500_000, eclipse: false, eclipseLvl: 0, hands: 0, handsTo: 0,
-      combo: { last: null, t: -99, n: 0 }, comboLit: null, rampCount: 0,
+      combo: { last: null, t: -99, n: 0 }, comboLit: null, rampCount: 0, railRest: -99,
       stormCount: 0, storm: false, stormT0: -99, river: null,
       cx: { scoopT: -99, tour: {} },   // new-combo trackers
       stats: { ramps: 0, moons: 0, guards: 0, watch: 0, pops: 0 },
@@ -158,7 +165,7 @@ const rules = {
     const v = g.vars;
     g.mult = 1;
     v.stats = { ramps: 0, moons: 0, guards: 0, watch: 0, pops: 0 };
-    v.combo = { last: null, t: -99, n: 0 }; v.comboLit = null; v.rampCount = 0;
+    v.combo = { last: null, t: -99, n: 0 }; v.comboLit = null; v.rampCount = 0; v.railRest = -99;
     v.kickL = true;
   },
 
@@ -172,7 +179,13 @@ const rules = {
         g.sparks(b.x, b.y, k.color, 14); g.sparks(b.x, b.y, '#ffffff', 6); g.sfx.play('save'); g.haptic('light');
       }
     }
-    if (v.comboLit && g.time - v.combo.t > 5) v.comboLit = null;
+    if (v.comboLit && g.time - v.combo.t > COMBO_WINDOW) v.comboLit = null;
+    // rail rest: entrances closed for a few seconds after a rail, never during multiball
+    const closed = railsResting(g);
+    for (const r of g.builder.ramps) {
+      if (r.enabled === false && !closed) r.flash = 1;   // reopened: the entrance blinks once
+      r.enabled = !closed;
+    }
     v.hands += (v.handsTo - v.hands) * Math.min(1, dt * 6);   // clock hands glide to the new hour
   },
 
@@ -264,8 +277,9 @@ const rules = {
     if (g.time - v.cx.scoopT < 6) { v.cx.scoopT = -99; comboAward(g, 'TIME WARP', 300_000, 'timeWarp', 'warp', b); }
     tourMark(g, r.id, b);
     if (v.multiball) { const was = v.jackpot; v.jackpot = Math.min(JACKPOT_MAX, v.jackpot + 250_000); g.popup(b.x, b.y - 30, v.jackpot > was ? 'JACKPOT +250K' : 'JACKPOT MAX', { color: '#ffd27a', size: 18 }); }
-    // STARLIGHT COMBO: alternate Orbit <-> Garden Path within 5 seconds
-    if (v.combo.last && v.combo.last !== r.id && g.time - v.combo.t < 5) {
+    if (!v.multiball && g.balls.length <= 1) v.railRest = g.time + RAIL_REST;
+    // STARLIGHT COMBO: alternate Orbit <-> Garden Path within COMBO_WINDOW seconds
+    if (v.combo.last && v.combo.last !== r.id && g.time - v.combo.t < COMBO_WINDOW) {
       v.combo.n++;
       const c = g.addScore(250000 * v.combo.n);
       g.stats.maxCombo = Math.max(g.stats.maxCombo || 0, v.combo.n + 1);
@@ -549,6 +563,11 @@ function drawStatic(ctx, g) {
   ctx.fillStyle = 'rgba(140,230,255,0.55)'; ctx.fillText('LAUNCH ▶', 0, 0); ctx.restore();
 }
 
+function railsResting(g) {
+  const v = g.vars;
+  return !g.practice && g.time < (v.railRest ?? -99) && !v.multiball && g.balls.length <= 1;
+}
+
 function hints(g, t) {
   const v = g.vars, out = {};
   const slow = 0.45 + 0.35 * Math.sin(t * 4), fast = Math.sin(t * 12) > -0.2 ? 1 : 0.25;
@@ -557,7 +576,8 @@ function hints(g, t) {
   else out.center = ['255,210,110', slow * 0.6, (LOCK_HITS - v.watchHits) + ' TO LOCK'];
   for (const id of ['orbit', 'path']) {
     const rgb = id === 'path' ? '170,255,160' : '140,230,255';
-    out[id] = v.comboLit === id ? [rgb, fast, 'COMBO'] : [rgb, 0.14 + 0.08 * Math.sin(t * 2 + (id === 'path' ? 2 : 0)), ''];
+    if (railsResting(g)) out[id] = [rgb, v.comboLit === id ? 0.3 : 0.04, v.comboLit === id ? 'COMBO' : ''];   // closed: arrow dark (combo waits)
+    else out[id] = v.comboLit === id ? [rgb, fast, 'COMBO'] : [rgb, 0.14 + 0.08 * Math.sin(t * 2 + (id === 'path' ? 2 : 0)), ''];
   }
   return out;
 }
@@ -642,7 +662,12 @@ function drawDynamic(ctx, g, t) {
   for (const r of g.builder.ramps) {
     const s = r.sensor, mx = (s.ax + s.bx) / 2, my = (s.ay + s.by) / 2;
     const on = v.comboLit === r.id && Math.sin(t * 10) > -0.2;
-    glow(ctx, mx, my, 40, r.id === 'path' ? '170,255,160' : '140,230,255', on ? 0.85 : r.flash * 0.8);
+    glow(ctx, mx, my, 40, r.id === 'path' ? '170,255,160' : '140,230,255', on && r.enabled !== false ? 0.85 : r.flash * 0.8);
+    if (r.enabled === false) {   // resting rail: a dim amber bar across the entrance
+      const k = Math.min(1, (v.railRest - g.time) * 2);
+      ctx.strokeStyle = `rgba(255,170,90,${0.45 * k})`; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(s.ax, s.ay); ctx.lineTo(s.bx, s.by); ctx.stroke();
+    }
   }
   // multiplier vortex discs: reached = solid, next one pulses
   for (const [x, y, m] of VORTEX) {
@@ -768,7 +793,7 @@ export default {
     ['Time Jackpot', 'בזמן Multiball כל כדור לשעון = TIME JACKPOT ‏(1,500,000+). כל מסילה במולטיבול מוסיפה 250,000 לג׳קפוט.'],
     ['Starlight Orbit / Garden Path', 'מסילת התיל הכסופה (כניסה משמאל, בתחתית המסילה): הכדור עולה בצד שמאל, עובר מעל העץ, יורד בצד ימין, חוצה את הגשר מול השעון ונוחת ב-inlane השמאלי. שביל האבן (כניסה מימין): מקיף את כדור הארץ, השעון ושבתאי ויוצא לכיוון הפליפר השמאלי.'],
     ['Time Storm', 'כל כדור שנכנס לשעון מדליק נורה אחת מתוך 4 מתחת למכסה. בכדור הרביעי מתחילה סערה: המכסה זוהר 5 שניות באדום, בכחול ובירוק, ו-5 כדורים נכנסים למשחק ממקומות אקראיים. המולטיבול נמשך עד שנשאר כדור אחד. כל כדור לשעון בזמן הסערה = STORM JACKPOT ‏(2,500,000+).'],
-    ['Starlight Combo', 'Orbit ← → Garden Path ברצף בתוך 5 שניות. החץ של המסלול הבא מהבהב COMBO. בזמן קומבו הנחל הכחול זוהר.'],
+    ['Starlight Combo', 'Orbit ← → Garden Path ברצף בתוך 9 שניות. החץ של המסלול הבא מהבהב COMBO. בזמן קומבו הנחל הכחול זוהר. אחרי כל מסילה שתי הכניסות נחות 4 שניות (פס כתום על הכניסה), כך שהכדור לא חוזר מיד למסילה. במולטיבול הן תמיד פתוחות.'],
     ['קומבו מיוחדים (הנחל זוהר)', 'TIME WARP: יציאה מהשעון וישר למסילה בתוך 6 שניות (300,000). PLANET HOP: כדור הארץ ושבתאי בתוך 2.5 שניות (50,000). MOON RUN: שלושה ירחים שונים בתוך 2.5 שניות (100,000). GRAND TOUR: Orbit, Garden Path והשעון בתוך 12 שניות (1,000,000).'],
     ['Full Moon / Eclipse Jackpot', 'גלגלו מעל 6 מופעי הירח בקונסטלציה. ירח מלא = +1X למכפיל ומדליק ECLIPSE JACKPOT ‏(1,000,000+) בגביש שבראש עץ החיים.'],
     ['Garden Guardians', 'פגעו ב-4 הפסלים (שומרי הגן). כולם = GARDEN AWAKENED: ‏+1X למכפיל ומדליק מחדש Kickback ו-Angel Save.'],
@@ -787,8 +812,8 @@ export default {
       crystal: ['גביש עץ החיים', 'באמפר. אחרי ירח מלא – פגיעה כאן = ECLIPSE JACKPOT'],
       watch: ['שעון הכיס', '2 פגיעות מדליקות TIME LOCK במכסה הפתוח'],
       scoop: ['מכסה השעון', 'כשה-LOCK דולק: נעילת כדור. נעילה שלישית = Cosmic Multiball'],
-      orbit: ['Starlight Orbit', 'מסילת התיל: 100,000. אחריה Garden Path תוך 5 שניות = קומבו'],
-      path: ['Garden Path', 'שביל האבן: 75,000. אחריו Orbit תוך 5 שניות = קומבו'],
+      orbit: ['Starlight Orbit', 'מסילת התיל: 100,000. אחריה Garden Path תוך 9 שניות = קומבו'],
+      path: ['Garden Path', 'שביל האבן: 75,000. אחריו Orbit תוך 9 שניות = קומבו'],
       kickL: ['Kickback', 'כשנורית KICKBACK דולקת, הכדור חוזר מה-outlane השמאלי'],
       kickR: ['Angel Save', 'כשנורית ANGEL דולקת, הכדור חוזר מה-outlane הימני'],
       slingL: ['כנף פרפר', 'סלינגשוט: הודף את הכדור'], slingR: ['כנף פרפר', 'סלינגשוט: הודף את הכדור'],

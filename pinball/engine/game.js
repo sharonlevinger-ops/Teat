@@ -356,7 +356,7 @@ export class Game {
     // cone, close to the lip) is bent gently toward the opening's centre, so a
     // shot that is almost right goes in instead of clipping the side rail
     for (const r of this.builder.ramps) {
-      const A = r.assist; if (!A) continue;
+      const A = r.assist; if (!A || r.enabled === false) continue;   // a closed ramp does not pull shots in
       const c = r.path.pts[0];
       for (const b of this.balls) {
         if (!b.free) continue;

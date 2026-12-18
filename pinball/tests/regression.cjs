@@ -328,11 +328,33 @@ async function testWatchRules(ctx) {
   await p.close();
 }
 
+async function testRailRest(ctx) {
+  // v1.5.2: after a rail (Orbit / Garden Path) both entrances rest 4 s in single-ball play, so the next
+  // flip cannot go straight back onto a rail; a shot right at the orbit then passes under it. Multiball: always open.
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(() => {
+    const g = window.__pinball.game, v = g.vars; g.paused = true; g.hitStop = () => {};
+    const step = (n) => { for (let i = 0; i < n; i++) { g.paused = false; g.update(1 / 60); g.paused = true; } };
+    const orbit = g.builder.ramps.find((q) => q.id === 'orbit');
+    const fire = () => { g.world.balls.slice().forEach((x) => g.world.removeBall(x)); const b = g.addBall(220, 880, -0.36 * 1500, -0.93 * 1500); let rode = false; for (let i = 0; i < 30; i++) { step(1); if (b.ride) { rode = true; break; } } g.world.balls.slice().forEach((x) => g.world.removeBall(x)); return rode; };
+    const before = fire();
+    const b = g.addBall(300, 600, 0, 0); g.table.rules.rampComplete(g, orbit, b); step(1);
+    const closed = g.builder.ramps.every((q) => q.enabled === false), during = fire();
+    step(Math.round(4.2 * 60)); const reopened = g.builder.ramps.every((q) => q.enabled !== false), after = fire();
+    v.multiball = true; g.addBall(300, 600, 0, 0); g.addBall(320, 600, 0, 0); g.table.rules.rampComplete(g, orbit, g.balls[0]); step(1);
+    const mbOpen = g.builder.ramps.every((q) => q.enabled !== false); v.multiball = false;
+    return { before, closed, during, reopened, after, mbOpen };
+  });
+  check('rail rest: after a rail both entrances close, a shot passes under, they reopen after 4 s', r.before && r.closed && !r.during && r.reopened && r.after, r);
+  check('rail rest: multiball keeps the rails open', r.mbOpen, r);
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;
