@@ -15,6 +15,7 @@ import { VERSION } from './engine/version.js';
 import { Recorder, RECORD_HZ } from './engine/recorder.js';
 import { TUNE_PARAMS, TUNE_DEFAULTS, loadTune, saveTune, applyTune } from './engine/tuning.js';
 import { Progress } from './engine/progress.js';
+import { DEBUG } from './engine/config.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -629,6 +630,15 @@ function updateHud(now) {
   if (pw !== last.pw) { $('launchBtn').firstElementChild.style.height = pw + '%'; $('launchBtn').classList.toggle('charging', pw > 0); last.pw = pw; }
   const tilt = Math.round(g.tilt);
   if (tilt !== last.tilt) { $('tiltMeter').firstElementChild.style.width = tilt + '%'; $('tiltMeter').classList.toggle('warn', tilt >= 60); last.tilt = tilt; }
+}
+
+// --- DEBUG overlay toggle (only when DEBUG is on in engine/config.js) --------------------
+if (DEBUG) {
+  const toggleDbg = () => { renderer.debugOn = renderer.debugOn === false; toast(renderer.debugOn ? 'DEBUG overlay: on' : 'DEBUG overlay: off'); };
+  let dbgT = 0;
+  $('dmdWrap').addEventListener('pointerdown', () => { clearTimeout(dbgT); dbgT = setTimeout(toggleDbg, 600); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('dmdWrap').addEventListener(ev, () => clearTimeout(dbgT));
+  window.addEventListener('keydown', (e) => { if (e.key === 'd' || e.key === 'D') toggleDbg(); });
 }
 
 // --- sizing ----------------------------------------------------------------------

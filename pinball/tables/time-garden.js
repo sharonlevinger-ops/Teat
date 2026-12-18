@@ -96,7 +96,8 @@ function build(b) {
   for (const [id, [x, y]] of Object.entries(MOONS)) b.rollover(id, x, y, 16);
 
   // Starlight Orbit (wire, left lip) and Garden Path (stone walkway, right lip)
-  b.ramp('orbit', { lip: { x: 204, y: 832, axis: [-0.36, -0.93], width: 70 }, assist: { range: 180, cone: 0.34, rate: 2.4 }, path: ORBIT, climb: 0.28, minSpeed: 650, speed: 1800, exitSpeed: 520 });
+  // entryCone 20°: left-flipper shots enter at 0-12° (a real shot); only glancing ~65° entries are refused
+  b.ramp('orbit', { lip: { x: 204, y: 832, axis: [-0.36, -0.93], width: 70 }, entryCone: 0.35, assist: { range: 180, cone: 0.34, rate: 2.4 }, path: ORBIT, climb: 0.28, minSpeed: 650, speed: 1800, exitSpeed: 520 });
   // moderate mouth + aim assist: makeable on purpose, but it must not swallow every flipper shot (v1.4.4)
   // entryCone: the mouth faces the left flipper; a near-vertical ball from the right flipper (8-28° off the
   // axis) used to ride up as well, so most right-flipper shots ended on the path. Left-flipper shots are <= 11°.
@@ -120,7 +121,8 @@ function build(b) {
 const MOON_IDS = Object.keys(MOONS), GUARD_IDS = [...Object.keys(GUARDIANS), 'gL', 'gR'];
 const WATCH_PT = { x: WATCH.x, y: WATCH.y };
 const MAX_MULT = 5;
-const LOCK_HITS = 3;
+const JACKPOT_MAX = 4_000_000;   // jackpot value stops growing here (Storm adds +1M on top), v1.4.9
+const LOCK_HITS = 2;            // hits on the watch that light TIME LOCK (v1.4.9: 3 -> 2, Cosmic Multiball was out of reach)
 const STORM_EVERY = 4;            // every 4th ball into the watch starts the Time Storm
 const STORM_BALLS = 5;            // ...which throws in 5 extra balls
 const STORM_GLOW = 5;             // seconds the watch lid glows red -> blue -> green
@@ -228,7 +230,8 @@ const rules = {
       g.popup(WATCH.x + 70, 690, 'STORM ' + v.stormCount + '/' + STORM_EVERY, { color: 'rgb(' + STORM_RGB[(v.stormCount - 1) % 3] + ')', size: 15, life: 1.2 });
     }
     if (v.multiball) {
-      const pts = g.addScore(v.storm ? v.jackpot + 1_000_000 : v.jackpot, WATCH_PT); v.jackpot += 500_000; g.event('jackpot');
+      // multiball jackpots are flat (not x the playfield multiplier): at 5X they made one Storm worth ~40 normal games (v1.4.9)
+      const pts = g.addScore(v.storm ? v.jackpot + 1_000_000 : v.jackpot, WATCH_PT, true); v.jackpot = Math.min(JACKPOT_MAX, v.jackpot + 500_000); g.event('jackpot');
       g.stat('jackpots');
       g.sfx.play('jackpot'); g.flash(v.storm ? '#b48cff' : '#ffd27a', 0.4); g.lightshow('jackpot', 2); g.haptic('heavy');
       g.message([v.storm ? 'STORM JACKPOT' : 'TIME JACKPOT', fmt(pts)], 2.2, { blink: true, prio: 7, color: v.storm ? '#c9a8ff' : '#ffd27a' });
@@ -261,7 +264,7 @@ const rules = {
     // TIME WARP: out of the watch and straight up a ramp
     if (g.time - v.cx.scoopT < 6) { v.cx.scoopT = -99; comboAward(g, 'TIME WARP', 300_000, 'timeWarp', 'warp', b); }
     tourMark(g, r.id, b);
-    if (v.multiball) { v.jackpot += 250_000; g.popup(b.x, b.y - 30, 'JACKPOT +250K', { color: '#ffd27a', size: 18 }); }
+    if (v.multiball) { const was = v.jackpot; v.jackpot = Math.min(JACKPOT_MAX, v.jackpot + 250_000); g.popup(b.x, b.y - 30, v.jackpot > was ? 'JACKPOT +250K' : 'JACKPOT MAX', { color: '#ffd27a', size: 18 }); }
     // STARLIGHT COMBO: alternate Orbit <-> Garden Path within 5 seconds
     if (v.combo.last && v.combo.last !== r.id && g.time - v.combo.t < 5) {
       v.combo.n++;
@@ -739,7 +742,7 @@ export default {
     'החצים המוארים על השולחן מראים לאן לכוון עכשיו',
   ],
   rulesSheet: [
-    ['Time Lock / Cosmic Multiball', '3 פגיעות בשעון הכיס מדליקות TIME LOCK. ירייה לתוך המכסה הפתוח של השעון נועלת כדור (500,000). הנעילה השלישית מפעילה COSMIC MULTIBALL עם 3 כדורים.'],
+    ['Time Lock / Cosmic Multiball', '2 פגיעות בשעון הכיס מדליקות TIME LOCK. ירייה לתוך המכסה הפתוח של השעון נועלת כדור (500,000). הנעילה השלישית מפעילה COSMIC MULTIBALL עם 3 כדורים.'],
     ['Time Jackpot', 'בזמן Multiball כל כדור לשעון = TIME JACKPOT ‏(1,500,000+). כל מסילה במולטיבול מוסיפה 250,000 לג׳קפוט.'],
     ['Starlight Orbit / Garden Path', 'מסילת התיל הכסופה (כניסה משמאל, בתחתית המסילה): הכדור עולה בצד שמאל, עובר מעל העץ, יורד בצד ימין, חוצה את הגשר מול השעון ונוחת ב-inlane השמאלי. שביל האבן (כניסה מימין): מקיף את כדור הארץ, השעון ושבתאי ויוצא לכיוון הפליפר השמאלי.'],
     ['Time Storm', 'כל כדור שנכנס לשעון מדליק נורה אחת מתוך 4 מתחת למכסה. בכדור הרביעי מתחילה סערה: המכסה זוהר 5 שניות באדום, בכחול ובירוק, ו-5 כדורים נכנסים למשחק ממקומות אקראיים. המולטיבול נמשך עד שנשאר כדור אחד. כל כדור לשעון בזמן הסערה = STORM JACKPOT ‏(2,500,000+).'],
@@ -747,7 +750,7 @@ export default {
     ['קומבו מיוחדים (הנחל זוהר)', 'TIME WARP: יציאה מהשעון וישר למסילה בתוך 6 שניות (300,000). PLANET HOP: כדור הארץ ושבתאי בתוך 2.5 שניות (50,000). MOON RUN: שלושה ירחים שונים בתוך 2.5 שניות (100,000). GRAND TOUR: Orbit, Garden Path והשעון בתוך 12 שניות (1,000,000).'],
     ['Full Moon / Eclipse Jackpot', 'גלגלו מעל 6 מופעי הירח בקונסטלציה. ירח מלא = +1X למכפיל ומדליק ECLIPSE JACKPOT ‏(1,000,000+) בגביש שבראש עץ החיים.'],
     ['Garden Guardians', 'פגעו ב-4 הפסלים (שומרי הגן). כולם = GARDEN AWAKENED: ‏+1X למכפיל ומדליק מחדש Kickback ו-Angel Save.'],
-    ['Multiplier', 'המכפיל עולה עד 5X: ירח מלא, שומרי הגן וכל 6 מסילות. עיגולי המערבולת בין הפליפרים מראים אותו. בונוס הגן בסוף הכדור מוכפל בו.'],
+    ['Multiplier', 'המכפיל עולה עד 5X: ירח מלא, שומרי הגן וכל 6 מסילות. עיגולי המערבולת בין הפליפרים מראים אותו. בונוס הגן בסוף הכדור מוכפל בו. ג׳קפוטים של מולטיבול (Time / Storm Jackpot) לא מוכפלים.'],
     ['Kickback / Angel Save', 'הירח השמאלי מחזיר כדור מה-outlane השמאלי כשנורית KICKBACK דולקת. ANGEL SAVE מחזיר כדור מה-outlane הימני כשהוא דולק (אחרי GARDEN AWAKENED).'],
     ['Ball Save', 'ב-10 השניות הראשונות של כל כדור (ו-15 בתחילת Multiball) כדור שנופל חוזר. הנורית SAVE מימין מראה את הזמן.'],
     ['Nudge / Tilt', 'החלקה כלפי מעלה מנערת את השולחן. מד ה-TILT בתצוגה מתמלא; בכתום מגיעה אזהרה, במלא – TILT: הפליפרים כבים ואין בונוס.'],
@@ -760,7 +763,7 @@ export default {
     if (id === 'earth' || id === 'saturn' || id === 'saturnRing') return { key: 'planet', title: 'כוכב לכת', text: 'באמפר: נקודות בכל פגיעה, נספר בבונוס הגן' };
     const M = {
       crystal: ['גביש עץ החיים', 'באמפר. אחרי ירח מלא – פגיעה כאן = ECLIPSE JACKPOT'],
-      watch: ['שעון הכיס', '3 פגיעות מדליקות TIME LOCK במכסה הפתוח'],
+      watch: ['שעון הכיס', '2 פגיעות מדליקות TIME LOCK במכסה הפתוח'],
       scoop: ['מכסה השעון', 'כשה-LOCK דולק: נעילת כדור. נעילה שלישית = Cosmic Multiball'],
       orbit: ['Starlight Orbit', 'מסילת התיל: 100,000. אחריה Garden Path תוך 5 שניות = קומבו'],
       path: ['Garden Path', 'שביל האבן: 75,000. אחריו Orbit תוך 5 שניות = קומבו'],

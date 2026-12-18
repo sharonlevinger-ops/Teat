@@ -214,7 +214,7 @@ export class Renderer {
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
     this.drawPopups(ctx, g);
-    if (DEBUG) this.drawDebug(ctx, g, dt);
+    if (DEBUG && this.debugOn !== false) this.drawDebug(ctx, g, dt);
 
     if (g.flashT > 0) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
