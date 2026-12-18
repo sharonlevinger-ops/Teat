@@ -1,4 +1,4 @@
-// Regression suite for the QA findings and table fixes (v1.4.1 - v1.4.8). Run from the pinball folder:
+// Regression suite for the QA findings and table fixes (v1.4.1 - v1.5.0). Run from the pinball folder:
 //   NODE_PATH=$(npm root -g) node tests/regression.cjs
 // Starts its own static server, drives the game with Playwright (iPhone 14)
 // and exits non-zero if any check fails.
@@ -300,11 +300,39 @@ async function testRightFlipperPath(ctx) {
   await p.close();
 }
 
+async function testWatchRules(ctx) {
+  // v1.5.0: a ball into the unlit lid counts toward TIME LOCK; the multiplier is held during a
+  // Time Storm; the end of a Time Storm lights TIME LOCK
+  const { p } = await fresh(ctx); await start(p);
+  const r = await p.evaluate(async () => {
+    const g = window.__pinball.game, v = () => g.vars, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), msgs = [];
+    const om = g.message.bind(g); g.message = (l, ...a) => { msgs.push(l.join(' ')); return om(l, ...a); };
+    const shoot = async () => { g.world.balls.slice().forEach((x) => g.world.removeBall(x)); g.addBall(352, 760, 0, -600); for (let i = 0; i < 30 && !g.balls.some((b) => b.held); i++) await sleep(50); await sleep(900); };
+    v().watchHits = 0; v().lockLit = false; v().stormCount = 0;
+    await shoot(); const a = { hits: v().watchHits, msg: msgs.find((m) => m.includes('TO LOCK')) };
+    await shoot(); const b = { lit: v().lockLit };
+    // storm: multiplier held
+    v().lockLit = false; v().stormCount = 3; await shoot();
+    const storm = v().storm, m0 = g.mult;
+    v().rampCount = 5; g.table.rules.rampComplete(g, g.builder.ramps.find((q) => q.id === 'orbit'), g.balls[0] || g.addBall(300, 600, 0, 0));
+    const m1 = g.mult;
+    // end of the storm: drain down to one ball
+    v().lockLit = false; g.ballSaveUntil = 0;
+    for (let i = 0; i < 40 && (g.balls.length + g.pending) > 1; i++) { g.balls.slice(1).forEach((x) => g.drain(x)); await sleep(200); }
+    return { a, b, storm, m0, m1, stormAfter: v().storm, litAfterStorm: v().lockLit };
+  });
+  check('watch: a ball into the unlit lid counts toward TIME LOCK ("1 HIT TO LOCK")', r.a.hits === 1 && /1 HIT TO LOCK$/.test(r.a.msg || ''), r.a);
+  check('watch: the 2nd lid shot lights TIME LOCK', r.b.lit === true, r.b);
+  check('Time Storm: the multiplier does not rise during the storm', r.storm && r.m1 === r.m0, { m0: r.m0, m1: r.m1 });
+  check('Time Storm: when it ends, TIME LOCK is lit', r.stormAfter === false && r.litAfterStorm === true, { stormAfter: r.stormAfter, lit: r.litAfterStorm });
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;

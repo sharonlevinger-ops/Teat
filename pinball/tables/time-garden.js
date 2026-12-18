@@ -195,12 +195,7 @@ const rules = {
           g.addScore(5000); S.watch++;
           if (speed > 900) { g.shake(Math.min(6, speed / 300)); g.hitStop(0.03); g.haptic('light'); }
           if (v.multiball || v.lockLit) break;
-          v.watchHits++; v.handsTo += 1;
-          if (v.watchHits >= LOCK_HITS) {
-            v.lockLit = true; g.sfx.play('ready'); g.lightshow('watch', 1.2);
-            g.popup(WATCH.x, 700, 'TIME LOCK LIT!', { color: '#ffd27a', size: 22, life: 1.5 });
-            g.message(['TIME LOCK', 'SHOOT THE WATCH'], 2, { prio: 4 });
-          } else g.sfx.play('targetLit');
+          watchProgress(g);
         }
         break;
       default: break;
@@ -223,7 +218,7 @@ const rules = {
     if (hole.id !== 'scoop') return false;
     g.sfx.play('lock'); g.shake(6); g.hitStop(0.06); g.haptic('medium');
     v.cx.scoopT = g.time; tourMark(g, 'watch', b);
-    // every 6th ball into the watch (outside a multiball) starts the TIME STORM
+    // every 4th ball into the watch (outside a multiball) starts the TIME STORM
     if (!v.multiball) {
       v.stormCount++;
       if (v.stormCount >= STORM_EVERY) { v.stormCount = 0; startStorm(g, b, hole); return true; }
@@ -248,9 +243,10 @@ const rules = {
       g.holdBall(b, hole, 1.4, ejectFromScoop);
       return true;
     }
-    // unlit: the watch still swallows the ball, ticks and spits it out
-    g.addScore(25000, WATCH_PT); v.handsTo += 1;
-    g.message(['POCKET WATCH', (LOCK_HITS - v.watchHits) + ' HITS TO LOCK'], 1.4, { prio: 2 });
+    // unlit: the watch swallows the ball, ticks and spits it out; it counts as a hit on the
+    // watch toward TIME LOCK (v1.5.0: it used to say "N HITS TO LOCK" without any progress)
+    g.addScore(25000, WATCH_PT);
+    if (!watchProgress(g)) { const n = LOCK_HITS - v.watchHits; g.message(['POCKET WATCH', n + (n === 1 ? ' HIT' : ' HITS') + ' TO LOCK'], 1.4, { prio: 2 }); }
     g.holdBall(b, hole, 0.7, ejectFromScoop);
     return true;
   },
@@ -296,6 +292,12 @@ const rules = {
     const wasStorm = v.storm;
     v.multiball = false; v.storm = false; v.jackpot = 1_500_000;
     g.message([wasStorm ? 'TIME STORM' : 'COSMIC MULTIBALL', 'OVER'], 1.8, { prio: 4 });
+    // after a Time Storm the next goal is shown at once: TIME LOCK is lit (v1.5.0)
+    if (wasStorm && !v.lockLit) {
+      v.lockLit = true; g.sfx.play('ready'); g.lightshow('watch', 1.2);
+      g.popup(WATCH.x, 700, 'TIME LOCK LIT!', { color: '#ffd27a', size: 22, life: 1.5 });
+      g.message(['TIME LOCK LIT', 'SHOOT THE WATCH'], 2, { prio: 4 });
+    }
   },
 
   // end-of-ball "Bonus Garden" (the engine multiplies the sum by the multiplier)
@@ -352,8 +354,23 @@ function kick(g, b, name, color, x) {
   g.message([name], 1.5, { prio: 5 });
 }
 
+// one hit on the pocket watch (its body, or a ball into the unlit lid) toward TIME LOCK;
+// returns true when this hit lit the lock
+function watchProgress(g) {
+  const v = g.vars;
+  v.watchHits++; v.handsTo += 1;
+  if (v.watchHits < LOCK_HITS) { g.sfx.play('targetLit'); return false; }
+  v.lockLit = true; g.sfx.play('ready'); g.lightshow('watch', 1.2);
+  g.popup(WATCH.x, 700, 'TIME LOCK LIT!', { color: '#ffd27a', size: 22, life: 1.5 });
+  g.message(['TIME LOCK', 'SHOOT THE WATCH'], 2, { prio: 4 });
+  return true;
+}
+
 function raiseMult(g, why) {
   if (g.mult >= MAX_MULT) { g.addScore(100000); return; }
+  // during a Time Storm the multiplier stays where it was when the storm began (v1.5.0):
+  // with 6 balls it used to climb to 5X inside one storm
+  if (g.vars.storm) { g.addScore(100000); g.popup(CX, 1080, why + ' +100K', { color: '#7ff2e0', size: 18, life: 1.2 }); return; }
   g.mult++;
   g.sfx.play('mult'); g.flash('#9fe8ff', 0.3); g.lightshow('mult', 1.4);
   g.popup(CX, 1080, 'MULTIPLIER ' + g.mult + 'X', { color: '#7ff2e0', size: 24, life: 1.5 });
@@ -742,7 +759,7 @@ export default {
     'החצים המוארים על השולחן מראים לאן לכוון עכשיו',
   ],
   rulesSheet: [
-    ['Time Lock / Cosmic Multiball', '2 פגיעות בשעון הכיס מדליקות TIME LOCK. ירייה לתוך המכסה הפתוח של השעון נועלת כדור (500,000). הנעילה השלישית מפעילה COSMIC MULTIBALL עם 3 כדורים.'],
+    ['Time Lock / Cosmic Multiball', '2 פגיעות בשעון הכיס (גם כדור שנכנס למכסה כשהנעילה כבויה) מדליקות TIME LOCK. אחרי Time Storm הנעילה נדלקת מיד. ירייה לתוך המכסה הפתוח של השעון נועלת כדור (500,000). הנעילה השלישית מפעילה COSMIC MULTIBALL עם 3 כדורים.'],
     ['Time Jackpot', 'בזמן Multiball כל כדור לשעון = TIME JACKPOT ‏(1,500,000+). כל מסילה במולטיבול מוסיפה 250,000 לג׳קפוט.'],
     ['Starlight Orbit / Garden Path', 'מסילת התיל הכסופה (כניסה משמאל, בתחתית המסילה): הכדור עולה בצד שמאל, עובר מעל העץ, יורד בצד ימין, חוצה את הגשר מול השעון ונוחת ב-inlane השמאלי. שביל האבן (כניסה מימין): מקיף את כדור הארץ, השעון ושבתאי ויוצא לכיוון הפליפר השמאלי.'],
     ['Time Storm', 'כל כדור שנכנס לשעון מדליק נורה אחת מתוך 4 מתחת למכסה. בכדור הרביעי מתחילה סערה: המכסה זוהר 5 שניות באדום, בכחול ובירוק, ו-5 כדורים נכנסים למשחק ממקומות אקראיים. המולטיבול נמשך עד שנשאר כדור אחד. כל כדור לשעון בזמן הסערה = STORM JACKPOT ‏(2,500,000+).'],
@@ -750,7 +767,7 @@ export default {
     ['קומבו מיוחדים (הנחל זוהר)', 'TIME WARP: יציאה מהשעון וישר למסילה בתוך 6 שניות (300,000). PLANET HOP: כדור הארץ ושבתאי בתוך 2.5 שניות (50,000). MOON RUN: שלושה ירחים שונים בתוך 2.5 שניות (100,000). GRAND TOUR: Orbit, Garden Path והשעון בתוך 12 שניות (1,000,000).'],
     ['Full Moon / Eclipse Jackpot', 'גלגלו מעל 6 מופעי הירח בקונסטלציה. ירח מלא = +1X למכפיל ומדליק ECLIPSE JACKPOT ‏(1,000,000+) בגביש שבראש עץ החיים.'],
     ['Garden Guardians', 'פגעו ב-4 הפסלים (שומרי הגן). כולם = GARDEN AWAKENED: ‏+1X למכפיל ומדליק מחדש Kickback ו-Angel Save.'],
-    ['Multiplier', 'המכפיל עולה עד 5X: ירח מלא, שומרי הגן וכל 6 מסילות. עיגולי המערבולת בין הפליפרים מראים אותו. בונוס הגן בסוף הכדור מוכפל בו. ג׳קפוטים של מולטיבול (Time / Storm Jackpot) לא מוכפלים.'],
+    ['Multiplier', 'המכפיל עולה עד 5X (בזמן Time Storm הוא לא עולה): ירח מלא, שומרי הגן וכל 6 מסילות. עיגולי המערבולת בין הפליפרים מראים אותו. בונוס הגן בסוף הכדור מוכפל בו. ג׳קפוטים של מולטיבול (Time / Storm Jackpot) לא מוכפלים.'],
     ['Kickback / Angel Save', 'הירח השמאלי מחזיר כדור מה-outlane השמאלי כשנורית KICKBACK דולקת. ANGEL SAVE מחזיר כדור מה-outlane הימני כשהוא דולק (אחרי GARDEN AWAKENED).'],
     ['Ball Save', 'ב-10 השניות הראשונות של כל כדור (ו-15 בתחילת Multiball) כדור שנופל חוזר. הנורית SAVE מימין מראה את הזמן.'],
     ['Nudge / Tilt', 'החלקה כלפי מעלה מנערת את השולחן. מד ה-TILT בתצוגה מתמלא; בכתום מגיעה אזהרה, במלא – TILT: הפליפרים כבים ואין בונוס.'],

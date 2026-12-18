@@ -19,7 +19,7 @@
 | `tables/index.js` | רישום שולחנות + קטלוג לבורר השולחנות (`?table=<id>`) |
 
 ## חוקי Time Garden
-- **Time Lock / Cosmic Multiball** – 2 פגיעות בשעון הכיס מדליקות נעילה; כדור למכסה השעון = LOCK. שלישי = 3 כדורים. במולטיבול: השעון = Time Jackpot ‏(1.5M+, כל מסילה +250K, עד תקרה של 4M; ב-Time Storm ‏+1M מעל; לא מוכפל במכפיל).
+- **Time Lock / Cosmic Multiball** – 2 פגיעות בשעון הכיס (גם כניסה למכסה כשהנעילה כבויה) מדליקות נעילה, וגם סוף Time Storm; כדור למכסה השעון = LOCK. שלישי = 3 כדורים. במולטיבול: השעון = Time Jackpot ‏(1.5M+, כל מסילה +250K, עד תקרה של 4M; ב-Time Storm ‏+1M מעל; לא מוכפל במכפיל).
 - **Starlight Combo** – Helix (שמאל) ↔ Bridge (ימין) ברצף תוך 5 שנ׳. כל מסילה מחזירה את הכדור ל-inlane הנגדי.
 - **Full Moon** – 6 מופעי ירח (רול-אוברים) = ‏+1X ומדליק **Eclipse Jackpot** בגביש של העץ.
 - **Garden Guardians** – 4 פסלים = ‏+1X ומדליק מחדש Kickback + Angel Save.
