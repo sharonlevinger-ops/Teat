@@ -280,7 +280,10 @@ const rules = {
     if (g.time - v.cx.scoopT < 6) { v.cx.scoopT = -99; comboAward(g, 'TIME WARP', 300_000, 'timeWarp', 'warp', b); }
     tourMark(g, r.id, b);
     if (v.multiball) { const was = v.jackpot; v.jackpot = Math.min(JACKPOT_MAX, v.jackpot + 250_000); g.popup(b.x, b.y - 30, v.jackpot > was ? 'JACKPOT +250K' : 'JACKPOT MAX', { color: '#ffd27a', size: 18 }); }
-    if (!v.multiball && g.balls.length <= 1) v.railRest = g.time + RAIL_REST;
+    if (!v.multiball && g.balls.length <= 1 && !g.practice) {
+      v.railRest = g.time + RAIL_REST;
+      if (FEEL.railClose.on) g.sfx.play('railClose', FEEL.railClose.volume);
+    }
     // STARLIGHT COMBO: alternate Orbit <-> Garden Path within COMBO_WINDOW seconds
     if (v.combo.last && v.combo.last !== r.id && g.time - v.combo.t < COMBO_WINDOW) {
       v.combo.n++;

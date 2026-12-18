@@ -399,9 +399,20 @@ function recordClip(ret) {
   clip.rec = rec; rec.start(250);
 }
 const clipName = () => `${table.id}-${Date.now()}.${(clip.blob?.type || '').includes('mp4') ? 'mp4' : 'webm'}`;
-function saveBlob(blob, name) {
+// Saving a file. Inside Claude a page cannot download directly: the artifact's `downloads`
+// capability asks the viewer to confirm and saves the file. It is resolved once at start-up so
+// the save runs straight from the button tap. Anywhere else (the file opened on its own, the
+// web version) a normal download link is used. Resolves true when the file was handed over.
+let claudeDl = null;
+if (window.claude?.use) window.claude.use('downloads').then((d) => { claudeDl = d; }, () => {});
+async function saveBlob(blob, name) {
+  if (claudeDl) {
+    try { await claudeDl.save({ filename: name, data: blob }); return true; }
+    catch (e) { if (e?.code !== 'declined') toast(e?.code === 'host_unavailable' ? 'אי אפשר לשמור קובץ באפליקציה הזו. פתח בדפדפן' : 'לא ניתן לשמור את הקובץ כאן'); return false; }
+  }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return true;
 }
 tap($('btnClip'), () => recordClip(retBonus));
 tap($('btnClipOver'), () => recordClip(retOver));
@@ -409,9 +420,9 @@ tap($('btnClipShare'), async () => {
   if (!clip.blob) return;
   const file = new File([clip.blob], clipName(), { type: clip.blob.type });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: table.name + ' Pinball' }); return; } catch { return; } }
-  saveBlob(clip.blob, file.name); toast('הקליפ נשמר');
+  if (await saveBlob(clip.blob, file.name)) toast('הקליפ נשמר');
 });
-tap($('btnClipSave'), () => { if (clip.blob) { saveBlob(clip.blob, clipName()); toast('הקליפ נשמר'); } });
+tap($('btnClipSave'), async () => { if (clip.blob && await saveBlob(clip.blob, clipName())) toast('הקליפ נשמר'); });
 tap($('btnClipBack'), () => { $('clipVideo').pause(); const r = clip.ret; clip.ret = null; if (r) r(); else showPanel(null); });
 
 // --- saved game (resume after the tab was closed) ------------------------------------------

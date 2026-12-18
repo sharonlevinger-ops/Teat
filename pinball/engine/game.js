@@ -161,6 +161,14 @@ export class Game {
   // table-wide light show; the table art reads g.show { name, t0, until }
   lightshow(name, secs = 2) { this.show = { name, t0: this.time, until: this.time + secs }; }
   haptic(kind) { this.haptics?.pulse(kind); }
+  // bumper / sling feedback (FEEL.bumper / FEEL.sling in config.js): sparks, shake and haptic grow with the impact
+  kickFeel(C, b, speed) {
+    if (!C.on) return;
+    const k = clamp((speed - C.lowSpeed) / (C.highSpeed - C.lowSpeed), 0, 1);
+    if (C.sparks.on) this.sparks(b.x, b.y, C.sparks.color, Math.round((C.sparks.min + (C.sparks.max - C.sparks.min) * k) * (this.reduceFx ? 0.5 : 1)));
+    if (C.shake.on) this.shake(C.shake.min + (C.shake.max - C.shake.min) * k);
+    if (C.haptic.on) this.haptic('light');
+  }
   // flipper impact feedback (FEEL.flipperHit in config.js): sound, sparks, glow, haptic,
   // and for strong / huge shots hit-stop, a tiny shake and a bright trail. Scaled by exit speed.
   flipperFeel(dt) {
@@ -260,8 +268,8 @@ export class Game {
         else if (speed > 500) this.sfx.play('wall', speed / 2500);
         return;
       }
-      case 'bumper': o.flash = 1; this.sfx.play('bumper'); this.sparks(b.x, b.y, '#d8ff4a', 8); this.shake(3); this.haptic('light'); break;
-      case 'sling': o.flash = 1; this.sfx.play('sling'); this.shake(2); this.haptic('light'); break;
+      case 'bumper': o.flash = 1; this.sfx.play('bumper'); this.kickFeel(FEEL.bumper, b, speed); break;
+      case 'sling': o.flash = 1; this.sfx.play('sling'); this.kickFeel(FEEL.sling, b, speed); break;
       case 'drop':
         if (key.down) return;
         key.down = true;

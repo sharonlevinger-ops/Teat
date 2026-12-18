@@ -29,4 +29,19 @@ export const FEEL = {
   cradle: { on: true, minImpact: 260, volume: 1 },
   // the rails reopening after the rail rest (Time Garden)
   railOpen: { on: true, volume: 1 },
+  // the rails closing for their rest (Time Garden), v1.5.4
+  railClose: { on: true, volume: 1 },
+  // pop bumpers and slingshots (v1.5.4): effects grow with the impact speed between lowSpeed and highSpeed
+  bumper: {
+    on: true, lowSpeed: 200, highSpeed: 1200,
+    sparks: { on: true, min: 5, max: 10, color: '#d8ff4a' },
+    shake: { on: true, min: 2, max: 3.5 },          // px; off with reduced effects
+    haptic: { on: true },
+  },
+  sling: {
+    on: true, lowSpeed: 200, highSpeed: 1200,
+    sparks: { on: true, min: 3, max: 6, color: '#ffd9a0' },
+    shake: { on: true, min: 1.5, max: 2.5 },
+    haptic: { on: true },
+  },
 };

@@ -97,6 +97,8 @@ export class Sfx {
       // ball caught on a held flipper: soft low thud
       case 'thud': this.noise(0.06, 0.08 + 0.12 * k, 320 * r, 1, 0, 'lowpass'); this.tone('sine', 95 * r, 50, 0.08, 0.06 + 0.08 * k); break;
       // the rails reopen: two soft chimes
+      // the rails close for their rest: two soft falling notes
+      case 'railClose': this.tone('sine', 880, 880, 0.08, 0.045 * k); this.tone('sine', 587, 587, 0.12, 0.045 * k, 0.08); break;
       case 'railOpen': this.tone('sine', 1320, 1320, 0.09, 0.05 * k); this.tone('sine', 1760, 1760, 0.12, 0.05 * k, 0.07); break;
       case 'wall': this.noise(0.03, Math.min(0.28, 0.05 + k * 0.1), 2400 * r, 3); break;
       case 'metal': this.tone('triangle', 1900 * r, 1500, 0.08, 0.06 + Math.min(0.1, k * 0.08)); this.noise(0.03, 0.1, 5000, 5); break;

@@ -378,11 +378,42 @@ async function testFlipperFeel(ctx) {
   await p.close();
 }
 
+async function testKickFeelAndSave(ctx) {
+  // v1.5.4: bumper / sling effects grow with the impact; the rails chime when they close;
+  // inside Claude a clip is saved through the downloads capability (here mocked)
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.addInitScript(() => {
+    window.__saved = [];
+    window.claude = { use: (n) => Promise.resolve(n === 'downloads' ? Object.freeze({ save: (r) => { window.__saved.push([r.filename, r.data && r.data.size]); return Promise.resolve({ status: 'saved' }); } }) : null) };
+  });
+  await p.goto(URL); await p.waitForFunction(() => window.__pinball); await p.evaluate(() => localStorage.clear()); await start(p);
+  const r = await p.evaluate(async () => {
+    const g = window.__pinball.game, snd = []; const op = g.sfx.play.bind(g.sfx); g.sfx.play = (n, k) => { snd.push(n); return op(n, k); };
+    let shakes = []; const os = g.shake.bind(g); g.shake = (a) => { shakes.push(a); return os(a); };
+    const bump = g.builder.kinds.bumper[0], b = g.balls[0] || g.addBall(300, 600, 0, 0);
+    const n0 = g.fx.length; bump._lt = 0; g.handleHit(b, bump, 150); const soft = g.fx.length - n0;
+    const n1 = g.fx.length; bump._lt = 0; g.handleHit(b, bump, 1500); const hard = g.fx.length - n1;
+    g.table.rules.rampComplete(g, g.builder.ramps[0], b); const close = snd.includes('railClose');
+    return { soft, hard, shakes, close };
+  });
+  // drive the real save button with a fake clip
+  await p.evaluate(() => window.__pinball.game.paused = true);
+  const saved = await p.evaluate(async () => {
+    window.__pinball.clip.blob = new Blob(['x'.repeat(100)], { type: 'video/webm' });
+    document.getElementById('btnClipSave').click(); await new Promise((r) => setTimeout(r, 300));
+    return window.__saved;
+  });
+  check('bumper feel: a hard hit throws more sparks and a bigger shake than a soft one', r.hard > r.soft && r.shakes[1] > r.shakes[0], r);
+  check('rail rest: the rails chime when they close', r.close, r);
+  check('downloads capability: inside Claude the clip is saved through claude.use("downloads")', !errs.length && saved.length === 1 && /\.webm$/.test(saved[0][0]) && saved[0][1] === 100, { saved, errs });
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest, testFlipperFeel]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest, testFlipperFeel, testKickFeelAndSave]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;
