@@ -138,5 +138,14 @@ Multiball, ג׳קפוטים, קומבו, מסילות, דיוק לכל מטרה,
 - נבדקו ולא שינו כלום: פסלי צד פחות קופצניים (e 0.35→0.18) וסלינגים חלשים יותר.
 - הזזה של 16px: לשחקן המכוון 35 שניות לכדור בלבד, כי זה מזיז את זוויות הירי.
 
+## v1.6.0 — קריין
+- קריין מוקלט ברגעים הגדולים: Welcome, Ball saved, Time storm, Cosmic multiball, Time jackpot / Storm jackpot, Time lock, Eclipse jackpot, Full moon, Garden awakens, קומבואים מיוחדים, Kickback / Angel save, Tilt, Game over.
+- זריקות רמפה רגילות והודעות "... OVER" נשארות בלי קריין, כדי שלא יהיה מעייף.
+- 22 קטעים ב-`tables/time-garden/voice/` (נוצרו עם Piper TTS בקול גברי באנגלית, עם הנמכה קלה והד), כ-260KB.
+- 🗣 קריין בהגדרות מדליק ומכבה (`pb-voice`). הקריין שקט גם כשהאפקטים הקוליים כבויים.
+- ההגדרות `FEEL.voice` (`on`, `volume`) ב-`engine/config.js`.
+- `build_single.py` מכניס גם את קבצי ה-mp3 לקובץ היחיד.
+- בדיקה חדשה: `testAnnouncer`. סה"כ 39/39.
+
 ## v1.5.8
 - הקומבו כבר לא מדליק את הנהר (`RIVER_ON_COMBO = false`), כי זה הפריע באמצע המשחק. ה-Time Storm עדיין מדליק אותו.

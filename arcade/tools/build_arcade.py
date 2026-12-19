@@ -17,7 +17,7 @@ import base64, json, os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ARCADE = os.path.dirname(HERE)
 REPO = os.path.dirname(ARCADE)
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'pinball-arcade.html')
 MIME = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.mp3': 'audio/mpeg', '.svg': 'image/svg+xml'}
 
@@ -26,10 +26,17 @@ def b64(path):
     return base64.b64encode(open(path, 'rb').read()).decode()
 
 
-def shim(assets, prefix):
-    """Runs before the game's own code. assets: {path: [mime, base64]}; prefix: localStorage namespace or ''."""
+def shim(assets, prefix, exits):
+    """Runs before the game's own code. assets: {path: [mime, base64]}; prefix: localStorage namespace or '';
+    exits: [[selector, label, class]] - an "other games" button is added right after each matching menu button."""
     return ('<script>(function(){"use strict";\n'
-            'var A=' + json.dumps(assets) + ',P=' + json.dumps(prefix) + ';\n' + SHIM_JS + '})();</script>\n')
+            'var A=' + json.dumps(assets) + ',P=' + json.dumps(prefix) + ',X=' + json.dumps(exits, ensure_ascii=False) + ';\n'
+            + SHIM_JS + '})();</script>\n')
+
+
+# "other games" button: in the game's own menus (start, pause, game over), right after an existing button
+EXIT_DN = [['[data-act="menu"]', '◂ OTHER GAMES', 'btn'], ['[data-act="start"]', '◂ OTHER GAMES', 'btn']]
+EXIT_TG = [['#btnStart', '🕹 בחירת משחק אחר', ''], ['#btnRestart', '🕹 בחירת משחק אחר', ''], ['#btnAgain', '🕹 בחירת משחק אחר', '']]
 
 
 SHIM_JS = r'''
@@ -58,6 +65,14 @@ if(P){var real=null;try{real=window.localStorage;}catch(e){real=null;}
     clear:function(){var self=this;this.keys().forEach(function(k){self.removeItem(k);});}};
     Object.defineProperty(ns,'length',{get:function(){return ns.keys().length;}});
     try{Object.defineProperty(window,'localStorage',{configurable:true,get:function(){return ns;}});}catch(e){}}}
+// "other games" button in the game's own menus; the arcade page answers the message by going back to the table select
+function scan(){X.forEach(function(r){document.querySelectorAll(r[0]).forEach(function(a){
+  var n=a.nextElementSibling;if(n&&n.classList.contains('arcade-exit'))return;
+  var b=document.createElement('button');b.type='button';b.className=(r[2]?r[2]+' ':'')+'arcade-exit';b.textContent=r[1];
+  b.addEventListener('click',function(e){e.stopPropagation();try{window.parent.postMessage({arcade:'exit'},'*');}catch(err){}});
+  a.insertAdjacentElement('afterend',b);});});}
+if(X.length&&window.parent!==window)document.addEventListener('DOMContentLoaded',function(){scan();
+  new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});});
 '''
 
 
@@ -67,7 +82,7 @@ def esbuild(entry, outfile):
     return open(outfile, encoding='utf-8').read().replace('</script', '<\\/script')
 
 
-def game_html(folder, prefix, tmp):
+def game_html(folder, prefix, tmp, exits):
     """One multi-file game (index.html + css/ + js/ + assets/) as one HTML string, code unchanged."""
     root = os.path.join(ARCADE, 'games', folder)
     html = open(os.path.join(root, 'index.html'), encoding='utf-8').read()
@@ -88,7 +103,7 @@ def game_html(folder, prefix, tmp):
     tag = '<script type="module" src="js/main.js"></script>'
     if html.count(tag) != 1:
         sys.exit(f'{folder}: expected one main.js script tag')
-    html = html.replace(tag, shim(assets, prefix) + '<script type="module">\n' + js + '\n</script>')
+    html = html.replace(tag, shim(assets, prefix, exits) + '<script type="module">\n' + js + '\n</script>')
     return html, len(assets)
 
 
@@ -99,7 +114,7 @@ def time_garden(tmp):
     i = html.find('<script')
     if i < 0:
         sys.exit('time garden: no script found')
-    return html[:i] + shim({}, '') + html[i:]
+    return html[:i] + shim({}, '', EXIT_TG) + html[i:]
 
 
 def embed(s):
@@ -110,8 +125,8 @@ def embed(s):
 with tempfile.TemporaryDirectory(prefix='arcade-') as tmp:
     games = {}
     games['garden'] = time_garden(tmp)
-    games['dragon'], nd = game_html('dragon-castle', 'arcade.dc:', tmp)
-    games['neon'], nn = game_html('neon-grid', 'arcade.ng:', tmp)
+    games['dragon'], nd = game_html('dragon-castle', 'arcade.dc:', tmp, EXIT_DN)
+    games['neon'], nn = game_html('neon-grid', 'arcade.ng:', tmp, EXIT_DN)
     tg_ver = re.search(r'<meta name="app-version" content="([^"]+)"', games['garden'])
     launcher = open(os.path.join(ARCADE, 'launcher.html'), encoding='utf-8').read()
     cards = {n: 'data:image/jpeg;base64,' + b64(os.path.join(ARCADE, 'cards', n + '.jpg')) for n in ('dragon', 'garden', 'neon')}

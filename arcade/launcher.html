@@ -311,6 +311,10 @@
     askTimer = setTimeout(resetBack, 3000);
   });
 
+  // כפתור "בחירת משחק אחר" מתוך תפריטי המשחק עצמו (הפסקה / תפריט ראשי / סוף משחק)
+  window.addEventListener('message', (e) => {
+    if (e.source === frame.contentWindow && e.data && e.data.arcade === 'exit' && !stage.hidden) { resetBack(); leave(); }
+  });
   window.addEventListener('resize', () => { if (!sel.hidden) sizeCards(); });
   // מוזיקה: מתחילה בנגיעה הראשונה במסך הבחירה; כפתור ♪ מדליק ומכבה
   const muteBtn = document.getElementById('mute');

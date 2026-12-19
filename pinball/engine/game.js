@@ -61,6 +61,7 @@ export class Game {
     this.qa.stuck = []; this.resumedBall = 0;
     this.stats = { maxMult: 1 }; this.summary = null; this.show = null;
     this.sfx.play('start');
+    if (!practice && FEEL.voice?.on) this.after(0.35, () => this.sfx.say?.('welcome', FEEL.voice.volume));
     this.startBall();
   }
 
@@ -148,7 +149,15 @@ export class Game {
 
   // ---- timers / messages / juice ---------------------------------------------
   after(sec, fn) { this.timers.push({ t: this.time + sec, fn }); }
+  // announcer line for a message, if the table has one for it (v1.6.0)
+  callout(lines) {
+    const V = FEEL.voice;
+    if (!V || !V.on || this.practice || !this.table.voiceFor) return;
+    const k = this.table.voiceFor(lines);
+    if (k) this.sfx.say?.(k, V.volume);
+  }
   message(lines, secs = 2, opts = {}) {
+    this.callout(lines);
     const m = { lines, secs, until: 0, blink: !!opts.blink, prio: opts.prio || 0, color: opts.color };
     if (!this.msg || m.prio >= this.msg.prio) { if (this.msg && this.msg.prio < m.prio) this.msgQueue.length = 0; this._showMsg(m); }
     else if (this.msgQueue.length < 4) this.msgQueue.push(m);
@@ -588,6 +597,7 @@ export class Game {
 
   gameOver() {
     this.state = 'over';
+    if (!this.practice && FEEL.voice?.on) this.sfx.say?.('game-over', FEEL.voice.volume);
     this.tilted = false; this.msg = null;
     const id = this.table.id;
     this.newHigh = this.score > this.highScore && this.score > 0;

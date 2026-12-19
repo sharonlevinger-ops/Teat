@@ -2,18 +2,57 @@
 // background score. No audio files, works offline. Unlocked on first touch (iOS).
 // Effects and music have separate switches (and gain buses).
 const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12);   // MIDI -> Hz
+// "data:audio/mpeg;base64,..." -> ArrayBuffer (no fetch: some viewers block fetch of data: URLs)
+function dataToBuffer(u) {
+  const s = atob(u.slice(u.indexOf(',') + 1)), b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  return b.buffer;
+}
 
 export class Sfx {
   constructor() {
     this.ctx = null; this.master = null; this.sfxBus = null; this.musicBus = null;
     this.noiseBuf = null; this.last = {};
-    this._sfx = true; this._music = true; this.paused = false;
+    this._sfx = true; this._music = true; this._voice = true; this.paused = false;
+    this.voiceBus = null; this._clipRaw = {}; this._clipBuf = {}; this._voiceSrc = null;
     this.music = new Music(this);
   }
   get enabled() { return this._sfx; }
   set enabled(v) { this._sfx = !!v; this._applyGains(); }
   get musicOn() { return this._music; }
   set musicOn(v) { this._music = !!v; this._applyGains(); }
+  get voiceOn() { return this._voice; }
+  set voiceOn(v) { this._voice = !!v; if (!v) this.stopVoice(); this._applyGains(); }
+
+  // ---- recorded announcer (v1.6.0) -------------------------------------------------
+  // map: { key: url }. The bytes are read at once (data: URLs in the single-file build are decoded here,
+  // without fetch); they are turned into audio once the first touch has unlocked audio.
+  loadClips(map) {
+    for (const [k, u] of Object.entries(map || {})) {
+      const p = String(u).startsWith('data:') ? Promise.resolve(dataToBuffer(u)) : fetch(u).then((r) => (r.ok ? r.arrayBuffer() : null));
+      p.then((b) => { if (b) { this._clipRaw[k] = b; this._decodeClips(); } }).catch(() => {});
+    }
+  }
+  _decodeClips() {
+    if (!this.ctx) return;
+    for (const k of Object.keys(this._clipRaw)) {
+      const raw = this._clipRaw[k]; delete this._clipRaw[k];
+      try { this.ctx.decodeAudioData(raw, (buf) => { this._clipBuf[k] = buf; }, () => {}); } catch (e) { /* unsupported clip */ }
+    }
+  }
+  /** Play one announcer line; a newer line cuts the one still talking. Returns false when it cannot play. */
+  say(key, vol = 1) {
+    if (!this.ctx || !this._sfx || !this._voice) return false;
+    const buf = this._clipBuf[key]; if (!buf) return false;
+    this.stopVoice();
+    const s = this.ctx.createBufferSource(); s.buffer = buf;
+    const g = this.ctx.createGain(); g.gain.value = vol;
+    s.connect(g); g.connect(this.voiceBus); s.start();
+    s.onended = () => { if (this._voiceSrc === s) this._voiceSrc = null; };
+    this._voiceSrc = s;
+    return true;
+  }
+  stopVoice() { const s = this._voiceSrc; this._voiceSrc = null; if (s) { try { s.stop(); } catch (e) { /* already ended */ } } }
 
   unlock() {
     if (!this.ctx) {
@@ -27,12 +66,14 @@ export class Sfx {
       this.master.connect(comp); comp.connect(c.destination);
       this.sfxBus = c.createGain(); this.sfxBus.connect(this.master);
       this.musicBus = c.createGain(); this.musicBus.connect(this.master);
+      this.voiceBus = c.createGain(); this.voiceBus.connect(this.master);
       const n = c.sampleRate * 2, buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
       this.noiseBuf = buf;
       this.roll = this._loop('lowpass', 420, 0.8);
       this.rail = this._loop('bandpass', 2600, 2.5);
       this._applyGains(true);
+      this._decodeClips();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
     // iOS: play a silent buffer inside the gesture
@@ -43,6 +84,7 @@ export class Sfx {
     const t = this.ctx.currentTime, k = now ? 0.001 : 0.08;
     this.sfxBus.gain.setTargetAtTime(this._sfx ? 1 : 0, t, k);
     this.musicBus.gain.setTargetAtTime(this._music ? (this.paused ? 0.12 : 0.42) : 0, t, k);
+    this.voiceBus.gain.setTargetAtTime(this._sfx && this._voice ? 1.1 : 0, t, k);
   }
   setPaused(p) { this.paused = p; this._applyGains(); if (p) this.loops(0, false); }
 

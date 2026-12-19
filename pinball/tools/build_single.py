@@ -13,7 +13,7 @@ import base64, os, re, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'pinball-single.html')
-MIME = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml'}
+MIME = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg'}
 
 tmp = tempfile.mkdtemp(prefix='pb-single-')
 try:
@@ -26,11 +26,13 @@ try:
         full = os.path.join(tables, d)
         if not os.path.isdir(full):
             continue
-        for f in sorted(os.listdir(full)):
-            ext = os.path.splitext(f)[1].lower()
-            if ext in MIME:
-                b = open(os.path.join(full, f), 'rb').read()
-                assets[f'{d}/{f}'] = f'data:{MIME[ext]};base64,' + base64.b64encode(b).decode()
+        for dp, _, files in os.walk(full):          # images, and the announcer clips in voice/ (v1.6.0)
+            for f in sorted(files):
+                ext = os.path.splitext(f)[1].lower()
+                if ext in MIME:
+                    rel = os.path.relpath(os.path.join(dp, f), full).replace(os.sep, '/')
+                    b = open(os.path.join(dp, f), 'rb').read()
+                    assets[f'{d}/{rel}'] = f'data:{MIME[ext]};base64,' + base64.b64encode(b).decode()
     n = 0
     for f in os.listdir(tables):
         if not f.endswith('.js'):

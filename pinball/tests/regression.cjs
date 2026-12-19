@@ -450,11 +450,32 @@ async function testNoComboRiver(ctx) {
   await p.close();
 }
 
+async function testAnnouncer(ctx) {
+  // v1.6.0: recorded announcer lines on the big moments; the 🗣 setting switches them off; ramp shots stay silent
+  const { p, errs } = await fresh(ctx); await start(p);
+  await p.waitForTimeout(1500);   // clips are fetched and decoded after the first touch
+  const r = await p.evaluate(() => {
+    const g = window.__pinball.game, said = []; const os = g.sfx.say.bind(g.sfx);
+    g.sfx.say = (k, v) => { said.push([k, os(k, v)]); return true; };
+    g.message(['TIME STORM', '3 BALLS!']); g.message(['TIME STORM', 'OVER']); g.message(['BALL SAVED']);
+    g.message(['STARLIGHT ORBIT', '50,000']); g.message(['ECLIPSE JACKPOT', 'HIT THE TREE CRYSTAL']);
+    const decoded = Object.keys(g.sfx._clipBuf).length, keys = Object.keys(g.table.voice).length;
+    document.getElementById('tgVoice').click(); const off = g.sfx.voiceOn, stored = localStorage.getItem('pb-voice');
+    g.sfx.say = os; const played = g.sfx.say('tilt', 1);
+    return { said, decoded, keys, off, stored, played };
+  });
+  const ks = r.said.map((x) => x[0]);
+  check('announcer: lines for storm / ball saved / eclipse lit, silent for "OVER" and ramp shots',
+    ks.join(',') === 'time-storm,ball-saved,eclipse-lit' && r.said.every((x) => x[1]), r);
+  check('announcer: all clips decode; the 🗣 setting turns it off and is saved', r.decoded === r.keys && r.keys >= 20 && r.off === false && r.stored === '0' && r.played === false && !errs.length, { decoded: r.decoded, keys: r.keys, off: r.off, stored: r.stored, errs });
+  await p.close();
+}
+
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   await wait(800);
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' });
-  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest, testFlipperFeel, testKickFeelAndSave, testCenterPost, testFlipperGap, testNoComboRiver]) await t(ctx); }
+  try { for (const t of [testRewind, testCorrupt, testRotate, testFps, testResumeOnce, testTiltStorm, testStuckCradle, testReduceFx, testNudgeSwipe, testStormEvery4, testPathShare, testPathExit, testKickbacks, testRightFlipperPath, testWatchRules, testRailRest, testFlipperFeel, testKickFeelAndSave, testCenterPost, testFlipperGap, testNoComboRiver, testAnnouncer]) await t(ctx); }
   catch (e) { check('suite crashed: ' + e.message, false); }
   await b.close(); srv.kill();
   const failed = results.filter((r) => !r.ok).length;

@@ -775,6 +775,26 @@ function drawHudFrame(c, w, h, assets) {
 }
 
 // ---------------------------------------------------------------------------
+// ANNOUNCER (v1.6.0): recorded lines (tables/time-garden/voice/<key>.mp3) for the big moments.
+// voiceFor(message lines) picks the line; ordinary ramp shots and "... OVER" messages stay silent.
+const VOICE_KEYS = ['welcome', 'game-over', 'ball-saved', 'danger', 'tilt', 'time-jackpot', 'storm-jackpot', 'time-lock', 'lock-lit',
+  'starlight-combo', 'multiball', 'time-storm', 'full-moon', 'eclipse-lit', 'eclipse-jackpot', 'garden-awakened', 'kickback',
+  'angel-save', 'time-warp', 'moon-run', 'planet-hop', 'grand-tour'];
+const VOICE_BY_TITLE = {
+  'BALL SAVED': 'ball-saved', DANGER: 'danger', TILT: 'tilt', 'TIME JACKPOT': 'time-jackpot', 'STORM JACKPOT': 'storm-jackpot',
+  'TIME LOCK LIT': 'lock-lit', COSMIC: 'multiball', 'TIME STORM': 'time-storm', 'FULL MOON': 'full-moon',
+  'GARDEN AWAKENED': 'garden-awakened', 'MOON KICKBACK': 'kickback', 'ANGEL SAVE': 'angel-save',
+  'TIME WARP': 'time-warp', 'MOON RUN': 'moon-run', 'PLANET HOP': 'planet-hop', 'GRAND TOUR': 'grand-tour',
+};
+function voiceFor(lines) {
+  const [a = '', b = ''] = lines || [];
+  if (b === 'OVER') return null;
+  if (a === 'TIME LOCK') return b === 'SHOOT THE WATCH' ? 'lock-lit' : 'time-lock';
+  if (a === 'ECLIPSE JACKPOT') return b === 'HIT THE TREE CRYSTAL' ? 'eclipse-lit' : 'eclipse-jackpot';
+  if (a.startsWith('STARLIGHT COMBO')) return 'starlight-combo';
+  return VOICE_BY_TITLE[a] || null;
+}
+
 export default {
   id: 'time-garden',
   name: 'Time Garden',
@@ -792,6 +812,8 @@ export default {
     playfield: ASSET('playfield.jpg'), hud: ASSET('hud-frame.jpg'),
     flipL: ASSET('flipL.png'), flipR: ASSET('flipR.png'),
   },
+  voice: Object.fromEntries(VOICE_KEYS.map((k) => [k, ASSET('voice/' + k + '.mp3')])),
+  voiceFor,
   hud: {
     multLabel: (m) => 'MULTIPLIER ' + m + 'X',
     multName: 'GARDEN MULTIPLIER',

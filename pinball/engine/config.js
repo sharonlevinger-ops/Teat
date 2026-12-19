@@ -31,6 +31,9 @@ export const FEEL = {
   railOpen: { on: true, volume: 1 },
   // the rails closing for their rest (Time Garden), v1.5.4
   railClose: { on: true, volume: 1 },
+  // recorded announcer (v1.6.0): short lines on the big moments. The player switches it in the settings (🗣 קריין);
+  // on = default before the player chose, volume = loudness of the lines (0..1.5)
+  voice: { on: true, volume: 1 },
   // pop bumpers and slingshots (v1.5.4): effects grow with the impact speed between lowSpeed and highSpeed
   bumper: {
     on: true, lowSpeed: 200, highSpeed: 1200,

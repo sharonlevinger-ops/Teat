@@ -11,6 +11,7 @@ import { TABLES, DEFAULT_TABLE, CATALOG, resolveTable, myTables } from './tables
 import { customStore, validDef, slugify, CUSTOM_PREFIX, LIMITS } from './engine/custom.js';
 import { store } from './engine/store.js';
 import { loadAssets } from './engine/assets.js';
+import { FEEL } from './engine/config.js';
 import { VERSION } from './engine/version.js';
 import { Recorder, RECORD_HZ } from './engine/recorder.js';
 import { TUNE_PARAMS, TUNE_DEFAULTS, loadTune, saveTune, applyTune } from './engine/tuning.js';
@@ -60,6 +61,8 @@ sfx.enabled = store.get('pb-sound') !== '0';
 // reduced effects: saved choice, else the system's "reduce motion" setting
 const fxPref = store.get('pb-reducefx');
 sfx.musicOn = store.get('pb-music') !== '0';
+sfx.voiceOn = store.get('pb-voice') !== null ? store.get('pb-voice') !== '0' : FEEL.voice.on;
+if (table.voice) sfx.loadClips(table.voice);
 const haptics = new Haptics();
 haptics.enabled = store.get('pb-haptics') !== '0';
 const stage = $('stage');
@@ -165,7 +168,7 @@ function refreshMenu() {
     const el = $(id); el.classList.toggle('on', on); el.querySelector('b').textContent = label ?? (on ? 'פועל' : 'כבוי');
     if (label === undefined) { el.setAttribute('role', 'switch'); el.setAttribute('aria-checked', String(!!on)); }
   };
-  set('tgMusic', sfx.musicOn); set('tgSfx', sfx.enabled); set('tgHaptics', haptics.enabled); set('tgShake', input.motion); set('tgFx', game.reduceFx);
+  set('tgMusic', sfx.musicOn); set('tgSfx', sfx.enabled); set('tgVoice', sfx.voiceOn); set('tgHaptics', haptics.enabled); set('tgShake', input.motion); set('tgFx', game.reduceFx);
   set('tgCam', true, CAMS[camIdx].label); set('tgCreator', creator);
   $('hiText').textContent = game.highScore ? 'שיא אישי: ' + fmt(game.highScore) : '';
   $('pauseScore').textContent = fmt(game.score);
@@ -203,6 +206,7 @@ tap($('btnCam'), cycleCam);
 tap($('tgCam'), () => { cycleCam(); refreshMenu(); });
 tap($('tgFx'), () => { game.reduceFx = !game.reduceFx; store.set('pb-reducefx', game.reduceFx ? '1' : '0'); if (game.reduceFx) game.shakeAmt = 0; refreshMenu(); });
 tap($('tgSfx'), () => { sfx.enabled = !sfx.enabled; store.set('pb-sound', sfx.enabled ? '1' : '0'); refreshMenu(); });
+tap($('tgVoice'), () => { sfx.voiceOn = !sfx.voiceOn; store.set('pb-voice', sfx.voiceOn ? '1' : '0'); if (sfx.voiceOn) sfx.say('welcome', FEEL.voice.volume); refreshMenu(); });
 tap($('tgMusic'), () => { sfx.musicOn = !sfx.musicOn; store.set('pb-music', sfx.musicOn ? '1' : '0'); refreshMenu(); });
 tap($('tgHaptics'), () => { haptics.enabled = !haptics.enabled; store.set('pb-haptics', haptics.enabled ? '1' : '0'); if (haptics.enabled) haptics.pulse('medium'); refreshMenu(); });
 tap($('tgCreator'), () => { creator = !creator; store.set('pb-creator', creator ? '1' : '0'); document.body.classList.toggle('creator', creator); refreshMenu(); });
