@@ -52,6 +52,9 @@
     color: #071a18; background: linear-gradient(180deg, color-mix(in srgb, var(--glow, #7ff2e0) 75%, #fff), var(--glow, #7ff2e0));
     box-shadow: 0 0 24px color-mix(in srgb, var(--glow, #7ff2e0) 45%, transparent); transition: background .3s, box-shadow .3s; }
   .play:active { transform: scale(.97); }
+  .mute { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 10px; z-index: 6; width: 40px; height: 40px;
+    border-radius: 20px; font-size: 18px; color: #dfe; background: #ffffff12; border: 1px solid #ffffff26; direction: ltr; }
+  .mute.off { color: #fff6; text-decoration: line-through; }
   .ver { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 4px); left: 8px; font-size: 9px; color: #fff3; direction: ltr; }
 
   /* ---------- משחק ---------- */
@@ -67,6 +70,7 @@
 </head>
 <body>
 <section id="select" aria-label="בחירת שולחן">
+  <button type="button" class="mute" id="mute" aria-label="מוזיקת רקע">♪</button>
   <header>
     <div class="logo">PINBALL ARCADE</div>
     <div class="sub">בחר שולחן · החלק ימינה ושמאלה</div>
@@ -99,6 +103,91 @@
       best: () => topOf('arcade.ng:pinball.top.neon-grid') },
   ];
   const LAST_KEY = 'arcade.last';
+
+  // ---------- מוזיקת רקע למסך הבחירה ----------
+  // נוצרת בקוד (Web Audio), בלי קבצים. מתחילה אחרי הנגיעה הראשונה (הדפדפן לא מתיר צליל לפני כן),
+  // נדעכת כשנכנסים למשחק וחוזרת כשחוזרים לבחירה. אפשר לכבות בכפתור ♪; הבחירה נשמרת.
+  const MUSIC = {
+    enabled: true,      // ברירת מחדל לפני שהשחקן בחר
+    volume: 0.11,       // עוצמה כללית (0–1)
+    padLevel: 0.5,      // אקורדים רכים
+    bellLevel: 0.22,    // צלילי פעמון עדינים מעל
+    echo: 0.32,         // הד (0 = בלי)
+    chordSecs: 4.8,     // משך כל אקורד
+    fadeSecs: 1.2,      // דעיכה בכניסה/יציאה
+  };
+  const MUSIC_KEY = 'arcade.music';
+  const music = (() => {
+    // Am(add9) – Fmaj7 – C – G6 ; תדרים בהרץ
+    const N = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    const CHORDS = [[45, 57, 60, 64, 71], [41, 57, 60, 64, 69], [48, 55, 60, 64, 67], [43, 55, 59, 62, 64]];
+    let ctx = null, master = null, bus = null, timer = 0, step = 0, nextAt = 0, playing = false;
+    let on = read(MUSIC_KEY) === null ? MUSIC.enabled : read(MUSIC_KEY) === 'on';
+    function build() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      ctx = new AC();
+      master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; lp.Q.value = 0.3; lp.connect(master);
+      bus = ctx.createGain(); bus.connect(lp);
+      if (MUSIC.echo > 0) {
+        const d = ctx.createDelay(1.5); d.delayTime.value = 0.42;
+        const fb = ctx.createGain(); fb.gain.value = MUSIC.echo;
+        const wet = ctx.createGain(); wet.gain.value = 0.5;
+        bus.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(lp);
+      }
+      return true;
+    }
+    function tone(freq, t, dur, level, type, attack) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(level, t + attack);
+      g.gain.setTargetAtTime(0, t + dur - attack, attack / 2.5);
+      o.connect(g); g.connect(bus);
+      o.start(t); o.stop(t + dur + attack);
+    }
+    function schedule() {
+      while (nextAt < ctx.currentTime + 1.5) {
+        const ch = CHORDS[step % CHORDS.length], len = MUSIC.chordSecs;
+        ch.forEach((m, i) => {
+          const lvl = MUSIC.padLevel * (i === 0 ? 0.32 : 0.16);
+          tone(N(m), nextAt, len + 0.6, lvl, i === 0 ? 'sine' : 'triangle', 1.6);
+          tone(N(m) * 1.003, nextAt, len + 0.6, lvl * 0.5, 'sine', 1.8);   // מעט "רוחב"
+        });
+        // שלושה פעמונים אקראיים מתוך האקורד, אוקטבה למעלה
+        for (let k = 0; k < 3; k++) {
+          if (Math.random() < 0.3) continue;
+          const m = ch[1 + Math.floor(Math.random() * (ch.length - 1))] + 12;
+          tone(N(m), nextAt + 0.6 + k * (len / 3) + Math.random() * 0.4, 2.2, MUSIC.bellLevel * 0.18, 'sine', 0.02);
+        }
+        nextAt += len; step++;
+      }
+    }
+    function fadeTo(v) {
+      const t = ctx.currentTime;
+      master.gain.cancelScheduledValues(t);
+      master.gain.setValueAtTime(master.gain.value, t);
+      master.gain.linearRampToValueAtTime(v, t + MUSIC.fadeSecs);
+    }
+    function play() {
+      if (!on || playing || document.hidden) return;
+      if (!ctx && !build()) return;
+      if (ctx.state === 'suspended') ctx.resume();
+      playing = true;
+      nextAt = Math.max(nextAt, ctx.currentTime + 0.05);
+      schedule(); clearInterval(timer); timer = setInterval(schedule, 400);
+      fadeTo(MUSIC.volume);
+    }
+    function stop() {
+      if (!ctx || !playing) return;
+      playing = false; fadeTo(0);
+      const c = ctx;
+      setTimeout(() => { if (!playing) { clearInterval(timer); c.suspend(); } }, MUSIC.fadeSecs * 1000 + 100);
+    }
+    function setOn(v) { on = v; write(MUSIC_KEY, v ? 'on' : 'off'); if (v) play(); else stop(); }
+    return { play, stop, setOn, get on() { return on; } };
+  })();
 
   function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function write(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
@@ -197,6 +286,7 @@
     const t = TABLES[index];
     write(LAST_KEY, t.id);
     const src = document.getElementById('game-' + t.id);
+    music.stop();
     frame.srcdoc = JSON.parse(src.textContent);
     sel.hidden = true; stage.hidden = false;
     resetBack();
@@ -208,6 +298,7 @@
     frame.src = 'about:blank';           // עוצר את המשחק, הצלילים והלולאה שלו
     stage.hidden = true; sel.hidden = false;
     refreshBest(); sizeCards();
+    music.play();
   }
   function resetBack() { clearTimeout(askTimer); back.classList.remove('ask'); back.textContent = '◂ משחקים'; }
   // לחיצה ראשונה שואלת, לחיצה שנייה (תוך 3 שניות) חוזרת — כדי שנגיעה בטעות לא תסיים משחק
@@ -218,6 +309,15 @@
   });
 
   window.addEventListener('resize', () => { if (!sel.hidden) sizeCards(); });
+  // מוזיקה: מתחילה בנגיעה הראשונה במסך הבחירה; כפתור ♪ מדליק ומכבה
+  const muteBtn = document.getElementById('mute');
+  const showMute = () => { muteBtn.classList.toggle('off', !music.on); muteBtn.setAttribute('aria-pressed', String(music.on)); };
+  muteBtn.addEventListener('click', (e) => { e.stopPropagation(); music.setOn(!music.on); showMute(); });
+  sel.addEventListener('pointerdown', (e) => { if (!e.target.closest('#mute') && !e.target.closest('#play') && !sel.hidden) music.play(); });
+  window.addEventListener('keydown', () => { if (!sel.hidden) music.play(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) music.stop(); else if (!sel.hidden) music.play(); });
+  showMute();
+
   refreshBest();
   sizeCards();
 })();
