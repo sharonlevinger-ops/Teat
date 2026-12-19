@@ -17,7 +17,7 @@ import base64, json, os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ARCADE = os.path.dirname(HERE)
 REPO = os.path.dirname(ARCADE)
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'pinball-arcade.html')
 MIME = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.mp3': 'audio/mpeg', '.svg': 'image/svg+xml'}
 
