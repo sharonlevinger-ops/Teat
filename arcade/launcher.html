@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="app-version" content="arcade {{VERSION}}">
+<title>Pinball Arcade</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #07070f; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: #eef;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+  /* ---------- מסך בחירה ---------- */
+  #select { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+    padding: calc(env(safe-area-inset-top, 0px) + 3vh) 0 calc(env(safe-area-inset-bottom, 0px) + 3vh);
+    background: radial-gradient(120% 70% at 50% 0%, #1b1840 0%, #07070f 60%); }
+  #select::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image: radial-gradient(1px 1px at 20% 12%, #fff8, transparent), radial-gradient(1px 1px at 70% 8%, #fff6, transparent),
+      radial-gradient(1.5px 1.5px at 85% 22%, #fff7, transparent), radial-gradient(1px 1px at 35% 30%, #fff5, transparent),
+      radial-gradient(1px 1px at 55% 18%, #fff6, transparent), radial-gradient(1px 1px at 10% 80%, #fff4, transparent); }
+  #select[hidden] { display: none; }
+  header { position: relative; text-align: center; flex: none; }
+  .logo { font-weight: 900; letter-spacing: 3px; font-size: clamp(20px, 6.4vw, 30px); color: #7ff2e0;
+    text-shadow: 0 0 12px #7ff2e088, 0 0 2px #fff; font-family: "Courier New", monospace; direction: ltr; }
+  .sub { margin-top: 6px; font-size: 14px; color: #b9b6dd; }
+
+  .track { position: relative; flex: 1 1 auto; width: 100%; min-height: 0; margin-top: 2.5vh; overflow: hidden;
+    direction: ltr; touch-action: pan-y; }
+  .card { position: absolute; top: var(--top, 0px); left: 50%; width: var(--cw); height: var(--ch); margin-left: calc(var(--cw) / -2);
+    border-radius: 22px; overflow: hidden; box-shadow: 0 20px 50px #000a; border: 2px solid transparent;
+    transition: transform .35s cubic-bezier(.2, .8, .2, 1), opacity .35s, filter .35s; will-change: transform; }
+  .card .art { position: absolute; inset: 0; background-size: cover; background-position: center top; }
+  .card .shade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 50%, #000d 80%, #000f 100%); }
+  .card .info { position: absolute; left: 0; right: 0; bottom: 16px; text-align: center; direction: rtl; padding: 0 10px; }
+  .card h2 { font-size: clamp(19px, 5.6vw, 24px); font-weight: 800; letter-spacing: .5px; direction: ltr; }
+  .card .tag { font-size: 13px; color: #d7d4f0; margin-top: 4px; }
+  .card .best { margin-top: 9px; font-size: 13px; color: #ffd98a; }
+  .card .best b { font-family: "Courier New", monospace; font-size: 15px; direction: ltr; display: inline-block; }
+  .card.on { border-color: var(--glow); box-shadow: 0 0 26px color-mix(in srgb, var(--glow) 40%, transparent), 0 20px 50px #000a; }
+  .card:not(.on) { opacity: .55; filter: saturate(.7); }
+  .arrow { position: absolute; top: calc(var(--top, 0px) + var(--ch) / 2 - 24px); width: 44px; height: 48px; font-size: 30px; color: #fffa;
+    z-index: 5; text-shadow: 0 2px 6px #000; }
+  .arrow.prev { left: 4px; } .arrow.next { right: 4px; }
+
+  .dots { display: flex; justify-content: center; gap: 9px; direction: ltr; flex: none; margin: 1.6vh 0 2vh; }
+  .dots i { width: 8px; height: 8px; border-radius: 4px; background: #ffffff40; transition: width .25s, background .25s; }
+  .dots i.on { background: var(--glow, #7ff2e0); width: 22px; }
+  .play { flex: none; width: min(250px, 66vw); height: 58px; border-radius: 29px; font-size: 22px; font-weight: 900;
+    color: #071a18; background: linear-gradient(180deg, color-mix(in srgb, var(--glow, #7ff2e0) 75%, #fff), var(--glow, #7ff2e0));
+    box-shadow: 0 0 24px color-mix(in srgb, var(--glow, #7ff2e0) 45%, transparent); transition: background .3s, box-shadow .3s; }
+  .play:active { transform: scale(.97); }
+  .ver { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 4px); left: 8px; font-size: 9px; color: #fff3; direction: ltr; }
+
+  /* ---------- משחק ---------- */
+  #stage { position: fixed; inset: 0; background: #000; }
+  #stage[hidden] { display: none; }
+  #frame { position: absolute; left: 0; right: 0; top: env(safe-area-inset-top, 0px); bottom: env(safe-area-inset-bottom, 0px);
+    width: 100%; height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border: 0; display: block; }
+  #back { position: absolute; z-index: 10; top: calc(env(safe-area-inset-top, 0px) + var(--back-top, 3px));
+    left: 50%; transform: translateX(-50%); height: 26px; padding: 0 11px; border-radius: 13px; font-size: 12px; font-weight: 700;
+    color: #fff; background: #0008; border: 1px solid #fff3; opacity: .5; white-space: nowrap; transition: opacity .2s, background .2s; }
+  #back.ask { opacity: 1; background: #b8323acc; border-color: #fff8; }
+</style>
+</head>
+<body>
+<section id="select" aria-label="בחירת שולחן">
+  <header>
+    <div class="logo">PINBALL ARCADE</div>
+    <div class="sub">בחר שולחן · החלק ימינה ושמאלה</div>
+  </header>
+  <div class="track" id="track">
+    <button type="button" class="arrow prev" id="prev" aria-label="השולחן הקודם">‹</button>
+    <button type="button" class="arrow next" id="next" aria-label="השולחן הבא">›</button>
+  </div>
+  <div class="dots" id="dots"></div>
+  <button type="button" class="play" id="play">▶ שחק</button>
+  <div class="ver">arcade {{VERSION}}</div>
+</section>
+
+<section id="stage" hidden>
+  <iframe id="frame" title="Pinball" allow="autoplay; fullscreen"></iframe>
+  <button type="button" id="back" aria-label="חזרה לבחירת שולחן">◂ משחקים</button>
+</section>
+
+<!--GAMES-->
+<script>
+(function () {
+  'use strict';
+  // שלושת השולחנות: art = תמונת הכרטיס, best = איך לקרוא את השיא שהמשחק עצמו שומר
+  const TABLES = [
+    { id: 'dragon', name: 'Dragon Castle', tag: 'טירה, גשר נע ודרקון', art: 'cards/dragon.jpg', glow: '#ffb35c',
+      best: () => topOf('arcade.dc:pinball.top.dragon-castle') },
+    { id: 'garden', name: 'Time Garden', tag: 'גן קוסמי, שעון וסערת זמן', art: 'cards/garden.jpg', glow: '#7ff2e0',
+      best: () => Number(read('pb-hi-time-garden')) || 0 },
+    { id: 'neon', name: 'Neon Grid', tag: 'עיר ניאון ופריצת רשת', art: 'cards/neon.jpg', glow: '#ff5cf0',
+      best: () => topOf('arcade.ng:pinball.top.neon-grid') },
+  ];
+  const LAST_KEY = 'arcade.last';
+
+  function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function write(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+  function topOf(k) {
+    try { const l = JSON.parse(read(k) || '[]'); return Array.isArray(l) ? l.reduce((m, e) => Math.max(m, Number(e && e.s) || 0), 0) : 0; }
+    catch (e) { return 0; }
+  }
+
+  const sel = document.getElementById('select');
+  const track = document.getElementById('track');
+  const dots = document.getElementById('dots');
+  const play = document.getElementById('play');
+  const stage = document.getElementById('stage');
+  const frame = document.getElementById('frame');
+  const back = document.getElementById('back');
+
+  let index = Math.max(0, TABLES.findIndex((t) => t.id === read(LAST_KEY)));
+  if (read(LAST_KEY) === null) index = 1;
+
+  // מצב החלקה (מוגדר לפני הכרטיסים, שמשתמשים בו)
+  let sx = null, sy = 0, dx = 0, moved = false;
+
+  const cards = TABLES.map((t, i) => {
+    const c = document.createElement('div');
+    c.className = 'card';
+    c.style.setProperty('--glow', t.glow);
+    c.innerHTML = `<div class="art" style="background-image:url('${t.art}')"></div><div class="shade"></div>
+      <div class="info"><h2>${t.name}</h2><div class="tag">${t.tag}</div><div class="best">שיא: <b>—</b></div></div>`;
+    c.addEventListener('click', () => { if (moved) return; if (i === index) start(); else go(i); });
+    track.appendChild(c);
+    const d = document.createElement('i'); dots.appendChild(d);
+    return c;
+  });
+
+  function sizeCards() {
+    const r = track.getBoundingClientRect();
+    const cw = Math.min((r.height - 8) / 2, window.innerWidth * 0.7, 340);
+    const ch = Math.max(200, cw * 2);
+    track.style.setProperty('--cw', cw + 'px');
+    track.style.setProperty('--ch', ch + 'px');
+    track.style.setProperty('--top', Math.max(0, (r.height - ch) / 2) + 'px');
+    layout(0);
+  }
+  function layout(drag) {
+    const cw = parseFloat(track.style.getPropertyValue('--cw')) || 250;
+    const gap = cw * 0.88;
+    cards.forEach((c, i) => {
+      const off = i - index;
+      const x = off * gap + drag;
+      const s = off === 0 ? 1 : 0.8;
+      c.style.transform = `translateX(${x}px) scale(${s})`;
+      c.style.zIndex = off === 0 ? 3 : 1;
+      c.classList.toggle('on', off === 0);
+    });
+    [...dots.children].forEach((d, i) => d.classList.toggle('on', i === index));
+    document.documentElement.style.setProperty('--glow', TABLES[index].glow);
+    play.setAttribute('aria-label', 'שחק ' + TABLES[index].name);
+  }
+  function go(i) { index = (i + TABLES.length) % TABLES.length; layout(0); }
+  function refreshBest() {
+    TABLES.forEach((t, i) => {
+      const b = t.best();
+      cards[i].querySelector('.best b').textContent = b > 0 ? b.toLocaleString('en-US') : '—';
+    });
+  }
+
+  // החלקה
+  track.addEventListener('pointerdown', (e) => { if (e.target.closest('.arrow')) return; sx = e.clientX; sy = e.clientY; dx = 0; moved = false; });
+  track.addEventListener('pointermove', (e) => {
+    if (sx === null) return;
+    dx = e.clientX - sx;
+    if (!moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - sy)) { moved = true; cards.forEach((c) => { c.style.transition = 'none'; }); }
+    if (moved) layout(dx);
+  });
+  const end = () => {
+    if (sx === null) return;
+    sx = null;
+    cards.forEach((c) => { c.style.transition = ''; });
+    if (moved) { const cw = parseFloat(track.style.getPropertyValue('--cw')) || 250; if (Math.abs(dx) > cw * 0.18) go(index + (dx < 0 ? 1 : -1)); else layout(0); setTimeout(() => { moved = false; }, 0); }
+  };
+  track.addEventListener('pointerup', end);
+  track.addEventListener('pointercancel', end);
+  document.getElementById('prev').addEventListener('click', () => go(index - 1));
+  document.getElementById('next').addEventListener('click', () => go(index + 1));
+  window.addEventListener('keydown', (e) => {
+    if (sel.hidden) return;
+    if (e.key === 'ArrowLeft') go(index - 1);
+    else if (e.key === 'ArrowRight') go(index + 1);
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(); }
+  });
+  play.addEventListener('click', start);
+
+  // משחק: כל שולחן נטען לתוך iframe משלו, בדיוק כמו שהוא
+  let askTimer = 0;
+  function start() {
+    const t = TABLES[index];
+    write(LAST_KEY, t.id);
+    const src = document.getElementById('game-' + t.id);
+    frame.srcdoc = JSON.parse(src.textContent);
+    sel.hidden = true; stage.hidden = false;
+    resetBack();
+    frame.onload = () => { try { frame.contentWindow.focus(); } catch (e) { /* ignore */ } };
+  }
+  function leave() {
+    frame.onload = null;
+    frame.removeAttribute('srcdoc');
+    frame.src = 'about:blank';           // עוצר את המשחק, הצלילים והלולאה שלו
+    stage.hidden = true; sel.hidden = false;
+    refreshBest(); sizeCards();
+  }
+  function resetBack() { clearTimeout(askTimer); back.classList.remove('ask'); back.textContent = '◂ משחקים'; }
+  // לחיצה ראשונה שואלת, לחיצה שנייה (תוך 3 שניות) חוזרת — כדי שנגיעה בטעות לא תסיים משחק
+  back.addEventListener('click', () => {
+    if (back.classList.contains('ask')) { resetBack(); leave(); return; }
+    back.classList.add('ask'); back.textContent = 'לחזור לבחירת משחק? לחץ שוב';
+    askTimer = setTimeout(resetBack, 3000);
+  });
+
+  window.addEventListener('resize', () => { if (!sel.hidden) sizeCards(); });
+  refreshBest();
+  sizeCards();
+})();
+</script>
+</body>
+</html>
