@@ -244,10 +244,25 @@ const rules = {
   hit(g, el, ball, speed) {
     const v = g.vars, S = v.stats;
     switch (el.kind) {
-      case 'bumper':
-        S.pops++; g.addScore(3000);
+      case 'bumper': {
+        // anti-trap: the kick is steered downward (out of the nest), more so the longer the ball
+        // rattles up here; rapid repeat pops past the 6th score less
+        v.popT = (v.popT || []).filter((t) => g.time - t < 3); v.popT.push(g.time);
+        const n = v.popT.length;
+        S.pops++; g.addScore(n > 6 ? 500 : 3000);
+        const sp = Math.hypot(ball.vx, ball.vy) || 1;
+        // (the magenta one sits right above the HACK console: its kick stays as it is)
+        if (el.id !== 'magenta') {
+        const bias = n > 6 ? 0.85 : n > 3 ? 0.6 : 0.35;
+        let dx = ball.vx / sp, dy = ball.vy / sp;
+        if (dy < 0) dy *= 1 - bias;
+        dy += bias; const m = Math.hypot(dx, dy) || 1;
+        const k = n > 6 ? 0.6 : n > 3 ? 0.8 : 1;
+        ball.vx = dx / m * sp * k; ball.vy = dy / m * sp * k;
+        }
         reactorChain(g, el.id, ball);
         break;
+      }
       case 'sling': g.addScore(1010); break;
       case 'target':
         if (SIGNS[el.id]) signHit(g, el, ball);
