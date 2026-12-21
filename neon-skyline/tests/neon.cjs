@@ -25,13 +25,19 @@ const PORT = 8799, GAMES = +process.argv[2] || 12;
 
     // ---- 1. launch ----
     const launch = [];
-    for (const hold of [0.2, 0.35, 0.5, 0.7, 0.9, 1.2]) for (let k = 0; k < 3; k++) {
+    // skill shot: after the launch press, a "player" presses the flipper toward the cyan marker after `react` s (-1 = never)
+    for (const react of [-1, 0.3, 0.6, 0.9, 1.1, 1.3]) for (let k = 0; k < 3; k++) {
+      const hold = react;
       g.newGame(); g.onBallSummary = null; evs = [];
-      let t = 0; inp.plunger = true;
-      while (t < hold) { step(); t += dt; }
-      inp.plunger = false;
-      let out = 'none', maxT = 6;
+      for (let i = 0; i < 20; i++) step();
+      let t = 0; inp.plunger = true; step(); step(); inp.plunger = false;
+      let out = 'none', maxT = 6, pressed = 0;
       for (let i = 0; i < maxT * 60; i++) {
+        t += dt; const sk = g.vars.skill;
+        if (react >= 0 && !pressed && t >= react && sk && sk.target) {
+          const L = ['N', 'E', 'O'], d = (L.indexOf(sk.target) - L.indexOf(sk.cursor) + 3) % 3;
+          if (d === 1) inp.right = true; else inp.left = true; pressed = 1;
+        } else if (pressed === 1) { inp.left = inp.right = false; pressed = 2; }
         step();
         const ball = g.balls[0]; if (!ball) break;
         const r = evs.find((e) => e.startsWith('roll:') && 'NEO'.includes(e.slice(5)));
@@ -39,7 +45,7 @@ const PORT = 8799, GAMES = +process.argv[2] || 12;
         if (ball.y > 700 && ball.x < 670) { out = 'fell@' + Math.round(ball.x); break; }
       }
       if (out === 'none') { const ball = g.balls[0]; out = ball ? `pos ${Math.round(ball.x)},${Math.round(ball.y)} lane=${g.ballInLane()}` : 'gone'; }
-      launch.push(hold + ':' + out + (evs.includes('skillShot') ? '*SKILL*' : ''));
+      launch.push((hold < 0 ? 'none' : hold + 's') + ':' + out + (evs.includes('skillShot') ? '*SKILL*' : ''));
     }
 
     // ---- 2. shot map ----

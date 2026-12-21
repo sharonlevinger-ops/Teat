@@ -192,11 +192,21 @@ const rules = {
     v.stats = { ramps: 0, lanes: 0, signs: 0, drops: 0, pops: 0, cars: 0 };
     v.combo = { last: null, t: -99, n: 0 }; v.comboLit = null; v.rampCount = 0; v.railRest = -99;
     v.kickL = true; v.chase = null; v.carHits = 0;
-    // SKILL SHOT: one of the N-E-O lanes is lit; the launch wire drops the ball across the lanes
-    v.skill = { lane: LANE_IDS[Math.floor(Math.random() * 3)], until: Infinity };
+    // SKILL SHOT (reaction): a pink cursor sits on one N-E-O lane. At launch a cyan marker shows the lane
+    // the ball will land in (always another lane); move the cursor onto it with the flippers before it lands.
+    v.skill = { cursor: LANE_IDS[Math.floor(Math.random() * 3)], target: null, until: Infinity };
   },
 
-  launch(g, power) { g.vars.launchPower = power; },
+  launch(g, power) {
+    const v = g.vars; v.launchPower = power;
+    if (v.skill && !v.skill.target) {
+      const others = LANE_IDS.filter((id) => id !== v.skill.cursor);
+      v.skill.target = others[Math.floor(Math.random() * others.length)];
+      v.skill.until = g.time + 3;
+      g.sfx.play('ready', 0.6);
+      g.message(['SKILL SHOT LANE ' + v.skill.target, 'MOVE THE PINK LIGHT'], 1.3, { prio: 3, color: '#7ff2ff' });
+    }
+  },
 
   update(g, dt) {
     const v = g.vars;
@@ -216,7 +226,11 @@ const rules = {
     }
     // lane change: each flipper press shifts the lit N-E-O lanes (left / right)
     const inL = !!g.input?.left, inR = !!g.input?.right;
-    if (g.state === 'play' && !g.tilted) { if (inL && !v.pressL) rotateLanes(g, -1); if (inR && !v.pressR) rotateLanes(g, 1); }
+    if (g.state === 'play' && !g.tilted) {
+      // during a skill shot the flippers move the skill cursor; otherwise they rotate the lit lanes
+      const mv = v.skill ? (d) => moveSkillCursor(g, d) : (d) => rotateLanes(g, d);
+      if (inL && !v.pressL) mv(-1); if (inR && !v.pressR) mv(1);
+    }
     v.pressL = inL; v.pressR = inR;
     if (v.comboLit && g.time - v.combo.t > COMBO_WINDOW) v.comboLit = null;
     if (v.skill && g.time > v.skill.until) v.skill = null;
@@ -329,8 +343,13 @@ const rules = {
     const v = g.vars;
     if (r.id === 'launch' || r.id === 'underpass') {
       // dropped across the N-E-O lanes: a stronger launch carries the ball further left
-      const p = r.id === 'launch' ? 0.5 + Math.random() * 1.3 : 0.5 + Math.random() * 0.4;   // full-power launch: lands on a random lane
-      b.vx = -(120 + p * 380 + Math.random() * 40); b.vy = 140;
+      if (r.id === 'launch' && v.skill && v.skill.target) {
+        // the skill-shot launch lands exactly in the marked lane (exit speeds measured on this wire)
+        b.vx = -(SKILL_EXIT_VX[v.skill.target] + (Math.random() - 0.5) * 20); b.vy = 140;
+      } else {
+        const p = r.id === 'launch' ? 0.5 + Math.random() * 1.3 : 0.5 + Math.random() * 0.4;
+        b.vx = -(120 + p * 380 + Math.random() * 40); b.vy = 140;
+      }
       if (r.id === 'launch') return;
       v.stats.ramps++; g.stat('ramps');
       g.addScore(50000, b); g.sfx.play('rampDone');
@@ -447,9 +466,10 @@ function raiseMult(g, why) {
 function laneHit(g, s, b) {
   const v = g.vars;
   g.addScore(s.lit ? 3000 : 10000); v.stats.lanes++;
-  if (v.skill && b && b.y < 300) {
-    const hitLane = s.id === v.skill.lane;
+  if (v.skill && v.skill.target && b && b.y < 300) {
+    const hitLane = s.id === v.skill.target && v.skill.cursor === v.skill.target;
     v.skill = null;
+    if (!hitLane) g.message(['MISSED', 'SKILL SHOT'], 1.2, { prio: 2 });
     if (hitLane) {
       const pts = g.addScore(500_000, s);
       g.event('skillShot'); g.sfx.play('jackpot'); g.flash('#7ff2ff', 0.3); g.lightshow('combo', 1.2); g.haptic('medium');
@@ -466,6 +486,13 @@ function laneHit(g, s, b) {
     lightDistrict(g, 'neo', b);
     raiseMult(g, 'N-E-O COMPLETE');
   }
+}
+// skill shot: the pink cursor steps one lane per flipper press (wraps around N-E-O)
+const SKILL_EXIT_VX = { O: 300, E: 750, N: 600 };
+function moveSkillCursor(g, dir) {
+  const sk = g.vars.skill, i = LANE_IDS.indexOf(sk.cursor);
+  sk.cursor = LANE_IDS[(i + dir + 3) % 3]; sk.moved = g.time;
+  g.sfx.play('targetLit', 0.5);
 }
 // flippers can't reach the top lanes; the lit lanes rotate with the flippers instead
 function rotateLanes(g, dir) {
@@ -716,11 +743,25 @@ function drawDynamic(ctx, g, t) {
     glow(ctx, x, y, 86, rgb, 0.12 + 0.06 * Math.sin(t * 2 + x) + bp.flash * 1.0);
     if (bp.flash > 0.05) { ctx.strokeStyle = `rgba(${rgb},${bp.flash})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 41 + (1 - bp.flash) * 14, 0, 7); ctx.stroke(); }
   }
-  // N-E-O lanes: lit = solid, skill-shot lane = fast blink
+  // N-E-O lanes: lit = solid. Skill shot: cyan marker = landing lane, pink cursor = player's light
+  const sk = v.skill;
   for (const id of LANE_IDS) {
     const s = el[id], [x] = TOP_LANES[id];
-    const sk = v.skill && v.skill.lane === id && Math.sin(t * 14) > 0;
-    glow(ctx, x, 205, 26, sk ? '120,240,255' : '255,220,120', s.lit ? 0.8 : sk ? 0.9 : Math.max(s.flash, 0.06));
+    const isT = sk && sk.target === id, isC = sk && sk.cursor === id;
+    if (isC) {
+      // the player's light: a bright pink frame around the whole lane
+      const m = isT, col = m ? '210,255,255' : '255,90,220';
+      glow(ctx, x, 236, 64, col, m ? 0.8 + 0.2 * Math.sin(t * 20) : sk.target ? 0.75 : 0.45 + 0.3 * Math.sin(t * 5));
+      ctx.save(); ctx.strokeStyle = `rgba(${col},${sk.target ? 1 : 0.7})`; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.roundRect(x - 25, 196, 50, 88, 14); ctx.stroke(); ctx.restore();
+    }
+    if (isT) {
+      // landing marker: a cyan arrow bobbing above the lane, pointing down into it
+      const bob = 5 * Math.sin(t * 12);
+      arrow(ctx, x, 158 + bob, Math.PI / 2, 28, isC ? '210,255,255' : '120,240,255', 1);
+      if (!isC) { ring(ctx, x, 240, 22 + 4 * Math.sin(t * 16), '120,240,255', 1); ring(ctx, x, 240, 12, '120,240,255', 0.7); }
+    }
+    if (!isT && !isC) glow(ctx, x, 205, 26, '255,220,120', s.lit ? 0.8 : Math.max(s.flash, 0.06));
     glow(ctx, x, 255, 22, '255,220,120', s.flash * 0.7);
   }
   // HACK drop targets: standing ones pulse, a full bank lights the console
@@ -840,6 +881,9 @@ function drawDynamic(ctx, g, t) {
 // flippers: the photo's red flippers (2x sprites) rotated around the physics pivot
 const FLIP_ART = { flipL: { x0: 210, y0: 1160, px: 230, py: 1181 }, flipR: { x0: 390, y0: 1160, px: 490, py: 1181 } };
 const FLIP_ART_LEN = 100;
+function ring(ctx, x, y, r, rgb, a) {
+  ctx.strokeStyle = `rgba(${rgb},${a})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, Math.max(1, r), 0, 7); ctx.stroke();
+}
 function drawFlippers(ctx, g) {
   for (const f of g.flippers) {
     const img = g.assets[f.id], art = FLIP_ART[f.id];
@@ -924,7 +968,7 @@ export default {
     'החצים המוארים על השולחן מראים לאן לכוון עכשיו',
   ],
   rulesSheet: [
-    ['Skill Shot', 'בתחילת כל כדור אחד ממסלולי N-E-O בראש השולחן מהבהב. הכדור משוגר דרך מסילת התיל העליונה ונופל על המסלולים: כדור שנופל במסלול המהבהב = SKILL SHOT ‏(500,000). השיגור תמיד בעוצמה מלאה והכדור נוחת על מסלול אקראי, אז הזיזו את האור עם הפליפרים ונסו את מזלכם.'],
+    ['Skill Shot', 'בתחילת כל כדור אור ורוד דולק על אחד ממסלולי N-E-O בראש השולחן. ברגע השיגור מופיע סמן טורקיז על המסלול שהכדור ינחת בו. יש בערך שנייה: הזיזו את האור הוורוד אל הסמן עם הפליפרים (שמאלי = שמאלה, ימני = ימינה, והאור עובר מצד לצד). אם הם על אותו מסלול כשהכדור נוחת = SKILL SHOT ‏(500,000).'],
     ['HACK / Data Vault / Blackout Multiball', 'הפילו את 4 המטרות הצהובות (HACK) מתחת לבאמפר הוורוד: זה פותח נעילה ב-DATA VAULT, הכיס החשוך בראש המסלול הימני (הנעילה הראשונה כבר דולקת; גם רמפת Hyperloop או שתי פגיעות בכיס מדליקות אותה). כדור לכיס כשהנעילה דולקת = נעילה (500,000). הנעילה השלישית מפעילה BLACKOUT MULTIBALL עם 3 כדורים.'],
     ['Jackpot', 'בזמן Multiball כל כדור ל-Data Vault = JACKPOT ‏(1,500,000+). כל רמפה במולטיבול מוסיפה 250,000. HACK במולטיבול מדליק SUPER JACKPOT (כפול) בכיס.'],
     ['Skyway / Hyperloop', 'הרמפה הוורודה (Skyway, משמאל) והרמפה השקופה (Hyperloop, מימין). כל אחת מסתובבת למעלה ומחזירה את הכדור במסילת תיל ל-inlane באותו צד. 100,000 לרמפה.'],
