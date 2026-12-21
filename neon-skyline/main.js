@@ -526,6 +526,10 @@ function renderOverNext() {
   const nm = progress.nextMission();
   if (nm) rows.push(`<div>🏅 משימה הבאה: ${esc(nm.text)}</div>`);
   $('overNext').innerHTML = rows.join('');
+  // "so close": the table's nearest goals, with a progress bar each
+  const near = table.rules.nearMiss?.(game) || [];
+  $('overNear').innerHTML = near.length ? '<h4>כל כך קרוב…</h4>' + near.map((n) =>
+    `<div><span>${esc(n.text)}</span><i><b style="width:${Math.round(Math.min(1, n.pct) * 100)}%"></b></i></div>`).join('') : '';
 }
 
 // --- challenge a friend (score + name travel in the link; no server) ---------------------------

@@ -237,3 +237,11 @@ body:not(.creator) .creator { display: none !important; }
 #crash b { display: block; font-size: 20px; margin-bottom: 6px; }
 #crash p { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 #crash button { width: 100%; min-height: 50px; border: 0; border-radius: 12px; font: 800 17px -apple-system, Arial, sans-serif; color: #1a0618; background: linear-gradient(#ffc8f4, #e040c8); }
+
+/* game over: "so close" card (the table's nearest goals) */
+#overNear { margin: 8px 0 10px; text-align: right; }
+#overNear:empty { display: none; }
+#overNear h4 { margin: 0 0 6px; font-size: 15px; color: var(--accent); letter-spacing: 0; }
+#overNear div { padding: 9px 12px; margin: 6px 0; border-radius: 12px; background: rgba(255,106,224,.12); border: 1px solid rgba(255,106,224,.45); font-size: 15px; font-weight: 700; color: var(--ink); }
+#overNear i { display: block; height: 6px; margin-top: 7px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; }
+#overNear i b { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #ff6ae0, #5ff6ff); }

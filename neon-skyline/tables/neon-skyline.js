@@ -154,6 +154,8 @@ function build(b) {
   b.rollover('kickL', 58, 1068, 15);
   b.rollover('kickR', 648, 1068, 15);
   // an outlane ball that was not kicked back disappears under the apron
+  // NEON BARRIER: a neon post between the flippers, only there while lit; one save, then it sinks
+  b._reg('barrier', 'barrier', b.world.addCircle({ x: BARRIER.x, y: BARRIER.y, r: BARRIER.r, e: 0.5, kick: 1300, kind: 'barrier', active: false }));
   b.hole('drainL', { x0: 32, x1: 88, y0: 1100, y1: 1142, open: true });
   b.hole('drainR', { x0: 620, x1: LANE_X0, y0: 1100, y1: 1142, open: true });
 }
@@ -168,7 +170,11 @@ const JACKPOT_BASE = 1_500_000, JACKPOT_MAX = 4_000_000;
 const RAIL_REST = 3;            // after a ramp, both ramp mouths rest 3 s (single ball): no endless ramp loops
 const COMBO_WINDOW = 9;         // NEON COMBO: the other ramp within 9 s
 const CAR_HITS = 3;             // hover car hits that start the CHASE
-const CHASE_SECS = 20;          // the CHASE hurry-up runs 20 s (shown on the wheel's 8 tan segments)
+const CHASE_STEP_SECS = 10;     // CHASE: seconds to hit the car's next shot (shown on the wheel's 8 tan segments)
+const CHASE_SHOTS = ['skyway', 'underpass', 'hyperloop'];
+const COMBO_RUSH = 5;           // NEON RUSH at combo x5
+const TAKEOVER_SECS = 45;       // SKYLINE TAKEOVER (wizard mode) length
+const BARRIER = { x: 360, y: 1252, r: 11 };   // NEON BARRIER post between the flippers
 const OVERDRIVE_BALLS = 4;
 
 const rules = {
@@ -181,6 +187,7 @@ const rules = {
       multiball: false, overdrive: false, jackpot: JACKPOT_BASE, superLit: false,
       combo: { last: null, t: -99, n: 0 }, comboLit: null, rampCount: 0, railRest: -99,
       districts: {}, carHits: 0, chase: null, skill: null, launchPower: 0,
+      barrier: false, got: { blackout: false, overdrive: false }, takeover: null, takeoverDone: false, chaseBest: 0,
       cx: { vaultT: -99, tour: {} },
       stats: { ramps: 0, lanes: 0, signs: 0, drops: 0, pops: 0, cars: 0 },
     };
@@ -191,7 +198,7 @@ const rules = {
     g.mult = 1;
     v.stats = { ramps: 0, lanes: 0, signs: 0, drops: 0, pops: 0, cars: 0 };
     v.combo = { last: null, t: -99, n: 0 }; v.comboLit = null; v.rampCount = 0; v.railRest = -99;
-    v.kickL = true; v.chase = null; v.carHits = 0;
+    v.kickL = true; v.chase = null; v.carHits = 0; v.takeover = null;
     // SKILL SHOT (reaction): a pink cursor sits on one N-E-O lane. At launch a cyan marker shows the lane
     // the ball will land in (always another lane); move the cursor onto it with the flippers before it lands.
     v.skill = { cursor: LANE_IDS[Math.floor(Math.random() * 3)], target: null, until: Infinity };
@@ -244,10 +251,12 @@ const rules = {
     }
     if (reopened && FEEL.railOpen.on && g.state === 'play') g.sfx.play('railOpen', FEEL.railOpen.volume);
     // CHASE hurry-up: the value drains away; the HYPERLOOP or SKYWAY collects it
-    if (v.chase && g.state === 'play') {
-      if (g.time > v.chase.until) { v.chase = null; g.message(['CHASE', 'ESCAPED'], 1.6, { prio: 3, color: '#ffb36a' }); }
-      else v.chase.value = Math.max(250_000, Math.round(v.chase.start * (v.chase.until - g.time) / CHASE_SECS / 1000) * 1000);
+    if (v.chase && g.state === 'play' && g.time > v.chase.until) {
+      v.chase = null; g.event('chaseLost'); g.sfx.play('tiltWarn', 0.5);
+      g.message(['CAR ESCAPED', 'BANK LOST'], 1.8, { prio: 4, color: '#ffb36a' });
     }
+    const bar = g.el.barrier; if (bar) bar.active = !!v.barrier && g.state === 'play' && !g.tilted;
+    if (v.takeover && g.state === 'play' && g.time > v.takeover.until) endTakeover(g);
     // drop targets come back up once the bank has been down for a moment and no ball sits in front of it
     if (v.dropReset && g.time > v.dropReset) {
       const near = g.balls.some((b) => b.x > 290 && b.x < 450 && b.y > 520 && b.y < 640);
@@ -277,6 +286,15 @@ const rules = {
         reactorChain(g, el.id, ball);
         break;
       }
+      case 'barrier':
+        if (!v.barrier) break;
+        v.barrier = false; el.active = false;
+        ball.vy = -Math.max(1500, Math.abs(ball.vy)); ball.vx = (Math.random() - 0.5) * 300;
+        g.event('barrier'); g.sfx.play('save'); g.shake(8); g.flash('#5ff6ff', 0.35); g.haptic('heavy');
+        g.sparks(BARRIER.x, BARRIER.y - 10, '#5ff6ff', 22, 320); g.sparks(BARRIER.x, BARRIER.y - 10, '#ffffff', 8);
+        g.popup(BARRIER.x - 50, BARRIER.y - 70, 'BARRIER!', { color: '#5ff6ff', size: 24 });
+        g.message(['BARRIER'], 1.4, { prio: 6, color: '#5ff6ff' });
+        break;
       case 'sling': g.addScore(1010); break;
       case 'target':
         if (SIGNS[el.id]) signHit(g, el, ball);
@@ -308,6 +326,8 @@ const rules = {
     if (hole.id !== 'vault') return false;
     g.sfx.play('lock'); g.shake(6); g.hitStop(0.06); g.haptic('medium');
     v.cx.vaultT = g.time; tourMark(g, 'vault', b);
+    if (v.chase && v.chase.bank > 0) cashOutChase(g, b);
+    if (v.takeover) { takeoverShot(g, 'vault', b); g.holdBall(b, hole, 0.6, ejectFromVault); return true; }
     if (v.multiball) {
       // multiball: the vault pays the jackpot (flat: not x the playfield multiplier)
       const sup = v.superLit;
@@ -356,6 +376,8 @@ const rules = {
       g.message(['UNDERPASS', '50,000'], 1.3, { prio: 2 });
       lightDistrict(g, 'orbit', b); tourMark(g, 'underpass', b);
       if (v.multiball) addJackpot(g, b);
+      if (v.chase) chaseShot(g, 'underpass', b);
+      if (v.takeover) takeoverShot(g, 'underpass', b);
       return;
     }
     if (v.skill) v.skill = null;
@@ -366,7 +388,8 @@ const rules = {
     tourMark(g, r.id, b);
     // VAULT RUSH: out of the vault and straight up a ramp
     if (g.time - v.cx.vaultT < 6) { v.cx.vaultT = -99; comboAward(g, 'VAULT RUSH', 300_000, 'vaultRush', '120,240,255', b); }
-    if (v.chase) collectChase(g, b);
+    if (v.chase) chaseShot(g, r.id, b);
+    if (v.takeover) takeoverShot(g, r.id, b);
     if (v.multiball) addJackpot(g, b);
     else if (r.id === 'hyperloop' && !v.lockLit) {
       v.lockLit = true; g.sfx.play('ready'); g.lightshow('vault', 1.2);
@@ -378,12 +401,18 @@ const rules = {
     }
     // NEON COMBO: alternate SKYWAY <-> HYPERLOOP within COMBO_WINDOW seconds
     if (v.combo.last && v.combo.last !== r.id && g.time - v.combo.t < COMBO_WINDOW) {
+      // combo LADDER: each step is worth more; x5 and up = NEON RUSH (+1,000,000 each)
       v.combo.n++;
+      const step = v.combo.n + 1;
       const c = g.addScore(250000 * v.combo.n);
-      g.stats.maxCombo = Math.max(g.stats.maxCombo || 0, v.combo.n + 1);
+      g.stats.maxCombo = Math.max(g.stats.maxCombo || 0, step);
       g.event('combo'); g.sfx.play('combo'); g.flash('#ff8ae6', 0.25); g.lightshow('combo', 1.3); g.haptic('medium');
-      g.popup(b.x, b.y - 40, 'NEON x' + (v.combo.n + 1), { color: '#ff8ae6', size: 26, life: 1.5 });
-      g.message(['NEON COMBO x' + (v.combo.n + 1), fmt(c)], 2, { prio: 5, color: '#ff8ae6' });
+      g.popup(b.x, b.y - 40, 'NEON x' + step, { color: '#ff8ae6', size: 26, life: 1.5 });
+      if (step >= COMBO_RUSH) {
+        const rush = g.addScore(1_000_000, b);
+        g.event('neonRush'); g.sfx.play('jackpot'); g.flash('#ff5adc', 0.5); g.lightshow('overdrive', 1.6); g.haptic('heavy');
+        g.message(['NEON RUSH', fmt(c + rush)], 2.4, { blink: true, prio: 7, color: '#ff8ae6' });
+      } else g.message(['NEON COMBO x' + step, fmt(c)], 2, { prio: 5, color: '#ff8ae6' });
     } else {
       v.combo.n = 0;
       g.message([r.id === 'skyway' ? 'SKYWAY' : 'HYPERLOOP', fmt(pts)], 1.4, { prio: 2 });
@@ -396,7 +425,7 @@ const rules = {
   restore(g) {
     const v = g.vars;
     v.multiball = false; v.overdrive = false; v.jackpot = JACKPOT_BASE; v.superLit = false; v.comboLit = null; v.chase = null;
-    v.districts ??= {}; v.cx = { vaultT: -99, tour: {} };
+    v.districts ??= {}; v.cx = { vaultT: -99, tour: {} }; v.takeover = null; v.got ??= { blackout: false, overdrive: false };
   },
 
   multiballEnd(g) {
@@ -406,6 +435,11 @@ const rules = {
     v.multiball = false; v.overdrive = false; v.jackpot = JACKPOT_BASE; v.superLit = false;
     g.message([wasOD ? 'OVERDRIVE' : 'BLACKOUT MULTIBALL', 'OVER'], 1.8, { prio: 4 });
     if (wasOD) { v.districts = {}; g.message(['CITY GRID', 'RESET'], 1.6, { prio: 3 }); }
+    // both big modes done this game -> SKYLINE TAKEOVER (wizard mode) with the remaining ball
+    if (v.got.blackout && v.got.overdrive && !v.takeoverDone && !g.practice) {
+      v.takeoverDone = true;
+      g.after(1.6, () => { if (g.state === 'play' && g.balls.length && !g.tilted) startTakeover(g); });
+    }
   },
 
   // end-of-ball "Night Shift" bonus (the engine multiplies the sum by the multiplier)
@@ -421,12 +455,27 @@ const rules = {
     ].filter((i) => i.value > 0);
   },
 
+  // game over: the goals this game came closest to (pct 0..1), for the "so close" card
+  nearMiss(g) {
+    const v = g.vars, s = g.stats, out = [];
+    const L = (t) => '\u2068' + t + '\u2069';   // keeps English names and counts in order inside the Hebrew line
+    const lit = DISTRICTS.filter((d) => v.districts[d]).length;
+    if (!v.got.blackout) out.push({ pct: v.locks / 3, text: `${3 - v.locks === 1 ? 'עוד נעילה אחת' : 'עוד ' + (3 - v.locks) + ' נעילות'} ל-${L('Blackout Multiball')} (${L(v.locks + '/3')})` });
+    if (!v.got.overdrive && lit) out.push({ pct: lit / 8, text: `${8 - lit === 1 ? 'עוד אזור אחד' : 'עוד ' + (8 - lit) + ' אזורים'} ל-${L('Megacity Overdrive')} (${L(lit + '/8')})` });
+    if (v.chaseBest && v.chaseBest < 3 && !s.carCaught) out.push({ pct: v.chaseBest / 3, text: `המכונית ברחה: ${3 - v.chaseBest === 1 ? 'עוד יריה אחת' : 'עוד ' + (3 - v.chaseBest) + ' יריות'} ל-${L('Car Caught')} (${L(v.chaseBest + '/3')})` });
+    else if (!s.chases && v.carHits) out.push({ pct: v.carHits / CAR_HITS, text: `${CAR_HITS - v.carHits === 1 ? 'עוד פגיעה אחת' : 'עוד ' + (CAR_HITS - v.carHits) + ' פגיעות'} במכונית ל-${L('Chase')}` });
+    const mc = s.maxCombo || 0;
+    if (mc >= 2 && mc < COMBO_RUSH) out.push({ pct: mc / COMBO_RUSH, text: `${COMBO_RUSH - mc === 1 ? 'עוד רמפה אחת' : 'עוד ' + (COMBO_RUSH - mc) + ' רמפות'} בקומבו ל-${L('Neon Rush')} (${L('x' + mc)})` });
+    if (v.got.blackout !== v.got.overdrive) out.push({ pct: 0.5, text: `עוד ${L(v.got.blackout ? 'Overdrive' : 'Blackout')} ל-${L('Skyline Takeover')}` });
+    return out.filter((o) => o.pct > 0 && o.pct < 1).sort((a, b) => b.pct - a.pct).slice(0, 2);
+  },
+
   summary(g) {
     const s = g.stats;
     return [
       ['רמפות', s.ramps || 0], ['ג׳קפוטים', s.jackpots || 0], ['Multiball', s.multiballs || 0],
       ['קומבו מקסימלי', s.maxCombo ? 'x' + s.maxCombo : '-'], ['מכפיל מקסימלי', (s.maxMult || 1) + 'X'],
-      ['Overdrive', s.overdrives || 0], ['רדיפות', s.chases || 0],
+      ['Overdrive', s.overdrives || 0], ['רדיפות', s.chases || 0], ['מכוניות שנתפסו', s.carCaught || 0], ['Takeover', s.takeovers || 0],
     ];
   },
 };
@@ -440,7 +489,7 @@ function ejectFromVault() {
 
 function railsResting(g) {
   const v = g.vars;
-  return !g.practice && g.time < (v.railRest ?? -99) && !v.multiball && g.balls.length <= 1;
+  return !g.practice && !v.chase && !v.takeover && g.time < (v.railRest ?? -99) && !v.multiball && g.balls.length <= 1;
 }
 
 function kick(g, b, name, color, x) {
@@ -537,6 +586,7 @@ function signHit(g, el, b) {
     v.kickL = true; v.kickR = true;
     g.lightshow('signs', 1.6); g.sfx.play('ready');
     g.message(['NEON SIGNS ON', was ? '+200,000' : 'KICKBACK + REBOOT LIT'], 2, { prio: 4, color: '#ff8ae6' });
+    lightBarrier(g);
     lightDistrict(g, 'signs', b);
     raiseMult(g, 'CITY LIGHTS');
   }
@@ -547,23 +597,79 @@ function carHit(g, b, speed) {
   const v = g.vars;
   g.addScore(15000, b); v.stats.cars++;
   if (speed > 900) { g.shake(Math.min(6, speed / 320)); g.haptic('light'); }
+  if (v.takeover) { takeoverShot(g, 'car', b); return; }
   if (v.chase) return;
   v.carHits++;
   if (v.carHits < CAR_HITS) { g.message(['HOVER CAR', (CAR_HITS - v.carHits) + ' TO CHASE'], 1.2, { prio: 2 }); return; }
   v.carHits = 0;
-  const start = 1_000_000 + 250_000 * (g.stats.chases || 0);
-  v.chase = { start, value: start, until: g.time + CHASE_SECS, t0: g.time };
+  // CHASE (follow the car): the car runs through 3 shots in a random order; each one hit in time
+  // adds to the BANK. All 3 = CAR CAUGHT (bank x2). The vault cashes the bank out early. Too slow = escaped, bank lost.
+  const seq = CHASE_SHOTS.slice().sort(() => Math.random() - 0.5);
+  v.chase = { seq, step: 0, bank: 0, base: 500_000 + 125_000 * (g.stats.chases || 0), until: g.time + CHASE_STEP_SECS, t0: g.time };
   g.stat('chases'); g.event('chase');
   g.sfx.play('multiball'); g.flash('#ffb36a', 0.3); g.lightshow('chase', 1.6); g.haptic('medium');
-  g.message(['CHASE!', 'HIT A RAMP'], 2.2, { blink: true, prio: 6, color: '#ffb36a' });
+  g.message(['CHASE!', 'FOLLOW THE CAR'], 2.2, { blink: true, prio: 6, color: '#ffb36a' });
   lightDistrict(g, 'car', b);
 }
-function collectChase(g, b) {
-  const v = g.vars, val = v.chase.value;
+function chaseShot(g, id, b) {
+  const v = g.vars, c = v.chase;
+  if (!c || c.seq[c.step] !== id) return;
+  const add = c.base * (c.step + 1);
+  c.bank += add; c.step++; v.chaseBest = Math.max(v.chaseBest, c.step);
+  g.popup(b.x, b.y - 40, 'BANK +' + fmt(add), { color: '#ffb36a', size: 20, life: 1.4 });
+  if (c.step >= c.seq.length) {
+    v.chase = null;
+    const pts = g.addScore(c.bank * 2, b, true);
+    g.event('chaseWon'); g.event('carCaught'); g.stat('carCaught'); g.sfx.play('jackpot'); g.flash('#ffb36a', 0.5); g.lightshow('jackpot', 2); g.haptic('heavy');
+    g.message(['CAR CAUGHT', fmt(pts)], 2.4, { blink: true, prio: 7, color: '#ffb36a' });
+    lightBarrier(g);
+    return;
+  }
+  c.until = g.time + CHASE_STEP_SECS;
+  g.sfx.play('rampDone'); g.haptic('light');
+  g.message(['CHASE ' + c.step + '/3', 'BANK ' + fmt(c.bank)], 1.8, { prio: 5, color: '#ffb36a' });
+}
+function cashOutChase(g, b) {
+  const v = g.vars, c = v.chase;
   v.chase = null;
-  const pts = g.addScore(val, b, true);
-  g.event('chaseWon'); g.sfx.play('jackpot'); g.flash('#ffb36a', 0.4); g.lightshow('jackpot', 1.6); g.haptic('heavy');
-  g.message(['CHASE WON', fmt(pts)], 2.2, { blink: true, prio: 6, color: '#ffb36a' });
+  const pts = g.addScore(c.bank, b, true);
+  g.event('chaseWon'); g.sfx.play('jackpot'); g.flash('#ffb36a', 0.3); g.haptic('medium');
+  g.message(['CASH OUT', fmt(pts)], 2, { prio: 6, color: '#ffb36a' });
+}
+// ---- NEON BARRIER (centre save post) ----
+function lightBarrier(g) {
+  const v = g.vars;
+  if (v.barrier) { g.addScore(100_000); return; }
+  v.barrier = true; g.event('barrierLit'); g.sfx.play('ready');
+  g.popup(BARRIER.x - 70, BARRIER.y - 120, 'BARRIER LIT', { color: '#5ff6ff', size: 20, life: 1.6 });
+  g.after(2.2, () => g.message(['NEON BARRIER', 'IS LIT'], 1.6, { prio: 4, color: '#5ff6ff' }));
+}
+// ---- SKYLINE TAKEOVER (wizard mode): every shot lit, each worth 1M more than the last ----
+const TAKEOVER_IDS = ['skyway', 'hyperloop', 'underpass', 'vault', 'car'];
+function startTakeover(g) {
+  const v = g.vars;
+  v.takeover = { until: g.time + TAKEOVER_SECS, n: 0, total: 0 };
+  v.chase = null; v.railRest = -99;
+  g.stat('takeovers'); g.event('takeover');
+  g.sfx.play('multiball'); g.shake(16); g.flash('#ffffff', 0.7); g.hitStop(0.12); g.haptic('heavy');
+  g.lightshow('overdrive', 4);
+  g.popup(WHEEL.x - 90, WHEEL.y - 40, 'SKYLINE TAKEOVER!', { color: '#ffffff', size: 24, life: 2.4 });
+  g.message(['SKYLINE', 'TAKEOVER'], 3, { blink: true, prio: 8, color: '#ffffff' });
+  g.ballSaveUntil = Math.max(g.ballSaveUntil, g.time + 10);
+}
+function takeoverShot(g, id, b) {
+  const t = g.vars.takeover; if (!t) return;
+  t.n++;
+  const pts = g.addScore(1_000_000 * t.n, b);
+  t.total += pts;
+  g.sfx.play('jackpot'); g.flash('#ffffff', 0.25); g.haptic('medium');
+  g.popup(b.x, b.y - 40, 'TAKEOVER ' + fmt(pts), { color: '#ffffff', size: 20, life: 1.4 });
+  g.message(['TAKEOVER x' + t.n, fmt(pts)], 1.6, { prio: 6, color: '#ffffff' });
+}
+function endTakeover(g) {
+  const t = g.vars.takeover; g.vars.takeover = null;
+  g.event('takeoverDone'); g.sfx.play('ready'); g.lightshow('jackpot', 2);
+  g.message(['TAKEOVER COMPLETE', fmt(t.total)], 3, { prio: 8, color: '#ffffff' });
 }
 
 // ---- REACTOR bumpers: a ball that hits all three within 3 s = CHAIN REACTION ----
@@ -608,7 +714,7 @@ function tourMark(g, id, b) {
 // ---- BLACKOUT MULTIBALL (3 locks) and OVERDRIVE (all 8 districts) ----
 function startMultiball(g, b, hole) {
   const v = g.vars;
-  v.multiball = true; v.jackpot = JACKPOT_BASE; v.superLit = false;
+  v.multiball = true; v.jackpot = JACKPOT_BASE; v.superLit = false; v.got.blackout = true;
   g.stat('multiballs'); g.event('multiball');
   g.sfx.play('multiball'); g.shake(16); g.flash('#7ff2ff', 0.8); g.hitStop(0.12); g.haptic('heavy');
   g.lightshow('blackout', 3.4);
@@ -627,7 +733,7 @@ function startMultiball(g, b, hole) {
 const OD_SPAWNS = [{ x: 300, y: 790, vx: -80, vy: -300 }, { x: 420, y: 780, vx: 80, vy: -300 }, { x: 250, y: 680, vx: 60, vy: 40 }, { x: 470, y: 690, vx: -60, vy: 40 }];
 function startOverdrive(g, b) {
   const v = g.vars;
-  v.multiball = true; v.overdrive = true; v.jackpot = 2_000_000; v.superLit = true;
+  v.multiball = true; v.overdrive = true; v.jackpot = 2_000_000; v.superLit = true; v.got.overdrive = true;
   v.chase = null; v.lockLit = false;
   g.stat('overdrives'); g.event('overdrive');
   g.sfx.play('multiball'); g.shake(18); g.flash('#ff5adc', 0.7); g.hitStop(0.12); g.haptic('heavy');
@@ -720,15 +826,22 @@ function hints(g, t) {
   if (v.multiball) out.vault = ['120,240,255', fast, v.superLit ? 'SUPER' : 'JACKPOT'];
   else if (v.lockLit) out.vault = ['120,240,255', fast, 'LOCK ' + (v.locks + 1)];
   else out.vault = ['120,240,255', 0.1, ''];
-  if (v.chase) { out.skyway = ['255,170,90', fast, 'CHASE']; out.hyperloop = ['255,170,90', fast, 'CHASE']; }
-  else {
+  if (v.takeover) {
+    for (const id of TAKEOVER_IDS) out[id] = ['255,255,255', fast, 'x' + (v.takeover.n + 1)];
+    return out;
+  }
+  if (v.chase) {
+    const c = v.chase, cur = c.seq[c.step];
+    for (const id of ['skyway', 'hyperloop']) out[id] = id === cur ? ['255,170,90', fast, 'CHASE ' + (c.step + 1) + '/3'] : ['255,170,90', 0.06, ''];
+    if (c.bank > 0 && !v.multiball) out.vault = ['255,170,90', slow, 'CASH OUT'];
+  } else {
     for (const id of ['skyway', 'hyperloop']) {
       const rgb = id === 'skyway' ? '255,110,220' : '160,230,255';
       if (railsResting(g)) out[id] = [rgb, v.comboLit === id ? 0.3 : 0.04, v.comboLit === id ? 'COMBO' : ''];
-      else out[id] = v.comboLit === id ? [rgb, fast, 'COMBO'] : [rgb, 0.14 + 0.08 * Math.sin(t * 2 + (id === 'skyway' ? 2 : 0)), ''];
+      else out[id] = v.comboLit === id ? [rgb, fast, 'COMBO x' + (v.combo.n + 2)] : [rgb, 0.14 + 0.08 * Math.sin(t * 2 + (id === 'skyway' ? 2 : 0)), ''];
     }
   }
-  out.underpass = ['255,230,120', v.districts.orbit ? 0.1 : slow * 0.4, ''];
+  out.underpass = v.chase && v.chase.seq[v.chase.step] === 'underpass' ? ['255,170,90', fast, 'CHASE ' + (v.chase.step + 1) + '/3'] : ['255,230,120', v.districts.orbit ? 0.1 : slow * 0.4, ''];
   out.car = ['255,170,90', v.chase ? 0.1 : (v.carHits ? slow : slow * 0.4), v.chase ? '' : (CAR_HITS - v.carHits) + ' TO CHASE'];
   return out;
 }
@@ -808,7 +921,7 @@ function drawDynamic(ctx, g, t) {
     }
   }
   // REACTOR WHEEL: the 8 coloured segments = districts lit; the 8 tan ones = chase timer / multiplier
-  const odRun = v.overdrive;
+  const odRun = v.overdrive || !!v.takeover;
   DISTRICTS.forEach((d, i) => {
     const [x, y] = WHEEL_SEG[i * 2], lit = !!v.districts[d];
     const a = odRun ? (Math.sin(t * 10 + i * 0.8) > 0 ? 0.95 : 0.25) : lit ? 0.75 + 0.15 * Math.sin(t * 3 + i) : (play ? 0.05 : 0.03);
@@ -817,9 +930,10 @@ function drawDynamic(ctx, g, t) {
   for (let i = 0; i < 8; i++) {
     const [x, y] = WHEEL_SEG[i * 2 + 1];
     let a = 0;
-    if (v.chase) { const left = (v.chase.until - g.time) / CHASE_SECS; a = i < Math.ceil(left * 8) ? 0.8 : 0.05; }
+    if (v.takeover) { const left = (v.takeover.until - g.time) / TAKEOVER_SECS; a = i < Math.ceil(left * 8) ? 0.9 : 0.05; }
+    else if (v.chase) { const left = (v.chase.until - g.time) / CHASE_STEP_SECS; a = i < Math.ceil(left * 8) ? 0.8 : 0.05; }
     else a = g.mult - 1 > i ? 0.7 : 0.04;
-    glow(ctx, x, y, 20, v.chase ? '255,170,90' : '255,220,120', a);
+    glow(ctx, x, y, 20, v.takeover ? '255,255,255' : v.chase ? '255,170,90' : '255,220,120', a);
   }
   const nLit = DISTRICTS.filter((d) => v.districts[d]).length;
   glow(ctx, WHEEL.x, WHEEL.y, 44, odRun ? '255,90,220' : '200,120,255', odRun ? 0.7 + 0.3 * Math.sin(t * 12) : 0.15 + nLit * 0.06 + 0.08 * Math.sin(t * 2));
@@ -837,11 +951,31 @@ function drawDynamic(ctx, g, t) {
   ctx.restore();
 
   // chase value floating over the wheel
-  if (v.chase && play) {
+  if ((v.chase || v.takeover) && play) {
     ctx.save(); ctx.font = 'bold 20px Impact, "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffb36a';
-    const s = fmt(v.chase.value); ctx.strokeText(s, WHEEL.x, WHEEL.y + 2); ctx.fillText(s, WHEEL.x, WHEEL.y + 2);
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = v.takeover ? '#ffffff' : '#ffb36a';
+    const s = v.takeover ? 'TAKEOVER ' + Math.ceil(v.takeover.until - g.time) : 'BANK ' + fmt(v.chase.bank);
+    ctx.strokeText(s, WHEEL.x, WHEEL.y + 2); ctx.fillText(s, WHEEL.x, WHEEL.y + 2);
     ctx.restore();
+  }
+  // NEON BARRIER post between the flippers (while lit)
+  if (v.barrier) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    glow(ctx, BARRIER.x, BARRIER.y, 42, '95,246,255', 0.6 + 0.3 * Math.sin(t * 8));
+    ctx.restore();
+    ctx.save(); ctx.fillStyle = '#e8ffff'; ctx.strokeStyle = '#5ff6ff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(BARRIER.x, BARRIER.y, BARRIER.r, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+  // combo ladder timer: a ring on the next ramp's arrow that empties over the combo window
+  if (play && v.comboLit && !v.chase && !v.takeover) {
+    const A2 = ARROWS[v.comboLit], left = 1 - (g.time - v.combo.t) / COMBO_WINDOW;
+    if (A2 && left > 0) {
+      ctx.save(); ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(A2.x, A2.y, 34, 0, 7); ctx.stroke();
+      ctx.strokeStyle = left < 0.3 && Math.sin(t * 16) > 0 ? '#ffffff' : '#ff6ae0'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(A2.x, A2.y, 34, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
   }
 
   if (play) {
@@ -915,12 +1049,14 @@ function drawHudFrame(c, w, h, assets) {
 // ANNOUNCER: a female "city computer" voice (tables/neon-skyline/voice/<key>.mp3, Piper TTS)
 // voiceFor(message lines) picks the line; ordinary ramp shots and "... OVER" messages stay silent.
 const VOICE_KEYS = ['welcome', 'game-over', 'ball-saved', 'danger', 'tilt', 'skill-shot', 'lock-lit', 'ball-locked', 'multiball',
-  'jackpot', 'super-lit', 'super-jackpot', 'overdrive', 'overdrive-jackpot', 'neon-combo', 'chase', 'chase-won', 'hacked',
+  'jackpot', 'super-lit', 'super-jackpot', 'overdrive', 'overdrive-jackpot', 'neon-combo', 'chase', 'hacked',
+  'barrier-lit', 'barrier', 'combo-2', 'combo-3', 'combo-4', 'neon-rush', 'cash-out', 'car-caught', 'escaped', 'takeover', 'takeover-complete',
   'neon-signs', 'kickback', 'reboot', 'multiplier', 'vault-rush', 'chain-reaction', 'night-ride'];
 const VOICE_BY_TITLE = {
   'BALL SAVED': 'ball-saved', DANGER: 'danger', TILT: 'tilt', 'SKILL SHOT': 'skill-shot', 'ACCESS GRANTED': 'lock-lit',
   BLACKOUT: 'multiball', JACKPOT: 'jackpot', 'SUPER JACKPOT': 'super-jackpot', MEGACITY: 'overdrive',
-  'OVERDRIVE JACKPOT': 'overdrive-jackpot', 'CHASE!': 'chase', 'CHASE WON': 'chase-won', 'NEON SIGNS ON': 'neon-signs',
+  'OVERDRIVE JACKPOT': 'overdrive-jackpot', 'CHASE!': 'chase', 'CASH OUT': 'cash-out', 'CAR CAUGHT': 'car-caught',
+  'CAR ESCAPED': 'escaped', 'NEON BARRIER': 'barrier-lit', BARRIER: 'barrier', 'NEON RUSH': 'neon-rush', 'TAKEOVER COMPLETE': 'takeover-complete', 'NEON SIGNS ON': 'neon-signs',
   KICKBACK: 'kickback', REBOOT: 'reboot', 'VAULT RUSH': 'vault-rush', 'CHAIN REACTION': 'chain-reaction', 'NIGHT RIDE': 'night-ride',
 };
 function voiceFor(lines) {
@@ -930,7 +1066,8 @@ function voiceFor(lines) {
   if (a === 'SUPER JACKPOT' && b === 'LIT AT THE VAULT') return 'super-lit';
   if (a === 'CONSOLE HACKED') return b === 'LOCK IS LIT' ? 'lock-lit' : 'hacked';
   if (a === 'DATA VAULT' && b.endsWith('LOCKED')) return 'ball-locked';
-  if (a.startsWith('NEON COMBO')) return 'neon-combo';
+  if (a === 'SKYLINE' && b === 'TAKEOVER') return 'takeover';
+  if (a.startsWith('NEON COMBO x')) { const n = +a.slice(12); return n >= 2 && n <= 4 ? 'combo-' + n : 'neon-combo'; }
   if (b.startsWith('MULTIPLIER')) return 'multiplier';
   return VOICE_BY_TITLE[a] || null;
 }
@@ -972,15 +1109,17 @@ export default {
     ['HACK / Data Vault / Blackout Multiball', 'הפילו את 4 המטרות הצהובות (HACK) מתחת לבאמפר הוורוד: זה פותח נעילה ב-DATA VAULT, הכיס החשוך בראש המסלול הימני (הנעילה הראשונה כבר דולקת; גם רמפת Hyperloop או שתי פגיעות בכיס מדליקות אותה). כדור לכיס כשהנעילה דולקת = נעילה (500,000). הנעילה השלישית מפעילה BLACKOUT MULTIBALL עם 3 כדורים.'],
     ['Jackpot', 'בזמן Multiball כל כדור ל-Data Vault = JACKPOT ‏(1,500,000+). כל רמפה במולטיבול מוסיפה 250,000. HACK במולטיבול מדליק SUPER JACKPOT (כפול) בכיס.'],
     ['Skyway / Hyperloop', 'הרמפה הוורודה (Skyway, משמאל) והרמפה השקופה (Hyperloop, מימין). כל אחת מסתובבת למעלה ומחזירה את הכדור במסילת תיל ל-inlane באותו צד. 100,000 לרמפה.'],
-    ['Neon Combo', 'Skyway ← → Hyperloop ברצף בתוך 9 שניות. החץ של הרמפה הבאה מהבהב COMBO. אחרי כל רמפה שתי הכניסות נחות 3 שניות (פס כתום), במולטיבול הן תמיד פתוחות.'],
+    ['Neon Combo', 'Skyway ← → Hyperloop ברצף, כל אחת בתוך 9 שניות מהקודמת. על החץ של הרמפה הבאה יש טבעת ורודה שמתרוקנת: זה הזמן שנשאר. כל מדרגה שווה יותר (x2 = 250,000, x3 = 500,000...), והקריינית סופרת. מ-x5 ומעלה = NEON RUSH: עוד 1,000,000 על כל רמפה. אחרי כל רמפה שתי הכניסות נחות 3 שניות (פס כתום), במולטיבול ובמרדף הן תמיד פתוחות.'],
     ['Underpass', 'המעבר משמאל לרמפה הוורודה: הכדור עולה בצד שמאל, עובר מאחורי העיר ונופל על מסלולי N-E-O ומשם לבאמפרים.'],
-    ['Hover Car / Chase', '3 פגיעות במכונית המעופפת שבמרכז מתחילות CHASE: ערך שמתחיל מ-1,000,000 ויורד במשך 20 שניות (הקטעים החומים בגלגל סופרים לאחור). כל רמפה בזמן הרדיפה אוספת את הערך.'],
+    ['Hover Car / Chase', '3 פגיעות במכונית המעופפת שבמרכז מתחילות CHASE: המכונית בורחת דרך 3 יריות בסדר אקראי (Skyway, Underpass, Hyperloop). רק היריה הבאה דולקת בכתום (CHASE 1/3). יש 10 שניות לכל יריה (הקטעים החומים בגלגל). כל פגיעה מוסיפה לקופה (BANK): 500,000, אחר כך 1,000,000 ו-1,500,000. שלוש מתוך שלוש = CAR CAUGHT: הקופה כפול 2. אפשר לעצור מוקדם: כדור ל-Data Vault = CASH OUT של הקופה. אם הזמן נגמר, המכונית בורחת והקופה הולכת לאיבוד.'],
+    ['Neon Barrier', 'כל 6 שלטי הניאון או CAR CAUGHT מדליקים NEON BARRIER: עמוד ניאון טורקיז בין הפליפרים. כדור שנופל באמצע נתקל בו וקופץ חזרה למשחק. הצלה אחת, ואז העמוד יורד עד שמדליקים אותו שוב.'],
     ['N-E-O / Neon Signs', 'שלושת המסלולים העליונים (N-E-O) = ‏+1X למכפיל. ששת השלטים האדומים בצדדים = ‏+1X ומדליקים מחדש Kickback ו-Reboot.'],
     ['City Grid / Overdrive', 'בגלגל במרכז 8 קטעים צבעוניים, אחד לכל אזור בעיר: Skyway, Hyperloop, Underpass, N-E-O, HACK, Hover Car (Chase), Neon Signs ונעילה ב-Vault. כשכל ה-8 דולקים מתחיל MEGACITY OVERDRIVE: 4 כדורים, ג׳קפוט מ-2,000,000 ו-Super Jackpot דולק.'],
+    ['Skyline Takeover', 'שלב הסיום: מי שמשיג במשחק אחד גם BLACKOUT MULTIBALL וגם MEGACITY OVERDRIVE מקבל, כשהמולטיבול השני נגמר, 45 שניות של SKYLINE TAKEOVER. כל היריות דולקות בלבן (Skyway, Hyperloop, Underpass, Data Vault והמכונית), וכל יריה שווה מיליון יותר מהקודמת: 1M, 2M, 3M... הזמן מופיע על הגלגל.'],
     ['קומבו מיוחדים', 'VAULT RUSH: יציאה מה-Vault וישר לרמפה בתוך 6 שניות (300,000). CHAIN REACTION: אותו כדור פוגע בשלושת הבאמפרים בתוך 3 שניות (75,000). NIGHT RIDE: Skyway, Hyperloop וה-Vault בתוך 12 שניות (1,000,000).'],
     ['Multiplier', 'המכפיל עולה עד 5X: N-E-O, Neon Signs וכל 6 רמפות. הקטעים החומים בגלגל מראים אותו. בונוס Night Shift בסוף הכדור מוכפל בו; ג׳קפוטים לא מוכפלים.'],
     ['Kickback / Reboot', 'Kickback מחזיר כדור מה-outlane השמאלי כשהנורית דולקת (בתחילת כל כדור). REBOOT מחזיר כדור מה-outlane הימני אחרי NEON SIGNS.'],
-    ['Ball Save', 'ב-15 השניות הראשונות של כל כדור (ו-15 בתחילת Multiball) כדור שנופל חוזר. הנורית SAVE מימין מראה את הזמן.'],
+    ['Ball Save', 'ב-20 השניות הראשונות של כל כדור (ו-15 בתחילת Multiball) כדור שנופל חוזר. הנורית SAVE מימין מראה את הזמן.'],
     ['Nudge / Tilt', 'החלקה כלפי מעלה מנערת את השולחן. מד ה-TILT בתצוגה מתמלא; במלא – TILT: הפליפרים כבים ואין בונוס.'],
   ],
   explainFor(el) {
@@ -991,7 +1130,7 @@ export default {
     if (BUMPERS[id]) return { key: 'reactor', title: 'כור', text: 'באמפר: שלושתם ברצף = Chain Reaction' };
     const M = {
       vault: ['Data Vault', 'כשהנעילה דולקת: נעילת כדור. נעילה שלישית = Blackout Multiball'],
-      hovercar: ['המכונית המעופפת', '3 פגיעות = CHASE: ערך יורד, רמפה אוספת אותו'],
+      hovercar: ['המכונית המעופפת', '3 פגיעות = CHASE: עקבו אחרי המכונית דרך 3 יריות'],
       skyway: ['Skyway', 'הרמפה הוורודה: 100,000. אחריה Hyperloop תוך 9 שניות = קומבו'],
       hyperloop: ['Hyperloop', 'הרמפה השקופה: 100,000 ומדליקה נעילה. אחריה Skyway תוך 9 שניות = קומבו'],
       underpass: ['Underpass', 'מעבר מאחורי העיר אל מסלולי N-E-O'],
