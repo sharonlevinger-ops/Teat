@@ -22,7 +22,7 @@ const FLIP_Y = 1181;
 const FLIP_X = { L: 230, R: 490 };           // the round ends of the red flippers in the photo
 const FLIP_REST = 0.58;                      // the photo's flippers rest at ~33°
 
-const BUMPERS = { cyan: [285, 340, 36], violet: [405, 320, 36], magenta: [356, 432, 36] };
+const BUMPERS = { cyan: [285, 375, 30], violet: [405, 355, 30], magenta: [356, 462, 30] };   // moved down from the photo; r30 leaves 50+ px gaps so the ball leaves the bumper nest
 const BUMPER_RGB = { cyan: '90,240,255', violet: '190,120,255', magenta: '255,80,200' };
 // top lanes N-E-O between the four glowing tube guides
 const LANE_GUIDES = [287, 343, 399, 455];
@@ -200,6 +200,12 @@ const rules = {
 
   update(g, dt) {
     const v = g.vars;
+    // a ball balanced on top of a lane guide tube slides off it (toward the nearer lane centre)
+    for (const b of g.balls) {
+      if (!b.free || b.y > 195 || b.y < 170 || Math.abs(b.vx) > 40 || Math.abs(b.vy) > 40) continue;
+      const gx = LANE_GUIDES.find((x) => Math.abs(b.x - x) < 8);
+      if (gx !== undefined) b.vx += (b.x >= gx ? 1 : -1) * 900 * dt;
+    }
     for (const b of g.balls) {
       const k = b.kickTurn; if (!k) continue;
       if (b.vy > 0 || b.ride) { b.kickTurn = null; continue; }
@@ -692,8 +698,8 @@ function drawDynamic(ctx, g, t) {
   // pop bumpers: reactor cores breathe, flash on a hit
   for (const [id, [x, y, r]] of Object.entries(BUMPERS)) {
     const bp = el[id], rgb = BUMPER_RGB[id];
-    glow(ctx, x, y, r * 2.4, rgb, 0.12 + 0.06 * Math.sin(t * 2 + x) + bp.flash * 1.0);
-    if (bp.flash > 0.05) { ctx.strokeStyle = `rgba(${rgb},${bp.flash})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, r + 5 + (1 - bp.flash) * 14, 0, 7); ctx.stroke(); }
+    glow(ctx, x, y, 86, rgb, 0.12 + 0.06 * Math.sin(t * 2 + x) + bp.flash * 1.0);
+    if (bp.flash > 0.05) { ctx.strokeStyle = `rgba(${rgb},${bp.flash})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 41 + (1 - bp.flash) * 14, 0, 7); ctx.stroke(); }
   }
   // N-E-O lanes: lit = solid, skill-shot lane = fast blink
   for (const id of LANE_IDS) {
