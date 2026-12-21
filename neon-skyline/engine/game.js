@@ -391,10 +391,12 @@ export class Game {
     // plunger (manual or auto)
     const pl = this.plunger;
     if (pl.auto > 0) {
-      pl.auto -= dt; pl.pull = Math.min(0.92, pl.pull + dt * 2.6);
-      if (pl.auto <= 0) this.firePlunger();
+      pl.auto -= dt; pl.pull = pl.full ? Math.min(1, pl.pull + dt * 4) : Math.min(0.92, pl.pull + dt * 2.6);
+      if (pl.auto <= 0) { if (pl.full) pl.pull = 1; pl.full = false; this.firePlunger(); }
     } else if (this.state === 'play' && inp.plunger && this.ballInLane()) {
-      pl.pull = Math.min(1, pl.pull + dt * 1.25);
+      // P.autoFull: one press launches at full power (the plunger pulls back by itself)
+      if (P.autoFull) { if (!pl.holding) { pl.auto = 0.28; pl.full = true; } }
+      else pl.pull = Math.min(1, pl.pull + dt * 1.25);
       pl.holding = true;
     } else if (pl.holding && !inp.plunger) {
       pl.holding = false; this.firePlunger();

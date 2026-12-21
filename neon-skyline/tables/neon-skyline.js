@@ -99,7 +99,7 @@ function build(b) {
   b.post('postL', 88, 962, 5); b.post('postR', 617, 962, 5);
 
   // flippers (the photo's red flippers)
-  const fl = { len: 104, r0: 14, r1: 9, rest: FLIP_REST, up: -0.46, upSpeed: 27, downSpeed: 19, e: 0.4, aim: [0.95, 1.95] };
+  const fl = { len: 116, r0: 14, r1: 9, rest: FLIP_REST, up: -0.46, upSpeed: 27, downSpeed: 19, e: 0.4, aim: [0.95, 1.95] };
   b.flipper('flipL', Object.assign({ x: FLIP_X.L, y: FLIP_Y, side: 'L' }, fl));
   b.flipper('flipR', Object.assign({ x: FLIP_X.R, y: FLIP_Y, side: 'R' }, fl));
 
@@ -172,12 +172,12 @@ const CHASE_SECS = 20;          // the CHASE hurry-up runs 20 s (shown on the wh
 const OVERDRIVE_BALLS = 4;
 
 const rules = {
-  ballSaveSecs: 15,
+  ballSaveSecs: 20,
   tiltPerNudge: 34,
 
   init(g) {
     g.vars = {
-      kickL: true, kickR: false, lockLit: true, locks: 0, hacks: 0,
+      kickL: true, kickR: true, lockLit: true, locks: 0, hacks: 0,
       multiball: false, overdrive: false, jackpot: JACKPOT_BASE, superLit: false,
       combo: { last: null, t: -99, n: 0 }, comboLit: null, rampCount: 0, railRest: -99,
       districts: {}, carHits: 0, chase: null, skill: null, launchPower: 0,
@@ -308,7 +308,7 @@ const rules = {
     const v = g.vars;
     if (r.id === 'launch' || r.id === 'underpass') {
       // dropped across the N-E-O lanes: a stronger launch carries the ball further left
-      const p = r.id === 'launch' ? v.launchPower : 0.5 + Math.random() * 0.4;
+      const p = r.id === 'launch' ? 0.5 + Math.random() * 1.3 : 0.5 + Math.random() * 0.4;   // full-power launch: lands on a random lane
       b.vx = -(120 + p * 380 + Math.random() * 40); b.vy = 140;
       if (r.id === 'launch') return;
       v.stats.ramps++; g.stat('ramps');
@@ -846,6 +846,30 @@ function drawHudFrame(c, w, h, assets) {
   else { c.fillStyle = '#0c0a1c'; c.fillRect(0, 0, w, h); }
 }
 
+// ---------------------------------------------------------------------------
+// ANNOUNCER: a female "city computer" voice (tables/neon-skyline/voice/<key>.mp3, Piper TTS)
+// voiceFor(message lines) picks the line; ordinary ramp shots and "... OVER" messages stay silent.
+const VOICE_KEYS = ['welcome', 'game-over', 'ball-saved', 'danger', 'tilt', 'skill-shot', 'lock-lit', 'ball-locked', 'multiball',
+  'jackpot', 'super-lit', 'super-jackpot', 'overdrive', 'overdrive-jackpot', 'neon-combo', 'chase', 'chase-won', 'hacked',
+  'neon-signs', 'kickback', 'reboot', 'multiplier', 'vault-rush', 'chain-reaction', 'night-ride'];
+const VOICE_BY_TITLE = {
+  'BALL SAVED': 'ball-saved', DANGER: 'danger', TILT: 'tilt', 'SKILL SHOT': 'skill-shot', 'ACCESS GRANTED': 'lock-lit',
+  BLACKOUT: 'multiball', JACKPOT: 'jackpot', 'SUPER JACKPOT': 'super-jackpot', MEGACITY: 'overdrive',
+  'OVERDRIVE JACKPOT': 'overdrive-jackpot', 'CHASE!': 'chase', 'CHASE WON': 'chase-won', 'NEON SIGNS ON': 'neon-signs',
+  KICKBACK: 'kickback', REBOOT: 'reboot', 'VAULT RUSH': 'vault-rush', 'CHAIN REACTION': 'chain-reaction', 'NIGHT RIDE': 'night-ride',
+};
+function voiceFor(lines) {
+  const [a = '', b = ''] = lines || [];
+  if (b === 'OVER' || a === 'TOTAL BONUS') return null;
+  if (a === 'TILT' && b === 'NO BONUS') return null;
+  if (a === 'SUPER JACKPOT' && b === 'LIT AT THE VAULT') return 'super-lit';
+  if (a === 'CONSOLE HACKED') return b === 'LOCK IS LIT' ? 'lock-lit' : 'hacked';
+  if (a === 'DATA VAULT' && b.endsWith('LOCKED')) return 'ball-locked';
+  if (a.startsWith('NEON COMBO')) return 'neon-combo';
+  if (b.startsWith('MULTIPLIER')) return 'multiplier';
+  return VOICE_BY_TITLE[a] || null;
+}
+
 export default {
   id: 'neon-skyline',
   name: 'Neon Skyline',
@@ -856,13 +880,15 @@ export default {
   bounds: { x0: 24, x1: LANE_X1 + 4, y0: 0, y1: H },
   ballsPerGame: 3,
   drainY: 1272,
-  physics: { gravity: 1900, ballRadius: 16, substepHz: 720, maxSpeed: 4600, drag: 0.05 },
-  plunger: { x0: LANE_X0, x1: LANE_X1, restY: 1252, maxPull: 34, minSpeed: 1900, maxSpeed: 3500 },
+  physics: { gravity: 1750, ballRadius: 16, substepHz: 720, maxSpeed: 4600, drag: 0.05 },
+  plunger: { x0: LANE_X0, x1: LANE_X1, restY: 1252, maxPull: 34, minSpeed: 1900, maxSpeed: 3500, autoFull: true },
   theme: { led: '#ff6ae0', accent: '#5ff6ff', bg: '#05040c', ballTint: '#ffb0f0' },
   assets: {
     playfield: ASSET('playfield.jpg'), hud: ASSET('hud-frame.jpg'),
     flipL: ASSET('flipL.png'), flipR: ASSET('flipR.png'),
   },
+  voice: Object.fromEntries(VOICE_KEYS.map((k) => [k, ASSET('voice/' + k + '.mp3')])),
+  voiceFor,
   hud: {
     multLabel: (m) => 'MULTIPLIER ' + m + 'X',
     multName: 'CITY MULTIPLIER',
@@ -872,12 +898,12 @@ export default {
   },
   help: [
     'צד שמאל של המסך = פליפר שמאלי · צד ימין = פליפר ימני',
-    'כפתור LAUNCH בפינה הימנית התחתונה: החזיקו לטעינה ושחררו לשיגור',
+    'כפתור LAUNCH בפינה הימנית התחתונה: לחיצה אחת משגרת בעוצמה מלאה',
     'החלקה מהירה כלפי מעלה = Nudge (ניעור). יותר מדי = TILT',
     'החצים המוארים על השולחן מראים לאן לכוון עכשיו',
   ],
   rulesSheet: [
-    ['Skill Shot', 'בתחילת כל כדור אחד ממסלולי N-E-O בראש השולחן מהבהב. הכדור משוגר דרך מסילת התיל העליונה ונופל על המסלולים: כדור שנופל במסלול המהבהב = SKILL SHOT ‏(500,000). שיגור חזק מעביר את הכדור רחוק יותר שמאלה.'],
+    ['Skill Shot', 'בתחילת כל כדור אחד ממסלולי N-E-O בראש השולחן מהבהב. הכדור משוגר דרך מסילת התיל העליונה ונופל על המסלולים: כדור שנופל במסלול המהבהב = SKILL SHOT ‏(500,000). השיגור תמיד בעוצמה מלאה והכדור נוחת על מסלול אקראי, אז הזיזו את האור עם הפליפרים ונסו את מזלכם.'],
     ['HACK / Data Vault / Blackout Multiball', 'הפילו את 4 המטרות הצהובות (HACK) מתחת לבאמפר הוורוד: זה פותח נעילה ב-DATA VAULT, הכיס החשוך בראש המסלול הימני (הנעילה הראשונה כבר דולקת; גם רמפת Hyperloop או שתי פגיעות בכיס מדליקות אותה). כדור לכיס כשהנעילה דולקת = נעילה (500,000). הנעילה השלישית מפעילה BLACKOUT MULTIBALL עם 3 כדורים.'],
     ['Jackpot', 'בזמן Multiball כל כדור ל-Data Vault = JACKPOT ‏(1,500,000+). כל רמפה במולטיבול מוסיפה 250,000. HACK במולטיבול מדליק SUPER JACKPOT (כפול) בכיס.'],
     ['Skyway / Hyperloop', 'הרמפה הוורודה (Skyway, משמאל) והרמפה השקופה (Hyperloop, מימין). כל אחת מסתובבת למעלה ומחזירה את הכדור במסילת תיל ל-inlane באותו צד. 100,000 לרמפה.'],
