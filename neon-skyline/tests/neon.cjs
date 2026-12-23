@@ -77,7 +77,7 @@ const PORT = 8799, GAMES = +process.argv[2] || 12;
     const games = []; const lost = { centre: 0, outlaneL: 0, outlaneR: 0 }; const tally = {};
     const od = g.drain.bind(g); g.drain = (bb) => { if (bb.x < 120) lost.outlaneL++; else if (bb.x > 600) lost.outlaneR++; else lost.centre++; return od(bb); };
     g.onEvent = (name) => { const k = name.replace(/^(hit|roll):(s[LR]\d|[HACK]|[NEO])$/, '$1:group'); tally[k] = (tally[k] || 0) + 1; };
-    const want = ['skyway', 'hyperloop', 'vault', 'underpass', 'hit:hovercar', 'hit:H', 'hit:A', 'hit:C', 'hit:K'];
+    const want = ['skyway', 'hyperloop', 'vault', 'underpass', 'roll:hovercar', 'hit:H', 'hit:A', 'hit:C', 'hit:K'];
     const pick = (side) => { for (let i = 0; i < 6; i++) { const t = want[Math.floor(Math.random() * want.length)], ds = map[side][t]; if (ds && ds.length) return { t, d: ds[Math.floor(Math.random() * ds.length)] + (Math.random() < 0.4 ? (Math.random() < 0.5 ? -1 : 1) : 0) }; } return null; };
     const stuckList = [];
     for (let n = 0; n < GAMES; n++) {

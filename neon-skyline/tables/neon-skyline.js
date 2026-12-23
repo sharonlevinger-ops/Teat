@@ -46,6 +46,10 @@ const WHEEL_SEG = Array.from({ length: 16 }, (_, i) => {
   const a = -Math.PI / 2 + i * Math.PI / 8, r = i % 2 ? 70 : 76;
   return [WHEEL.x + Math.cos(a) * r, WHEEL.y + Math.sin(a) * r];
 });
+// REACTOR SPIN: the wheel's hub is a rollover. A ramp lights it; rolling over it spins the wheel for a prize.
+// prizes sit on the 8 coloured inserts, clockwise from the top (same order as WHEEL_SEG[i*2])
+const SPIN_PRIZES = ['500K', 'LOCK', 'KICKBACK', 'x2', '1M', 'DISTRICT', 'BARRIER', '250K'];
+const SPIN_SECS = 1.4, SPIN_SHOW = 1.6;
 // the 8 coloured wheel inserts = the 8 districts of the city (clockwise from the top)
 const DISTRICTS = ['skyway', 'hyperloop', 'orbit', 'neo', 'hack', 'car', 'signs', 'vault'];
 const DISTRICT_NAME = { skyway: 'SKYWAY', hyperloop: 'HYPERLOOP', orbit: 'UNDERPASS', neo: 'N-E-O', hack: 'HACK', car: 'HOVERCAR', signs: 'NEON SIGNS', vault: 'DATA VAULT' };
@@ -136,7 +140,9 @@ function build(b) {
     b.drop(id, x - dx * h, y - dy * h, x + dx * h, y + dy * h);
   }
   b.block('hackConsole', DROP_BACK, { e: 0.35 });
-  b.block('hovercar', CAR, { e: 0.45 });
+  // the hover car is a pass-through: the ball rolls under it (counted as a hit) instead of bouncing off it
+  b.rollover('hovercar', ...centroid(CAR), 24);
+  b.rollover('hub', WHEEL.x, WHEEL.y, 20);
   for (const [id, [x, y]] of Object.entries(TOP_LANES)) b.rollover(id, x, y, 14);
 
   // ---- rides ----
@@ -188,7 +194,7 @@ const rules = {
       combo: { last: null, t: -99, n: 0 }, comboLit: null, rampCount: 0, railRest: -99,
       districts: {}, carHits: 0, chase: null, skill: null, launchPower: 0,
       barrier: false, got: { blackout: false, overdrive: false }, takeover: null, takeoverDone: false, chaseBest: 0,
-      cx: { vaultT: -99, tour: {} },
+      cx: { vaultT: -99, tour: {} }, reactorLit: false, spin: null,
       stats: { ramps: 0, lanes: 0, signs: 0, drops: 0, pops: 0, cars: 0 },
     };
   },
@@ -217,6 +223,12 @@ const rules = {
 
   update(g, dt) {
     const v = g.vars;
+    // REACTOR SPIN: tick while the pointer runs round the wheel
+    if (v.spin && !v.spin.done) {
+      const k = spinStep(v.spin, g.time);
+      if (k !== v.spin.last) { v.spin.last = k; g.sfx.play('spin', 0.7); }
+    }
+    if (v.spin && g.time > v.spin.t0 + SPIN_SECS + SPIN_SHOW) v.spin = null;
     // a ball balanced on top of a lane guide tube slides off it (toward the nearer lane centre)
     for (const b of g.balls) {
       if (!b.free || b.y > 195 || b.y < 170 || Math.abs(b.vx) > 40 || Math.abs(b.vy) > 40) continue;
@@ -303,8 +315,7 @@ const rules = {
         if (DROPS[el.id]) dropHit(g, el, ball);
         break;
       case 'block':
-        if (el.id === 'hovercar') carHit(g, ball, speed);
-        else if (el.id === 'hackConsole') g.addScore(1000);
+        if (el.id === 'hackConsole') { g.addScore(1000); steerOffConsole(ball); }
         break;
       default: break;
     }
@@ -313,6 +324,8 @@ const rules = {
   rollover(g, s, b) {
     const v = g.vars;
     if (TOP_LANES[s.id]) return laneHit(g, s, b);
+    if (s.id === 'hovercar') return carHit(g, b);
+    if (s.id === 'hub') return hubRoll(g, b);
     if (s.id === 'inL' || s.id === 'inR') { g.addScore(5000); return; }
     if (s.id === 'outL' || s.id === 'outR') { g.addScore(25000); return; }
     if (b.vy <= 0 || g.tilted) return;
@@ -382,6 +395,10 @@ const rules = {
     }
     if (v.skill) v.skill = null;
     v.stats.ramps++; g.stat('ramps'); v.rampCount++;
+    if (!v.reactorLit && !v.spin && !v.multiball) {
+      v.reactorLit = true;
+      g.popup(WHEEL.x, WHEEL.y - 112, 'REACTOR READY', { color: '#ff9cf0', size: 16, life: 1.4 });
+    }
     const pts = g.addScore(r.id === 'skyway' ? 100000 : 100000, b);
     g.sfx.play('rampDone');
     lightDistrict(g, r.id, b);
@@ -554,6 +571,7 @@ function rotateLanes(g, dir) {
 function dropHit(g, el, b) {
   const v = g.vars;
   g.addScore(10000, b); v.stats.drops++;
+  const [dx0, dy0] = DROPS[el.id]; g.sparks(dx0 + 3, dy0 - 12, '#ffb050', 10, 220);
   const ds = DROP_IDS.map((id) => g.el[id]);
   if (!ds.every((d) => d.down)) return;
   v.hacks++;
@@ -593,10 +611,9 @@ function signHit(g, el, b) {
 }
 
 // ---- HOVER CAR -> CHASE hurry-up ----
-function carHit(g, b, speed) {
+function carHit(g, b) {
   const v = g.vars;
-  g.addScore(15000, b); v.stats.cars++;
-  if (speed > 900) { g.shake(Math.min(6, speed / 320)); g.haptic('light'); }
+  g.addScore(15000, b); v.stats.cars++; g.haptic('light');
   if (v.takeover) { takeoverShot(g, 'car', b); return; }
   if (v.chase) return;
   v.carHits++;
@@ -677,6 +694,64 @@ function reactorChain(g, id, b) {
   if (!b) return;
   const hs = (b.cxPops || []).filter((h) => g.time - h.t < 3 && h.id !== id); hs.push({ id, t: g.time }); b.cxPops = hs;
   if (hs.length >= 3) { b.cxPops = []; comboAward(g, 'CHAIN REACTION', 75_000, 'chain', '255,90,220', b); }
+}
+
+// ---- HACK console: a ball bouncing off its front heads back toward the flippers, not the right outlane ----
+function steerOffConsole(b) {
+  const front = b.y > 557 + (b.x - 307) * 0.368 - 6; // below the slanted front face
+  if (!front || b.vy <= 0 || b.vx <= 0) return;
+  const sp = Math.hypot(b.vx, b.vy), tx = 350 - b.x, ty = 1150 - b.y, tl = Math.hypot(tx, ty);
+  const nx = 0.55 * b.vx / sp + 0.45 * tx / tl, ny = 0.55 * b.vy / sp + 0.45 * ty / tl, nl = Math.hypot(nx, ny);
+  b.vx = nx / nl * sp; b.vy = ny / nl * sp;
+}
+
+// ---- REACTOR SPIN: the hub of the wheel ----
+function spinStep(sp, now) {
+  const p = Math.min(1, (now - sp.t0) / SPIN_SECS), e = 1 - (1 - p) ** 3; // ease out: fast, then slows down
+  return Math.round(e * sp.steps);
+}
+function hubRoll(g, b) {
+  const v = g.vars;
+  g.addScore(1000);
+  if (!v.reactorLit || v.spin || v.chase || v.takeover || v.multiball || g.tilted) return;
+  v.reactorLit = false;
+  const idx = Math.floor(Math.random() * 8);
+  v.spin = { t0: g.time, idx, steps: 16 + idx, last: 0, done: false };
+  g.event('reactorSpin'); g.stat('spins');
+  g.flash('#ff8ae6', 0.2); g.haptic('medium');
+  g.message(['REACTOR SPIN'], SPIN_SECS, { prio: 4, color: '#ff8ae6' });
+  g.after(SPIN_SECS, () => spinAward(g));
+}
+function spinAward(g) {
+  const v = g.vars, sp = v.spin;
+  if (!sp || g.state === 'over') return;
+  sp.done = true; sp.t0 = g.time - SPIN_SECS; // keep the winner shown for SPIN_SHOW
+  const at = { x: WHEEL.x, y: WHEEL.y - 40 };
+  let txt = SPIN_PRIZES[sp.idx];
+  switch (txt) {
+    case '500K': g.addScore(500_000, at); break;
+    case '1M': g.addScore(1_000_000, at); break;
+    case '250K': g.addScore(250_000, at); break;
+    case 'LOCK':
+      if (!v.multiball && !v.lockLit) { v.lockLit = true; g.lightshow('vault', 1.2); txt = 'LOCK IS LIT'; }
+      else { g.addScore(750_000, at); txt = '750K'; }
+      break;
+    case 'KICKBACK':
+      if (v.kickL && v.kickR) { g.addScore(300_000, at); txt = '300K'; }
+      else { v.kickL = true; v.kickR = true; txt = 'KICKBACK + REBOOT'; }
+      break;
+    case 'x2': raiseMult(g, 'REACTOR'); txt = 'MULTIPLIER'; break;
+    case 'DISTRICT': {
+      const left = DISTRICTS.filter((d) => !v.districts[d]);
+      if (left.length && !v.overdrive) { const d = left[Math.floor(Math.random() * left.length)]; lightDistrict(g, d, at); txt = DISTRICT_NAME[d]; }
+      else { g.addScore(500_000, at); txt = '500K'; }
+      break;
+    }
+    case 'BARRIER': lightBarrier(g); txt = 'BARRIER'; break;
+  }
+  sp.text = txt;
+  g.sfx.play('ready'); g.lightshow('overdrive', 0.8);
+  g.message(['REACTOR', txt], 1.8, { prio: 5, color: '#7ff2ff' });
 }
 
 // ---- CITY GRID: the 8 districts on the reactor wheel; all 8 = OVERDRIVE ----
@@ -842,7 +917,7 @@ function hints(g, t) {
     }
   }
   out.underpass = v.chase && v.chase.seq[v.chase.step] === 'underpass' ? ['255,170,90', fast, 'CHASE ' + (v.chase.step + 1) + '/3'] : ['255,230,120', v.districts.orbit ? 0.1 : slow * 0.4, ''];
-  out.car = ['255,170,90', v.chase ? 0.1 : (v.carHits ? slow : slow * 0.4), v.chase ? '' : (CAR_HITS - v.carHits) + ' TO CHASE'];
+  out.car = ['255,170,90', v.chase ? 0.1 : (v.carHits ? slow : slow * 0.4), v.chase || v.spin ? '' : (CAR_HITS - v.carHits) + ' TO CHASE'];
   return out;
 }
 
@@ -881,7 +956,14 @@ function drawDynamic(ctx, g, t) {
   DROP_IDS.forEach((id, i) => {
     const d = el[id], [x, y] = DROPS[id];
     if (!d.down) glow(ctx, x + 6, y - 14, 22, '255,220,80', play ? 0.18 + 0.15 * Math.sin(t * 5 + i) : 0.1);
-    else { ctx.fillStyle = 'rgba(0,0,0,0.0)'; glow(ctx, x + 6, y - 14, 16, '255,120,60', 0.25); }
+    else { // dropped: the target sinks into the console – a dark slot with an ember lip
+      ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.translate(x + 3, y - 14); ctx.rotate(Math.atan2(DROP_DIR[1], DROP_DIR[0]));
+      const gd = ctx.createLinearGradient(0, -24, 0, 12); gd.addColorStop(0, 'rgba(30,24,40,0.96)'); gd.addColorStop(1, 'rgba(4,3,10,0.98)');
+      ctx.fillStyle = gd; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-15, -24, 30, 36, 4) : ctx.rect(-15, -24, 30, 36); ctx.fill();
+      ctx.fillStyle = '#000'; ctx.fillRect(-12, 4, 24, 5);
+      ctx.shadowColor = 'rgba(255,140,60,1)'; ctx.shadowBlur = 8; ctx.fillStyle = 'rgba(255,150,70,0.95)'; ctx.fillRect(-12, 9, 24, 2);
+      ctx.restore();
+    }
   });
   // DATA VAULT: cyan glow when the lock is lit / multiball; lock lamps beside it
   const va = v.multiball ? 0.55 + 0.35 * Math.sin(t * 10) : v.lockLit ? 0.45 + 0.3 * Math.sin(t * 6) : 0.08;
@@ -927,6 +1009,10 @@ function drawDynamic(ctx, g, t) {
     const a = odRun ? (Math.sin(t * 10 + i * 0.8) > 0 ? 0.95 : 0.25) : lit ? 0.75 + 0.15 * Math.sin(t * 3 + i) : (play ? 0.05 : 0.03);
     glow(ctx, x, y, 26, odRun ? '255,90,220' : '120,240,255', a);
   });
+  const sp = v.spin, spinAt = sp ? (sp.done ? sp.idx : spinStep(sp, g.time) % 8) : -1;
+  if (sp) { const [x, y] = WHEEL_SEG[spinAt * 2]; glow(ctx, x, y, 38, '120,240,255', sp.done ? 0.75 + 0.25 * Math.sin(t * 16) : 1); }
+  const hubReady = v.reactorLit && !v.chase && !v.takeover && !v.multiball && play;
+  if (hubReady) glow(ctx, WHEEL.x, WHEEL.y, 40, '255,110,235', 0.55 + 0.3 * Math.sin(t * 6));
   for (let i = 0; i < 8; i++) {
     const [x, y] = WHEEL_SEG[i * 2 + 1];
     let a = 0;
@@ -950,6 +1036,37 @@ function drawDynamic(ctx, g, t) {
   }
   ctx.restore();
 
+  // NEON SIGNS progress badges by each bank (only while part-way)
+  const nSigns = SIGN_IDS.filter((id) => el[id].lit).length;
+  if (play && nSigns > 0 && nSigns < 6) { badge(ctx, 150, 800, nSigns + '/6'); badge(ctx, 560, 795, nSigns + '/6'); }
+  // REACTOR SPIN: ring + SPIN in the hub when ready; prize labels while it spins
+  if (hubReady) {
+    ctx.save(); ctx.strokeStyle = `rgba(255,150,240,${0.55 + 0.35 * Math.sin(t * 6)})`; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(WHEEL.x, WHEEL.y, 92, 0, Math.PI * 2); ctx.stroke();
+    ctx.font = '800 15px "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(40,0,40,0.9)'; ctx.fillStyle = '#fff';
+    ctx.strokeText('SPIN', WHEEL.x, WHEEL.y + 1); ctx.fillText('SPIN', WHEEL.x, WHEEL.y + 1);
+    ctx.restore();
+  }
+  if (sp) {
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 4, x = WHEEL.x + Math.cos(a) * 66, y = WHEEL.y + Math.sin(a) * 66, win = i === spinAt;
+      ctx.fillStyle = win ? 'rgba(10,30,40,0.92)' : 'rgba(10,6,20,0.78)';
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - 34, y - 11, 68, 20, 10) : ctx.rect(x - 34, y - 11, 68, 20); ctx.fill();
+      ctx.font = (win ? '800 ' : '600 ') + '12px sans-serif'; ctx.fillStyle = win ? '#bff8ff' : '#e8d8ff'; ctx.fillText(SPIN_PRIZES[i], x, y + 1);
+    }
+    const a = -Math.PI / 2 + spinAt * Math.PI / 4;
+    ctx.strokeStyle = '#7ff2ff'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(WHEEL.x, WHEEL.y); ctx.lineTo(WHEEL.x + Math.cos(a) * 40, WHEEL.y + Math.sin(a) * 40); ctx.stroke();
+    ctx.fillStyle = '#7ff2ff'; ctx.beginPath(); ctx.arc(WHEEL.x, WHEEL.y, 10, 0, Math.PI * 2); ctx.fill();
+    if (sp.done && sp.text) {
+      const s2 = 'REACTOR: ' + sp.text; ctx.font = '800 17px sans-serif'; const w = ctx.measureText(s2).width + 30;
+      ctx.fillStyle = 'rgba(10,20,30,0.9)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(WHEEL.x - w / 2, WHEEL.y - 140, w, 32, 16) : ctx.rect(WHEEL.x - w / 2, WHEEL.y - 140, w, 32); ctx.fill();
+      ctx.fillStyle = '#7ff2ff'; ctx.fillText(s2, WHEEL.x, WHEEL.y - 123);
+    }
+    ctx.restore();
+  }
   // chase value floating over the wheel
   if ((v.chase || v.takeover) && play) {
     ctx.save(); ctx.font = 'bold 20px Impact, "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1015,6 +1132,13 @@ function drawDynamic(ctx, g, t) {
 // flippers: the photo's red flippers (2x sprites) rotated around the physics pivot
 const FLIP_ART = { flipL: { x0: 210, y0: 1160, px: 230, py: 1181 }, flipR: { x0: 390, y0: 1160, px: 490, py: 1181 } };
 const FLIP_ART_LEN = 100;
+function badge(ctx, x, y, s) {
+  ctx.save(); ctx.fillStyle = 'rgba(20,6,20,0.85)'; ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(x - 26, y - 15, 52, 26, 13) : ctx.rect(x - 26, y - 15, 52, 26); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,90,140,0.9)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#ffd0e0'; ctx.font = '700 16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+  ctx.restore();
+}
 function ring(ctx, x, y, r, rgb, a) {
   ctx.strokeStyle = `rgba(${rgb},${a})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, Math.max(1, r), 0, 7); ctx.stroke();
 }
@@ -1118,6 +1242,7 @@ export default {
     ['Skyline Takeover', 'שלב הסיום: מי שמשיג במשחק אחד גם BLACKOUT MULTIBALL וגם MEGACITY OVERDRIVE מקבל, כשהמולטיבול השני נגמר, 45 שניות של SKYLINE TAKEOVER. כל היריות דולקות בלבן (Skyway, Hyperloop, Underpass, Data Vault והמכונית), וכל יריה שווה מיליון יותר מהקודמת: 1M, 2M, 3M... הזמן מופיע על הגלגל.'],
     ['קומבו מיוחדים', 'VAULT RUSH: יציאה מה-Vault וישר לרמפה בתוך 6 שניות (300,000). CHAIN REACTION: אותו כדור פוגע בשלושת הבאמפרים בתוך 3 שניות (75,000). NIGHT RIDE: Skyway, Hyperloop וה-Vault בתוך 12 שניות (1,000,000).'],
     ['Multiplier', 'המכפיל עולה עד 5X: N-E-O, Neon Signs וכל 6 רמפות. הקטעים החומים בגלגל מראים אותו. בונוס Night Shift בסוף הכדור מוכפל בו; ג׳קפוטים לא מוכפלים.'],
+    ['Reactor Spin', 'כל רמפה (Skyway / Hyperloop) מדליקה את מרכז הגלגל. כדור שעובר עליו מסובב את הגלגל: 250K, 500K, 1M, נעילה, Kickback, מכפיל, אזור בעיר או Barrier.'],
     ['Kickback / Reboot', 'Kickback מחזיר כדור מה-outlane השמאלי כשהנורית דולקת (בתחילת כל כדור). REBOOT מחזיר כדור מה-outlane הימני אחרי NEON SIGNS.'],
     ['Ball Save', 'ב-20 השניות הראשונות של כל כדור (ו-15 בתחילת Multiball) כדור שנופל חוזר. הנורית SAVE מימין מראה את הזמן.'],
     ['Nudge / Tilt', 'החלקה כלפי מעלה מנערת את השולחן. מד ה-TILT בתצוגה מתמלא; במלא – TILT: הפליפרים כבים ואין בונוס.'],
@@ -1130,7 +1255,8 @@ export default {
     if (BUMPERS[id]) return { key: 'reactor', title: 'כור', text: 'באמפר: שלושתם ברצף = Chain Reaction' };
     const M = {
       vault: ['Data Vault', 'כשהנעילה דולקת: נעילת כדור. נעילה שלישית = Blackout Multiball'],
-      hovercar: ['המכונית המעופפת', '3 פגיעות = CHASE: עקבו אחרי המכונית דרך 3 יריות'],
+      hovercar: ['המכונית המעופפת', 'הכדור עובר מתחתיה. 3 מעברים = CHASE: עקבו אחרי המכונית דרך 3 יריות'],
+      hub: ['Reactor Spin', 'רמפה מדליקה את מרכז הגלגל. כדור שעובר עליו מסובב את הגלגל לפרס'],
       skyway: ['Skyway', 'הרמפה הוורודה: 100,000. אחריה Hyperloop תוך 9 שניות = קומבו'],
       hyperloop: ['Hyperloop', 'הרמפה השקופה: 100,000 ומדליקה נעילה. אחריה Skyway תוך 9 שניות = קומבו'],
       underpass: ['Underpass', 'מעבר מאחורי העיר אל מסלולי N-E-O'],
@@ -1148,7 +1274,7 @@ export default {
       { id: 'hyperloop', name: 'Hyperloop', flipper: 'L', event: 'ramp:hyperloop', hint: 'פליפר שמאלי' },
       { id: 'vault', name: 'Data Vault', flipper: 'L', event: 'hole:vault', hint: 'פליפר שמאלי' },
       { id: 'underpass', name: 'Underpass', flipper: 'R', event: 'ramp:underpass', hint: 'פליפר ימני' },
-      { id: 'car', name: 'Hover Car', flipper: 'L', event: 'hit:hovercar', hint: 'פליפר שמאלי' },
+      { id: 'car', name: 'Hover Car', flipper: 'L', event: 'roll:hovercar', hint: 'פליפר שמאלי' },
     ],
   },
   missions: [
