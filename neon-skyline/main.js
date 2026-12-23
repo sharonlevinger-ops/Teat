@@ -414,6 +414,8 @@ async function saveBlob(blob, name) {
     try { await claudeDl.save({ filename: name, data: blob }); return true; }
     catch (e) { if (e?.code !== 'declined') toast(e?.code === 'host_unavailable' ? 'אי אפשר לשמור קובץ באפליקציה הזו. פתח בדפדפן' : 'לא ניתן לשמור את הקובץ כאן'); return false; }
   }
+  // inside Claude without the capability a download link is silently blocked: never report it as saved
+  if (window.claude?.use) { toast('שמירת קבצים לא זמינה בתצוגה הזו'); return false; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   return true;
@@ -440,7 +442,7 @@ function refreshResume() {
   const s = resumable(), b = $('btnResumeSaved');
   const ok = s && s.table === table.id && s.ballNo >= 1;
   b.classList.toggle('hidden', !ok);
-  if (ok) b.textContent = `▶ המשך משחק · Ball ${s.ballNo} · ${fmt(s.score)}`;
+  if (ok) b.textContent = `▶ המשך משחק · Ball ${s.ballNo} · ${fmt(s.ballScore0 ?? s.score)}`;
 }
 tap($('btnResumeSaved'), () => { const s = resumable(); if (!s) return; claimSave(); showPanel(null); recorder.clear(); game.restore(s); });
 let saveT = 0;
@@ -451,7 +453,7 @@ window.addEventListener('storage', (e) => { if (e.key === 'pb-save-' + table.id 
 game.onBallEnd = (sum) => {
   if (!ownsSave() || game.practice) return;
   if (sum.last) progress.clearSave();
-  else { progress.save({ ...game.snapshot(), ballNo: game.ballNo + 1 }); saveT = performance.now(); }
+  else { progress.save({ ...game.snapshot(), ballNo: game.ballNo + 1, ballScore0: game.score }); saveT = performance.now(); }
 };
 function autosave(now, force) {
   if (!ownsSave() || game.state !== 'play' || game.practice || game.tilted) return;
@@ -677,7 +679,10 @@ if (tableMissing) toast('השולחן מהקישור לא נמצא במכשיר 
 let prev = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
-  game.update(dt);
+  // a slow frame (30 fps phones, battery saver) runs the game logic in ~1/60 s slices, so
+  // shots and ball behaviour match 60/120 Hz screens; the 1/30 cap (game slows below 30 fps) stays
+  const simDt = Math.min(dt, 1 / 30), slices = Math.ceil(simDt * 60 - 0.2);
+  for (let i = 0; i < slices; i++) game.update(simDt / slices);
   recorder.sample(game, dt);
   if (renderer.replay) { renderer.replay.pos += dt * RECORD_HZ * 0.45; if (renderer.replay.pos >= renderer.replay.frames.length) endReplay(); }
   if (game.ballNo !== last.ballNo) { if (game.ballNo <= 1) progress.resetGame(); else progress.resetBall(); last.ballNo = game.ballNo; if (game.ballNo >= 1 && !game.practice) say('כדור ' + game.ballNo + ' · ' + fmt(game.score) + ' נקודות'); }

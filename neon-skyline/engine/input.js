@@ -21,6 +21,8 @@ export class Input {
     window.addEventListener('mouseup', () => { if (this._mouse) this.setSide(this._mouse, false); this._mouse = null; });
     window.addEventListener('keydown', (e) => this.key(e, true));
     window.addEventListener('keyup', (e) => this.key(e, false));
+    // keys or touches held while the window loses focus never send their "up": release them
+    window.addEventListener('blur', () => this.reset());
     this.motion = false;
   }
   reset() { this.touches.clear(); this.left = this.right = this.plunger = false; }

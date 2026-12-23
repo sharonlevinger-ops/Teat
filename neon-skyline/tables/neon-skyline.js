@@ -48,7 +48,7 @@ const WHEEL_SEG = Array.from({ length: 16 }, (_, i) => {
 });
 // REACTOR SPIN: the wheel's hub is a rollover. A ramp lights it; rolling over it spins the wheel for a prize.
 // prizes sit on the 8 coloured inserts, clockwise from the top (same order as WHEEL_SEG[i*2])
-const SPIN_PRIZES = ['500K', 'LOCK', 'KICKBACK', 'x2', '1M', 'DISTRICT', 'BARRIER', '250K'];
+const SPIN_PRIZES = ['500K', 'LOCK', 'KICKBACK', '+1X', '1M', 'DISTRICT', 'BARRIER', '250K'];
 const SPIN_SECS = 1.4, SPIN_SHOW = 1.6;
 // the 8 coloured wheel inserts = the 8 districts of the city (clockwise from the top)
 const DISTRICTS = ['skyway', 'hyperloop', 'orbit', 'neo', 'hack', 'car', 'signs', 'vault'];
@@ -443,6 +443,9 @@ const rules = {
     const v = g.vars;
     v.multiball = false; v.overdrive = false; v.jackpot = JACKPOT_BASE; v.superLit = false; v.comboLit = null; v.chase = null;
     v.districts ??= {}; v.cx = { vaultT: -99, tour: {} }; v.takeover = null; v.got ??= { blackout: false, overdrive: false };
+    // saved timestamps belong to the old game clock (the resumed game starts again at 0)
+    if (v.spin) { if (!v.spin.done) v.reactorLit = true; v.spin = null; }   // an unfinished spin is lit again, not lost
+    if (v.dropReset) v.dropReset = 1.2;                                        // a downed HACK bank comes back up as usual
   },
 
   multiballEnd(g) {
@@ -725,6 +728,7 @@ function hubRoll(g, b) {
 function spinAward(g) {
   const v = g.vars, sp = v.spin;
   if (!sp || g.state === 'over') return;
+  if (g.tilted) { v.spin = null; return; }   // TILT forfeits the prize
   sp.done = true; sp.t0 = g.time - SPIN_SECS; // keep the winner shown for SPIN_SHOW
   const at = { x: WHEEL.x, y: WHEEL.y - 40 };
   let txt = SPIN_PRIZES[sp.idx];
@@ -740,7 +744,7 @@ function spinAward(g) {
       if (v.kickL && v.kickR) { g.addScore(300_000, at); txt = '300K'; }
       else { v.kickL = true; v.kickR = true; txt = 'KICKBACK + REBOOT'; }
       break;
-    case 'x2': raiseMult(g, 'REACTOR'); txt = 'MULTIPLIER'; break;
+    case '+1X': raiseMult(g, 'REACTOR'); txt = 'MULTIPLIER'; break;
     case 'DISTRICT': {
       const left = DISTRICTS.filter((d) => !v.districts[d]);
       if (left.length && !v.overdrive) { const d = left[Math.floor(Math.random() * left.length)]; lightDistrict(g, d, at); txt = DISTRICT_NAME[d]; }

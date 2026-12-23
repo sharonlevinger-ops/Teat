@@ -67,6 +67,7 @@ export class Game {
 
   startBall() {
     this.ballNo++;
+    this.ballScore0 = this.score;   // a resumed ball starts again from this score (resume is not a free retry)
     this.state = 'play';
     this.tilted = false; this.tilt = 0; this.mult = 1;
     this.flippers.forEach((f) => (f.enabled = true));
@@ -103,13 +104,14 @@ export class Game {
       if ('down' in el) o.down = !!el.down;
       if (Object.keys(o).length) els[id] = o;
     }
-    return { v: 1, table: this.table.id, score: this.score, ballNo: this.ballNo, resumed: this.resumedBall === this.ballNo, mult: this.mult, vars: JSON.parse(JSON.stringify(this.vars)), els, stats: this.stats, at: Date.now() };
+    return { v: 1, table: this.table.id, score: this.score, ballScore0: this.ballScore0 ?? this.score, ballNo: this.ballNo, resumed: this.resumedBall === this.ballNo, mult: this.mult, vars: JSON.parse(JSON.stringify(this.vars)), els, stats: this.stats, at: Date.now() };
   }
   // resume at the start of the saved ball (the ball goes back to the plunger)
   restore(s) {
     this.newGame();
     this.world.balls.slice().forEach((b) => this.world.removeBall(b));
-    this.score = s.score; this.ballNo = s.ballNo - 1; this.stats = s.stats || this.stats;
+    // back to the start of the saved ball: the points scored during that ball go with it
+    this.score = s.ballScore0 ?? s.score; this.ballNo = s.ballNo - 1; this.stats = s.stats || this.stats;
     Object.assign(this.vars, s.vars);
     this.table.rules.restore?.(this);
     for (const [id, o] of Object.entries(s.els || {})) {
