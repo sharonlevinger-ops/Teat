@@ -15,7 +15,9 @@ const START_H = 6, END_H = 23;
 // rotating the iPhone to landscape shows the whole week automatically
 const landscapeMQ = matchMedia('(orientation: landscape) and (max-height: 520px)');
 landscapeMQ.addEventListener?.('change', () => import('../store.js').then((m) => m.notify()));
-const viewMode = () => (landscapeMQ.matches ? 'week' : mode);
+const viewMode = () => (landscapeMQ.matches && mode === 'day' ? 'week' : mode);
+const setMode = (m) => { mode = m; localStorage.setItem('yoman2.calMode', m); };
+const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
 let mode = localStorage.getItem('yoman2.calMode') || 'day';
 let selected = todayStr();
 let nowTimer;
@@ -70,7 +72,7 @@ function renderDay(el) {
     ${headHTML()}
     <div class="cal-nav">
       <button class="nav-btn" data-nav="-1" aria-label="יום קודם">${icon('chevron-right', 24)}</button>
-      <div class="title"><strong>${esc(fmtDateLong(d))}</strong><span>${esc(hebrewDateLabel(d))}</span></div>
+      <button class="title" data-pick-month aria-label="בחירת חודש"><strong>${esc(fmtDateLong(d))} ${icon('chevron-down', 15)}</strong><span>${esc(hebrewDateLabel(d))}</span></button>
       <button class="nav-btn" data-nav="1" aria-label="יום הבא">${icon('chevron-left', 24)}</button>
     </div>
     <div class="week-strip">
@@ -127,16 +129,16 @@ function renderWeek(el) {
     ${headHTML()}
     <div class="cal-nav">
       <button class="nav-btn" data-nav="-7" aria-label="שבוע קודם">${icon('chevron-right', 24)}</button>
-      <div class="title"><strong>${esc(title)}</strong><span>${esc(hebrewDateLabel(week))} – ${esc(hebrewDateLabel(end))}</span></div>
+      <button class="title" data-pick-month aria-label="בחירת חודש"><strong>${esc(title)} ${icon('chevron-down', 15)}</strong><span>${esc(hebrewDateLabel(week))} – ${esc(hebrewDateLabel(end))}</span></button>
       <button class="nav-btn" data-nav="7" aria-label="שבוע הבא">${icon('chevron-left', 24)}</button>
     </div>
-    ${thisWeek ? '' : '<div style="text-align:center;margin:-4px 0 10px"><button class="today-pill" data-today>השבוע</button></div>'}
+    <div class="cal-hint">לחיצה על יום פותחת אותו · לחיצה על שטח ריק מוסיפה אירוע${thisWeek ? '' : ' · <button class="today-pill" data-today>השבוע</button>'}</div>
     <div class="week-grid">
       ${Array.from({ length: 7 }, (_, i) => {
         const day = addDays(week, i), s = ymd(day);
         const hols = holidaysFor(day);
-        return `<div class="wg-col ${s === todayStr() ? 'today' : ''} ${i >= 5 ? 'weekend' : ''}">
-          <button class="wg-head" data-open-day="${s}"><div class="d">${HEB_DAYS_SHORT[i]}</div><div class="n">${day.getDate()}</div></button>
+        return `<div class="wg-col ${s === todayStr() ? 'today' : ''} ${i >= 5 ? 'weekend' : ''}" data-col-day="${s}">
+          <button class="wg-head" data-open-day="${s}"><div class="d">${HEB_DAYS_SHORT[i]}</div><div class="n">${day.getDate()}</div><div class="open">פתיחה</div></button>
           ${hols.map((h) => `<div class="wg-hol">${esc(h.name)}</div>`).join('')}
           ${eventsOn(s).map((e) => {
             const ts = tasksOfEvent(e.id);
@@ -149,11 +151,90 @@ function renderWeek(el) {
     </div>`;
 }
 
+/* ---------------- month view ---------------- */
+function renderMonth(el) {
+  const d = parseYmd(selected);
+  const y = d.getFullYear(), m = d.getMonth();
+  const first = new Date(y, m, 1);
+  const days = new Date(y, m + 1, 0).getDate();
+  const gridStart = startOfWeek(first);
+  const weeks = Math.ceil((first.getDay() + days) / 7);
+  const last = new Date(y, m, days);
+  const now = new Date();
+  const thisMonth = now.getFullYear() === y && now.getMonth() === m;
+
+  el.innerHTML = `
+    ${headHTML()}
+    <div class="cal-nav">
+      <button class="nav-btn" data-nav-month="-1" aria-label="חודש קודם">${icon('chevron-right', 24)}</button>
+      <button class="title" data-pick-month aria-label="בחירת חודש"><strong>${HEB_MONTHS[m]} ${y} ${icon('chevron-down', 15)}</strong><span>${esc(hebrewMonthsLabel(first, last))}</span></button>
+      <button class="nav-btn" data-nav-month="1" aria-label="חודש הבא">${icon('chevron-left', 24)}</button>
+    </div>
+    ${thisMonth ? '' : '<div style="text-align:center;margin:-4px 0 10px"><button class="today-pill" data-today>היום</button></div>'}
+    <div class="month-grid">
+      ${HEB_DAYS_SHORT.map((n) => `<div class="mg-dow">${n}</div>`).join('')}
+      ${Array.from({ length: weeks * 7 }, (_, i) => {
+        const day = addDays(gridStart, i), s = ymd(day);
+        const out = day.getMonth() !== m;
+        const hols = holidaysFor(day);
+        const evs = eventsOn(s);
+        return `<button class="mg-day ${out ? 'out' : ''} ${s === todayStr() ? 'today' : ''} ${i % 7 === 6 ? 'weekend' : ''}" data-month-day="${s}" aria-label="${esc(fmtDateLong(day))}">
+          <span class="num">${day.getDate()}</span>
+          ${hols.length ? `<span class="mg-hol">${esc(hols[0].name.split(" · ")[0])}</span>` : ''}
+          ${evs.slice(0, 2).map((e) => `<span class="mg-ev">${esc(e.title)}</span>`).join('')}
+          ${evs.length > 2 ? `<span class="mg-more">+${evs.length - 2}</span>` : ''}
+        </button>`;
+      }).join('')}
+    </div>
+    <div class="cal-hint">לחיצה על יום פותחת אותו לרישום</div>`;
+}
+
+function hebrewMonthsLabel(a, b) {
+  const fmt = (d) => hebrewDateLabel(d).replace(/^[^ ]+ /, '');
+  const x = fmt(a), z = fmt(b);
+  return x === z ? x : `${x} – ${z}`;
+}
+
+/** Quick jump: pick year + month, then a day in the month grid. */
+function openMonthPicker(onPick) {
+  const cur = parseYmd(selected);
+  let year = cur.getFullYear();
+  const body = document.createElement('div');
+  const draw = () => {
+    const n = new Date();
+    body.innerHTML = `
+      <div class="mp-year">
+        <button class="nav-btn" data-y="-1" aria-label="שנה קודמת">${icon('chevron-right', 24)}</button>
+        <strong>${year}</strong>
+        <button class="nav-btn" data-y="1" aria-label="שנה הבאה">${icon('chevron-left', 24)}</button>
+      </div>
+      <div class="mp-months">
+        ${HEB_MONTHS.map((name, i) => `<button class="mp-m ${year === cur.getFullYear() && i === cur.getMonth() ? 'sel' : ''} ${year === n.getFullYear() && i === n.getMonth() ? 'now' : ''}" data-m="${i}">${name}</button>`).join('')}
+      </div>
+      <div class="field" style="margin-top:18px"><label>או מעבר לתאריך מדויק</label>
+        <input class="input" type="date" data-exact value="${esc(selected)}"></div>
+      <button class="btn secondary block" data-go-today style="margin-top:10px">${icon('calendar', 18)} היום</button>`;
+  };
+  draw();
+  const sh = openSheet({ title: 'מעבר לחודש', body });
+  body.addEventListener('click', (e) => {
+    const yb = e.target.closest('[data-y]');
+    if (yb) { year += +yb.dataset.y; draw(); return; }
+    const mb = e.target.closest('[data-m]');
+    if (mb) { sh.close(); onPick({ date: ymd(new Date(year, +mb.dataset.m, 1)), view: 'month' }); return; }
+    if (e.target.closest('[data-go-today]')) { sh.close(); onPick({ date: todayStr(), view: 'day' }); }
+  });
+  body.addEventListener('change', (e) => {
+    if (e.target.matches('[data-exact]') && e.target.value) { sh.close(); onPick({ date: e.target.value, view: 'day' }); }
+  });
+}
+
 const headHTML = () => `
   <div class="cal-head">
     <div class="segmented" role="tablist">
       <button class="${viewMode() === 'day' ? 'active' : ''}" data-mode="day">${icon('rows', 15)} יומית</button>
       <button class="${viewMode() === 'week' ? 'active' : ''}" data-mode="week">${icon('columns', 15)} שבועית</button>
+      <button class="${viewMode() === 'month' ? 'active' : ''}" data-mode="month">${icon('grid', 15)} חודשית</button>
     </div>
   </div>`;
 
@@ -303,7 +384,8 @@ function pickDocs(current, onDone) {
 }
 
 /* ---------------- view contract ---------------- */
-export function showDate(date) { selected = date; mode = 'day'; localStorage.setItem('yoman2.calMode', mode); }
+export function showDate(date) { selected = date; setMode('day'); }
+const renderAny = (el) => { const v = viewMode(); if (v === 'week') renderWeek(el); else if (v === 'month') renderMonth(el); else renderDay(el); };
 
 let swipeX = null, swipeY = null;
 export default {
@@ -313,7 +395,7 @@ export default {
     h.querySelector('[data-add]').onclick = () => openVoice({ autoStart: false });
   },
   render(el) {
-    if (viewMode() === 'week') renderWeek(el); else renderDay(el);
+    renderAny(el);
     if (el.dataset.calBound) return;
     el.dataset.calBound = '1';
     el.addEventListener('click', onClick);
@@ -323,9 +405,10 @@ export default {
       const dx = e.changedTouches[0].clientX - swipeX, dy = e.changedTouches[0].clientY - swipeY;
       swipeX = null;
       if (Math.abs(dx) > 70 && Math.abs(dy) < 50) {
-        const step = viewMode() === 'week' ? 7 : 1;
         // RTL: swipe right → previous, swipe left → next
-        selected = ymd(addDays(parseYmd(selected), dx > 0 ? -step : step));
+        const dir = dx > 0 ? -1 : 1;
+        if (viewMode() === 'month') selected = ymd(addMonths(parseYmd(selected), dir));
+        else selected = ymd(addDays(parseYmd(selected), dir * (viewMode() === 'week' ? 7 : 1)));
         this.render(el);
       }
     });
@@ -343,18 +426,23 @@ export default {
 async function onClick(e) {
   const el = e.currentTarget;
   if (!el.querySelector('.cal-head')) return; // another tab owns the view
-  const rerender = () => (viewMode() === 'week' ? renderWeek(el) : renderDay(el));
+  const rerender = () => renderAny(el);
+  const openDay = (date) => { selected = date; setMode('day'); rerender(); el.scrollTop = 0; haptic(); };
   const t = (sel) => e.target.closest(sel);
   let n;
   if ((n = t('[data-toggle]'))) { e.stopPropagation(); haptic(); await toggleTask(n.dataset.toggle); return; }
   if ((n = t('[data-ev-nav]'))) { const ev = state.events.find((x) => x.id === n.dataset.evNav); if (ev) { const pl = eventPlace(ev); openNavigate(pl.address, pl.name || ev.title); } return; }
   if ((n = t('[data-event]'))) { openEventSheet({ id: n.dataset.event }); return; }
-  if ((n = t('[data-mode]'))) { mode = n.dataset.mode; localStorage.setItem('yoman2.calMode', mode); rerender(); return; }
+  if ((n = t('[data-mode]'))) { setMode(n.dataset.mode); rerender(); return; }
+  if (t('[data-pick-month]')) { openMonthPicker(({ date, view }) => { selected = date; setMode(view); rerender(); el.scrollTop = 0; }); return; }
+  if ((n = t('[data-nav-month]'))) { selected = ymd(addMonths(parseYmd(selected), +n.dataset.navMonth)); rerender(); return; }
+  if ((n = t('[data-month-day]'))) { openDay(n.dataset.monthDay); return; }
   if ((n = t('[data-nav]'))) { selected = ymd(addDays(parseYmd(selected), +n.dataset.nav)); rerender(); return; }
   if ((n = t('[data-day]'))) { selected = n.dataset.day; rerender(); return; }
   if (t('[data-today]')) { selected = todayStr(); rerender(); return; }
-  if ((n = t('[data-open-day]'))) { selected = n.dataset.openDay; mode = 'day'; localStorage.setItem('yoman2.calMode', mode); rerender(); el.scrollTop = 0; return; }
+  if ((n = t('[data-open-day]'))) { openDay(n.dataset.openDay); return; }
   if ((n = t('[data-add-day]'))) { openEventSheet({ date: n.dataset.addDay }); return; }
+  if ((n = t('[data-col-day]'))) { openEventSheet({ date: n.dataset.colDay }); return; }
   if ((n = t('.hour-slot'))) {
     if (e.target === n) openEventSheet({ date: selected, time: `${pad(+n.parentElement.dataset.hour)}:00` });
   }
