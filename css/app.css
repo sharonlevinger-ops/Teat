@@ -405,3 +405,36 @@ input[type="date"].input, input[type="time"].input { min-height: 46px; -webkit-a
 .dictate-tip { display: flex; gap: 12px; align-items: flex-start; background: var(--accent-soft); border-radius: var(--radius); padding: 12px 14px; margin: 2px 0 10px; font-size: 14px; line-height: 1.45; color: var(--text); }
 .dictate-tip strong { display: block; font-size: 15px; margin-bottom: 2px; }
 .dictate-tip .dt-mic { width: 38px; height: 38px; border-radius: 19px; background: var(--accent); color: #fff; display: grid; place-items: center; flex-shrink: 0; }
+
+/* ---------- calendar: month view, quick jump, week tap targets ---------- */
+.cal-nav button.title { color: var(--text); padding: 4px 6px; border-radius: 12px; }
+.cal-nav button.title:active { background: var(--accent-soft); }
+.cal-nav .title strong .ic { display: inline-block; vertical-align: -2px; color: var(--accent); }
+.cal-hint { text-align: center; font-size: 12px; color: var(--text-3); margin: -4px 0 10px; display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.wg-col { cursor: pointer; }
+.wg-head { width: 100%; }
+.wg-head:active { background: var(--accent-soft); }
+.wg-head .open { font-size: 9px; font-weight: 700; color: var(--accent); margin-top: 1px; }
+.wg-add { width: 100%; height: 40px; }
+.month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.mg-dow { text-align: center; font-size: 11.5px; font-weight: 700; color: var(--text-2); padding: 2px 0 4px; }
+.mg-day { background: var(--card); border-radius: 10px; min-height: 74px; padding: 4px 3px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; box-shadow: var(--shadow); min-width: 0; text-align: center; }
+.mg-day:active { background: var(--accent-soft); }
+.mg-day.weekend { background: var(--card-2); }
+.mg-day.out { opacity: .38; }
+.mg-day .num { font-size: 15px; font-weight: 700; align-self: center; width: 26px; height: 26px; line-height: 26px; border-radius: 13px; }
+.mg-day.today .num { background: var(--accent); color: #fff; }
+.mg-hol { font-size: 9px; line-height: 1.15; color: #B86E00; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-theme="dark"] .mg-hol { color: var(--amber); }
+.mg-ev { font-size: 9.5px; line-height: 1.2; font-weight: 600; background: var(--accent-soft); color: var(--text); border-radius: 4px; padding: 1px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-more { font-size: 9.5px; color: var(--accent); font-weight: 700; }
+.mp-year { display: flex; align-items: center; justify-content: center; gap: 28px; margin: 4px 0 14px; }
+.mp-year strong { font-size: 22px; }
+.mp-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mp-m { height: 50px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); font-size: 16px; font-weight: 600; color: var(--text); }
+.mp-m.now { color: var(--accent); }
+.mp-m.sel { background: var(--accent); color: #fff; }
+.mp-m:active { opacity: .6; }
+@media (orientation: landscape) and (max-height: 520px) { .mg-day { min-height: 52px; } }
+.wg-col { min-height: max(260px, calc(100svh - 370px)); }
+@media (orientation: landscape) and (max-height: 520px) { .wg-col { min-height: 70vh; } }
