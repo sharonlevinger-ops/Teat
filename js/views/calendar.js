@@ -200,6 +200,14 @@ function openMonthPicker(onPick) {
   const cur = parseYmd(selected);
   let year = cur.getFullYear();
   const body = document.createElement('div');
+  // how many events each month holds, so saved entries are easy to find
+  const counts = {};
+  state.events.forEach((e) => { const k = (e.date || '').slice(0, 7); counts[k] = (counts[k] || 0) + 1; });
+  const countIn = (y, m) => counts[`${y}-${pad(m + 1)}`] || 0;
+  const otherYears = (y) => {
+    const ys = [...new Set(Object.keys(counts).map((k) => +k.slice(0, 4)))].filter((x) => x !== y).sort();
+    return ys.length ? `<div class="mp-other">יש אירועים גם ב: ${ys.map((x) => `<button class="today-pill" data-yy="${x}">${x}</button>`).join(' ')}</div>` : '';
+  };
   const draw = () => {
     const n = new Date();
     body.innerHTML = `
@@ -209,8 +217,13 @@ function openMonthPicker(onPick) {
         <button class="nav-btn" data-y="1" aria-label="שנה הבאה">${icon('chevron-left', 24)}</button>
       </div>
       <div class="mp-months">
-        ${HEB_MONTHS.map((name, i) => `<button class="mp-m ${year === cur.getFullYear() && i === cur.getMonth() ? 'sel' : ''} ${year === n.getFullYear() && i === n.getMonth() ? 'now' : ''}" data-m="${i}">${name}</button>`).join('')}
+        ${HEB_MONTHS.map((name, i) => {
+          const c = countIn(year, i);
+          const past = year < n.getFullYear() || (year === n.getFullYear() && i < n.getMonth());
+          return `<button class="mp-m ${year === cur.getFullYear() && i === cur.getMonth() ? 'sel' : ''} ${year === n.getFullYear() && i === n.getMonth() ? 'now' : ''} ${past ? 'past' : ''}" data-m="${i}">${name}${c ? `<span class="mp-c">${c}</span>` : ''}</button>`;
+        }).join('')}
       </div>
+      ${otherYears(year)}
       <div class="field" style="margin-top:18px"><label>או מעבר לתאריך מדויק</label>
         <input class="input" type="date" data-exact value="${esc(selected)}"></div>
       <button class="btn secondary block" data-go-today style="margin-top:10px">${icon('calendar', 18)} היום</button>`;
@@ -220,6 +233,8 @@ function openMonthPicker(onPick) {
   body.addEventListener('click', (e) => {
     const yb = e.target.closest('[data-y]');
     if (yb) { year += +yb.dataset.y; draw(); return; }
+    const yy = e.target.closest('[data-yy]');
+    if (yy) { year = +yy.dataset.yy; draw(); return; }
     const mb = e.target.closest('[data-m]');
     if (mb) { sh.close(); onPick({ date: ymd(new Date(year, +mb.dataset.m, 1)), view: 'month' }); return; }
     if (e.target.closest('[data-go-today]')) { sh.close(); onPick({ date: todayStr(), view: 'day' }); }
