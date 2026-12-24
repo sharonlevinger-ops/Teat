@@ -220,7 +220,7 @@ const rules = {
     v.skill = { cursor: EXIT_IDS[Math.floor(Math.random() * 3)], target: null, until: Infinity };
     if (g.ballNo === 1 && v.buried && !g.practice) {
       const m = MAP.find((q) => q.id === v.buried.spot);
-      g.after(2, () => g.message(['TREASURE BURIED AT', m.name], 2.6, { prio: 2, color: GOLD }));
+      g.after(2, () => { if (v.buried) g.message(['TREASURE BURIED AT', m.name], 2.6, { prio: 2, color: GOLD }); });   // a resumed game may have dug it up already
     }
   },
 

@@ -59,6 +59,8 @@ export class Game {
     this.score = 0; this.ballNo = 0; this.state = 'play'; this.time = 0;
     this.timers = []; this.msg = null; this.msgQueue = []; this.popups = []; this.fx = [];
     this.qa.stuck = []; this.resumedBall = 0;
+    // the clocks start again from 0: times remembered from the last game would lie in the future
+    this.freeze = 0; this._lastFlipStop = undefined; this._flipHit = null; this._hitAt = undefined;
     this.stats = { maxMult: 1 }; this.summary = null; this.show = null;
     this.sfx.play('start');
     if (!practice && FEEL.voice?.on) this.after(0.35, () => this.sfx.say?.('welcome', FEEL.voice.volume));

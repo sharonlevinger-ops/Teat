@@ -192,7 +192,7 @@ function refreshMenu() {
 const tap = (el, fn) => el.addEventListener('click', (e) => { e.preventDefault(); sfx.unlock(); sfx.play('ui'); fn(e); });
 for (const b of document.querySelectorAll('[data-open]')) tap(b, () => showPanel(b.dataset.open, { push: true }));
 for (const b of document.querySelectorAll('.panel .back')) tap(b, back);
-function startGame() { claimSave(); showPanel(null); progress.clearSave(); recorder.clear(); if (challenge) challenge.beaten = false; game.newGame(); }
+function startGame() { claimSave(); showPanel(null); progress.clearSave(); recorder.clear(); if (challenge) challenge.beaten = false; progress.resetGame(); game.newGame(); }
 tap($('btnStart'), startGame);
 tap($('btnAgain'), startGame);
 tap($('btnMenu'), () => { game.state = 'attract'; showPanel('startPanel'); });
