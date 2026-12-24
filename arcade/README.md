@@ -1,6 +1,6 @@
 # Pinball Arcade
 
-שלושת שולחנות הפינבול בקובץ HTML אחד, עם מסך בחירה: **Dragon Castle**, **Time Garden** ו-**Neon Grid**.
+ארבעת שולחנות הפינבול בקובץ HTML אחד, עם מסך בחירה: **Dragon Castle**, **Time Garden**, **Neon Grid** ו-**Neon Skyline**.
 
 - כל משחק רץ בתוך iframe משלו, **בלי שינוי בקוד שלו**.
   - Time Garden נבנה מ-`pinball/` (`tools/build_single.py`).
@@ -14,8 +14,12 @@
 בנייה:
 
 ```
-python3 arcade/tools/build_arcade.py "Pinball Arcade v1.3.0.html"
+python3 arcade/tools/build_arcade.py "Pinball Arcade v1.4.0.html"
 ```
+
+## v1.4.0
+- שולחן רביעי: **Neon Skyline** (v1.4.2), עם כרטיס משלו, השיא שלו בכרטיס וכפתור "🕹 בחירת משחק אחר" בפתיחה, בהפסקה ובסוף המשחק.
+- השמירות של Neon Skyline נפרדות מאלה של Time Garden.
 
 ## v1.3.0
 - כפתור לבחירת משחק אחר בתוך התפריטים של כל משחק (פתיחה, הפסקה וסוף משחק). ב-Dragon וב-Neon הוא נקרא "◂ OTHER GAMES" ובא מתחת ל-MAIN MENU. ב-Time Garden הוא נקרא "🕹 בחירת משחק אחר". הכפתור מוזרק מבחוץ, וקוד המשחקים לא השתנה.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pinball Arcade: שלושת השולחנות בקובץ HTML אחד, עם מסך בחירה.
+"""Pinball Arcade: ארבעת השולחנות בקובץ HTML אחד, עם מסך בחירה.
 
 כל משחק נשאר כמו שהוא: הקוד שלו נארז (esbuild) בלי שינוי, ורץ בתוך iframe משלו.
 מבחוץ מוזרק רק "shim" קטן לפני קוד המשחק:
@@ -17,7 +17,7 @@ import base64, json, os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ARCADE = os.path.dirname(HERE)
 REPO = os.path.dirname(ARCADE)
-VERSION = '1.3.0'
+VERSION = '1.4.0'
 out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'pinball-arcade.html')
 MIME = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.mp3': 'audio/mpeg', '.svg': 'image/svg+xml'}
 
@@ -117,6 +117,18 @@ def time_garden(tmp):
     return html[:i] + shim({}, '', EXIT_TG) + html[i:]
 
 
+def neon_skyline(tmp):
+    # built from neon-skyline/ (same engine family as Time Garden); its own localStorage namespace,
+    # because both games use the same shell keys (pb-table, pb-streak, pb-challenge ...)
+    p = os.path.join(tmp, 'ns.html')
+    subprocess.run([sys.executable, os.path.join(REPO, 'neon-skyline', 'tools', 'build_single.py'), p], check=True)
+    html = open(p, encoding='utf-8').read()
+    i = html.find('<script')
+    if i < 0:
+        sys.exit('neon skyline: no script found')
+    return html[:i] + shim({}, 'arcade.ns:', EXIT_TG) + html[i:]
+
+
 def embed(s):
     # a JSON string inside <script type="application/json">: no "<" at all, so nothing can close the tag
     return json.dumps(s).replace('<', '\\u003c')
@@ -127,9 +139,10 @@ with tempfile.TemporaryDirectory(prefix='arcade-') as tmp:
     games['garden'] = time_garden(tmp)
     games['dragon'], nd = game_html('dragon-castle', 'arcade.dc:', tmp, EXIT_DN)
     games['neon'], nn = game_html('neon-grid', 'arcade.ng:', tmp, EXIT_DN)
+    games['skyline'] = neon_skyline(tmp)
     tg_ver = re.search(r'<meta name="app-version" content="([^"]+)"', games['garden'])
     launcher = open(os.path.join(ARCADE, 'launcher.html'), encoding='utf-8').read()
-    cards = {n: 'data:image/jpeg;base64,' + b64(os.path.join(ARCADE, 'cards', n + '.jpg')) for n in ('dragon', 'garden', 'neon')}
+    cards = {n: 'data:image/jpeg;base64,' + b64(os.path.join(ARCADE, 'cards', n + '.jpg')) for n in ('dragon', 'garden', 'neon', 'skyline')}
     for n, uri in cards.items():
         launcher = launcher.replace(f'cards/{n}.jpg', uri)
     payload = ''.join(f'<script type="application/json" id="game-{n}">{embed(h)}</script>\n' for n, h in games.items())

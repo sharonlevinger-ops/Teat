@@ -96,7 +96,7 @@
 <script>
 (function () {
   'use strict';
-  // שלושת השולחנות: art = תמונת הכרטיס, best = איך לקרוא את השיא שהמשחק עצמו שומר
+  // ארבעת השולחנות: art = תמונת הכרטיס, best = איך לקרוא את השיא שהמשחק עצמו שומר
   const TABLES = [
     { id: 'dragon', name: 'Dragon Castle', tag: 'טירה, גשר נע ודרקון', art: 'cards/dragon.jpg', glow: '#ffb35c',
       best: () => topOf('arcade.dc:pinball.top.dragon-castle') },
@@ -104,6 +104,8 @@
       best: () => Number(read('pb-hi-time-garden')) || 0 },
     { id: 'neon', name: 'Neon Grid', tag: 'עיר ניאון ופריצת רשת', art: 'cards/neon.jpg', glow: '#ff5cf0',
       best: () => topOf('arcade.ng:pinball.top.neon-grid') },
+    { id: 'skyline', name: 'Neon Skyline', tag: 'מגהסיטי, מרדף מכוניות וגלגל הכור', art: 'cards/skyline.jpg', glow: '#5ff6ff',
+      best: () => Number(read('arcade.ns:pb-hi-neon-skyline')) || 0 },
   ];
   const LAST_KEY = 'arcade.last';
 
