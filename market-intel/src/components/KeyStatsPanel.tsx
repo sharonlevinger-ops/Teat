@@ -5,6 +5,8 @@ import type { AssetIntelPayload } from "@/types/assetIntel";
 import { formatCompact, formatDateHe, formatNumber, formatPct, formatPrice } from "@/lib/format";
 import { Card, SectionTitle } from "./ui";
 import { Term } from "./Term";
+import { GUIDE_WRITTEN_HE, getAssetGuide, type AssetGuide } from "@/lib/assetGuide";
+import type { PeakInfo } from "@/lib/peak";
 
 function Row({ label, value, hint }: { label: React.ReactNode; value: string; hint?: string }) {
   return (
@@ -18,6 +20,67 @@ function Row({ label, value, hint }: { label: React.ReactNode; value: string; hi
   );
 }
 
+function PeakLine({ peak, isSector }: { peak: PeakInfo; isSector: boolean }) {
+  const near = peak.pct_from_peak > -1;
+  const where = peak.scope === "all_time" ? "מהשיא של כל הזמנים" : `מהשיא ב-${peak.years === 1 ? "השנה האחרונה" : `${peak.years} השנים האחרונות`}`;
+  const value = isSector ? formatNumber(peak.price, 1) : formatPrice(peak.price);
+  return (
+    <div className="mt-3 rounded-xl bg-card-2 p-2.5 text-sm">
+      <span className="font-medium">איפה הוא ביחס לשיא: </span>
+      {near ? (
+        <span className="text-emerald-300">ממש בשיא, או קרוב מאוד אליו</span>
+      ) : (
+        <span>
+          נמוך ב-<bdi dir="ltr" className="num">{Math.abs(peak.pct_from_peak).toFixed(0)}%</bdi> {where}
+        </span>
+      )}
+      <span className="text-muted">
+        {" "}
+        (<bdi dir="ltr" className="num">{value}</bdi>, {formatDateHe(peak.date)}).
+      </span>
+      {!near && peak.pct_from_peak <= -50 ? (
+        <p className="mt-1 text-xs leading-relaxed text-muted">
+          כדי לחזור לשיא, המחיר צריך לעלות פי <bdi dir="ltr" className="num">{(100 / (100 + peak.pct_from_peak)).toFixed(1)}</bdi>. מרחק גדול מהשיא לא אומר שהנכס "זול": לפעמים הוא ירד מסיבה טובה.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function GuideDetails({ guide }: { guide: AssetGuide }) {
+  return (
+    <div className="mt-3 space-y-3 text-sm">
+      <div>
+        <p className="mb-1 font-medium">מה בדרך כלל מזיז את המחיר</p>
+        <ul className="list-disc space-y-0.5 ps-5 leading-snug">
+          {guide.drivers.map((d) => (
+            <li key={d}>{d}</li>
+          ))}
+        </ul>
+      </div>
+      <div className="grid grid-cols-1 gap-2">
+        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-2.5">
+          <p className="mb-1 text-xs font-medium text-emerald-300">חוזקות</p>
+          <ul className="list-disc space-y-0.5 ps-5 leading-snug">
+            {guide.strengths.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-2.5">
+          <p className="mb-1 text-xs font-medium text-rose-300">סיכונים</p>
+          <ul className="list-disc space-y-0.5 ps-5 leading-snug">
+            {guide.risks.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <p className="text-xs text-muted">ההסבר נכתב ב{GUIDE_WRITTEN_HE}, וחלק מהפרטים עשויים להשתנות עם הזמן.</p>
+    </div>
+  );
+}
+
 /** Profile + fundamentals (equities) or on-chain market data (crypto). Facts only. */
 export function KeyStatsPanel({ data }: { data: AssetIntelPayload }) {
   const p = data.profile;
@@ -25,14 +88,18 @@ export function KeyStatsPanel({ data }: { data: AssetIntelPayload }) {
   const f = data.fundamentals;
   const o = data.onchain_market;
   const s = data.sentiment_and_catalysts;
+  const guide = getAssetGuide(data.ticker);
 
   return (
     <Card>
       <SectionTitle icon={<Info className="size-4 text-accent" />}>על הנכס</SectionTitle>
-      <p className="text-sm leading-relaxed">{p.moat_notes}</p>
+      {guide ? <p className="text-sm leading-relaxed">{guide.simple}</p> : null}
+      <p className={guide ? "mt-1.5 text-sm leading-relaxed text-muted" : "text-sm leading-relaxed"}>{p.moat_notes}</p>
       <p className="mt-1 text-xs text-muted">
         {p.sector} · {p.industry}
       </p>
+      {data.peak ? <PeakLine peak={data.peak} isSector={data.asset_type === "sector"} /> : null}
+      {guide ? <GuideDetails guide={guide} /> : null}
       <div className="mt-3 divide-y divide-line">
         {p.market_cap !== null ? <Row label={<Term id="market_cap">שווי שוק</Term>} value={formatCompact(p.market_cap)} hint="מחיר × כמות היחידות שבמחזור" /> : null}
 

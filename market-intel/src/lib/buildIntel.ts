@@ -35,6 +35,7 @@ import {
 } from "./marketData";
 import { isMockMode } from "./mock";
 import { getEarnings } from "./earnings";
+import { peakFromAth, peakFromCandles } from "./peak";
 import { btcCorrelation, marketBehavior, type BtcLink, type MarketBehavior } from "./correlation";
 import { fetchNewsHeadlines, filterVideosFor, getAllChannelVideos, toBriefs } from "./news";
 import { currentSlotId } from "./schedule";
@@ -367,7 +368,8 @@ async function buildCrypto(meta: AssetMeta, force: boolean, lite = false): Promi
     priceOrigin: isMockMode() ? "demo" : market ? "live" : lastClose !== null ? "fallback" : "unavailable",
     fundamentalsOrigin: isMockMode() ? "demo" : market ? "live" : "unavailable",
   });
-  return { ...payload, behavior };
+  const peak = peakFromAth(market?.ath, market?.ath_date, price) ?? peakFromCandles(hist.raw.weekly, daily, price);
+  return { ...payload, behavior, peak };
 }
 
 /* ----------------------------- Equity ----------------------------- */
@@ -428,7 +430,7 @@ async function buildEquity(meta: AssetMeta, force: boolean, lite = false): Promi
     priceOrigin: q?.origin ?? "unavailable",
     fundamentalsOrigin: fund ? fund.origin : isMockMode() ? "demo" : "unavailable",
   });
-  return { ...payload, btc_link, behavior };
+  return { ...payload, btc_link, behavior, peak: peakFromCandles(hist.raw.weekly, daily, price) };
 }
 
 /* ----------------------------- Sector ----------------------------- */
@@ -521,7 +523,7 @@ async function buildSector(sectorId: string, force: boolean, lite = false): Prom
     priceOrigin: quotes.allFailed ? "unavailable" : quotes.quotes[0]?.origin ?? "unavailable",
     fundamentalsOrigin: "unavailable",
   });
-  return { ...payload, btc_link, behavior };
+  return { ...payload, btc_link, behavior, peak: peakFromCandles(weekly, daily, payload.valuation.current_price) };
 }
 
 /* ----------------------------- On-demand AI summary ----------------------------- */

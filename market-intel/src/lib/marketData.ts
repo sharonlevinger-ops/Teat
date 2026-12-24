@@ -84,6 +84,8 @@ export interface CoinGeckoMarket {
   total_supply: number | null;
   max_supply: number | null;
   fully_diluted_valuation: number | null;
+  ath?: number | null;
+  ath_date?: string | null;
 }
 
 export async function fetchCoinGeckoMarkets(ids: string[]): Promise<CoinGeckoMarket[]> {
