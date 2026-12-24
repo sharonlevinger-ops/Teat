@@ -69,6 +69,28 @@ def capsule(shape, p, q, r0, r1):
     t = np.clip(((xx - p[0]) * d[0] + (yy - p[1]) * d[1]) / L2, 0, 1)
     return np.hypot(xx - p[0] - t * d[0], yy - p[1] - t * d[1]) - (r0 + (r1 - r0) * t)
 
+def remove_hole(pf):
+    """The black drain hole under the flippers becomes open sea (owner's request). Playfield pixels."""
+    x0, y0, x1, y1 = 400, 1560, 600, 1700
+    im = pf[y0:y1, x0:x1].astype(np.float32); yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    d = np.hypot(xx - 500, yy - 1638)
+    # colour: flows in from the sea around the hole (only real sea pixels count, not brass or compass)
+    known = (water_only(pf)[y0:y1, x0:x1] == 0) & (d > 50) & (np.hypot(xx - 500, yy - 1548) > 50)
+    known[0] = known[:, 0] = known[:, -1] = True
+    im0 = cv2.GaussianBlur(im * known[..., None], (0, 0), 3) / (cv2.GaussianBlur(known.astype(np.float32), (0, 0), 3)[..., None] + 1e-3)
+    u = np.where(known[..., None], im0, im0[known].mean(0))
+    for _ in range(3000): u = np.where(known[..., None], im0, cv2.blur(u, (3, 3)))
+    # ripples: the fine detail of the open sea left of the compass, laid over that colour
+    tex = np.zeros_like(im); wsum = np.full(im.shape[:2] + (1,), 1e-3, np.float32)
+    for sx, sy, tx, ty in [(368, 1534, 45, 28), (552, 1546, 100, 40), (384, 1540, 60, 72), (552, 1540, 92, 82)]:      # 74 x 46 cut-outs, soft at the edges
+        sea = pf[sy:sy + 46, sx:sx + 74].astype(np.float32); rip = np.clip(sea - cv2.GaussianBlur(sea, (0, 0), 6), -20, 28)
+        w = np.outer(np.hanning(48)[1:-1], np.hanning(76)[1:-1]).astype(np.float32)[..., None] ** .5
+        tex[ty:ty + 46, tx:tx + 74] += rip * w; wsum[ty:ty + 46, tx:tx + 74] += w * w
+    tex /= np.sqrt(np.maximum(wsum, 1))
+    a = np.clip((53 - d) / 6, 0, 1)[..., None]
+    out = pf.copy(); out[y0:y1, x0:x1] = np.clip(im * (1 - a) + (u + tex * .8) * a, 0, 255).astype(np.uint8)
+    return out
+
 # picture coordinates: flipper pivot, tip centre, radii
 FL = {'flipL': ((284, 960), (360, 1005)), 'flipR': ((534, 960), (458, 1005))}
 clean = src.copy(); sh = src.shape
@@ -92,6 +114,7 @@ if __name__ == '__main__':
     pf = warp(clean, K)
     pf = np.clip(pf * 1.35 - cv2.GaussianBlur(pf, (0, 0), 1.6).astype(np.float32) * .35, 0, 255).astype(np.uint8)
     pf = raise_ship(pf, exemplar, water_only)      # the owner's change: pots and ships higher up, more room above the flippers
+    pf = remove_hole(pf)
     os.makedirs(OUT, exist_ok=True)
     cv2.imwrite(os.path.join(OUT, 'playfield.jpg'), pf, [cv2.IMWRITE_JPEG_QUALITY, 88])
     for id, (a, b) in FL.items():
