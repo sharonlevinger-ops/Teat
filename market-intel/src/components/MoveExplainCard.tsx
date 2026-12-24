@@ -14,6 +14,7 @@ import { behaviorLineHe, type ReasonKind } from "@/lib/moveExplain";
 import { usePositions } from "@/lib/portfolio";
 import { Card } from "./ui";
 import { Term } from "./Term";
+import type { GlossaryId } from "@/lib/glossary";
 
 const ICON: Record<ReasonKind, React.ReactNode> = {
   earnings: <CalendarDays className="size-4 shrink-0 text-sky-300" />,
@@ -26,6 +27,16 @@ const ICON: Record<ReasonKind, React.ReactNode> = {
 };
 
 /** "למה זה זז היום?" on the asset page: possible reasons, the newest headline, and how the asset usually behaves. */
+const TERM: Record<ReasonKind, GlossaryId> = {
+  earnings: "earnings",
+  market: "market_move",
+  own: "own_move",
+  sector: "sector_move",
+  event: "macro",
+  mood: "fear_greed",
+  size: "unusual",
+};
+
 export function MoveExplainCard({ data, change, name }: { data: AssetIntelPayload; change: number | null; name: string }) {
   const type = data.asset_type;
   const { list } = useWatchlist();
@@ -64,7 +75,9 @@ export function MoveExplainCard({ data, change, name }: { data: AssetIntelPayloa
             {ex.reasons.map((r) => (
               <li key={r.kind} className="flex items-start gap-2 text-sm leading-snug">
                 {ICON[r.kind]}
-                <span>{r.text}</span>
+                <span>
+                  {r.text} <Term id={TERM[r.kind]}>מה זה?</Term>
+                </span>
               </li>
             ))}
             {topMover ? (
