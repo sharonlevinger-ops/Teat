@@ -35,7 +35,7 @@ import {
 } from "./marketData";
 import { isMockMode } from "./mock";
 import { getEarnings } from "./earnings";
-import { btcCorrelation, type BtcLink } from "./correlation";
+import { btcCorrelation, marketBehavior, type BtcLink, type MarketBehavior } from "./correlation";
 import { fetchNewsHeadlines, filterVideosFor, getAllChannelVideos, toBriefs } from "./news";
 import { currentSlotId } from "./schedule";
 import { recordHealth } from "./serverHealth";
@@ -144,6 +144,20 @@ async function loadBtcLink(daily: Candle[], force: boolean): Promise<BtcLink | n
     const btc = resolveMeta("BTC", "crypto");
     const { raw } = await getHistoryCached("crypto:BTC", () => fetchCryptoHistory(btc), force);
     return btcCorrelation(daily, raw.daily);
+  } catch {
+    return null;
+  }
+}
+
+/** How the asset moves with its market: coins vs Bitcoin, Bitcoin / stocks / sectors vs the S&P 500 (90 days). */
+async function loadBehavior(daily: Candle[], ref: MarketBehavior["ref"], force: boolean): Promise<MarketBehavior | null> {
+  if (daily.length < 2) return null;
+  try {
+    const { raw } =
+      ref === "BTC"
+        ? await getHistoryCached("crypto:BTC", () => fetchCryptoHistory(resolveMeta("BTC", "crypto")), force)
+        : await getHistoryCached("eq:^GSPC", () => fetchEquityHistory("^GSPC"), force);
+    return marketBehavior(daily, raw.daily, ref);
   } catch {
     return null;
   }
@@ -314,6 +328,7 @@ async function buildCrypto(meta: AssetMeta, force: boolean, lite = false): Promi
   ]);
 
   const daily = hist.raw.daily;
+  const behavior = await loadBehavior(daily, meta.ticker === "BTC" ? "SPX" : "BTC", force);
   const lastClose = daily[daily.length - 1]?.close ?? null;
   const price = market?.current_price ?? lastClose;
   const change = market?.price_change_percentage_24h ?? pctChangeOver(daily.map((c) => c.close), 1);
@@ -325,7 +340,7 @@ async function buildCrypto(meta: AssetMeta, force: boolean, lite = false): Promi
         : `ביטקוין מהווה כרגע כ-${dominance.toFixed(1)}% מהשוק. כשהאחוז יורד, זה בדרך כלל זמן טוב יותר למטבעות האחרים.`
       : "נתון הדומיננטיות של ביטקוין לא זמין כרגע.";
 
-  return assemble({
+  const payload = assemble({
     ticker: meta.ticker,
     asset_type: "crypto",
     meta,
@@ -352,6 +367,7 @@ async function buildCrypto(meta: AssetMeta, force: boolean, lite = false): Promi
     priceOrigin: isMockMode() ? "demo" : market ? "live" : lastClose !== null ? "fallback" : "unavailable",
     fundamentalsOrigin: isMockMode() ? "demo" : market ? "live" : "unavailable",
   });
+  return { ...payload, behavior };
 }
 
 /* ----------------------------- Equity ----------------------------- */
@@ -380,7 +396,7 @@ async function buildEquity(meta: AssetMeta, force: boolean, lite = false): Promi
   const price = q?.price ?? daily[daily.length - 1]?.close ?? null;
   const change = q?.change_24h_pct ?? pctChangeOver(daily.map((c) => c.close), 1);
   const base = emptyFundamentals(daily);
-  const btc_link = lite ? null : await loadBtcLink(daily, force);
+  const [btc_link, behavior] = await Promise.all([lite ? null : loadBtcLink(daily, force), loadBehavior(daily, "SPX", force)]);
 
   const payload = assemble({
     ticker: meta.ticker,
@@ -412,7 +428,7 @@ async function buildEquity(meta: AssetMeta, force: boolean, lite = false): Promi
     priceOrigin: q?.origin ?? "unavailable",
     fundamentalsOrigin: fund ? fund.origin : isMockMode() ? "demo" : "unavailable",
   });
-  return { ...payload, btc_link };
+  return { ...payload, btc_link, behavior };
 }
 
 /* ----------------------------- Sector ----------------------------- */
@@ -477,7 +493,7 @@ async function buildSector(sectorId: string, force: boolean, lite = false): Prom
   const changes = constituents.map((c) => c.change_24h_pct).filter((x): x is number => x !== null);
   const avgChange = changes.length ? changes.reduce((a, b) => a + b, 0) / changes.length : null;
   const anyHistoryOrigin: DataOrigin = hists.find((h) => h)?.raw.origin ?? "unavailable";
-  const btc_link = lite ? null : await loadBtcLink(daily, force);
+  const [btc_link, behavior] = await Promise.all([lite ? null : loadBtcLink(daily, force), loadBehavior(daily, "SPX", force)]);
 
   const payload = assemble({
     ticker: sector.id,
@@ -505,7 +521,7 @@ async function buildSector(sectorId: string, force: boolean, lite = false): Prom
     priceOrigin: quotes.allFailed ? "unavailable" : quotes.quotes[0]?.origin ?? "unavailable",
     fundamentalsOrigin: "unavailable",
   });
-  return { ...payload, btc_link };
+  return { ...payload, btc_link, behavior };
 }
 
 /* ----------------------------- On-demand AI summary ----------------------------- */

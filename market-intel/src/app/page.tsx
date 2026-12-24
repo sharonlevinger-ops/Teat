@@ -7,6 +7,7 @@ import { AddAssetSheet } from "@/components/AddAssetSheet";
 import { AttentionCard } from "@/components/AttentionCard";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { Header } from "@/components/Header";
+import { MarketMoodBar } from "@/components/MarketMoodBar";
 import { MorningPulseView } from "@/components/MorningPulseView";
 import { PushLostBanner } from "@/components/PushLostBanner";
 import { QuickCompareModal } from "@/components/QuickCompareModal";
@@ -92,6 +93,7 @@ export default function WatchlistPage() {
       <Header />
       <SourceHealthBar />
       <PushLostBanner />
+      <MarketMoodBar list={list} />
       <AttentionCard list={list} summaries={summaries} />
 
       <div className="mt-3 grid grid-cols-2 gap-2">

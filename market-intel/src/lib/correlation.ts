@@ -18,13 +18,13 @@ export interface BtcLink {
 const MIN_SAMPLES = 30;
 const dayKey = (ts: number) => Math.floor(ts / 86400);
 
-export function btcCorrelation(asset: Candle[], btc: Candle[], days = 90): BtcLink | null {
-  if (asset.length < 2 || btc.length < 2) return null;
-  const btcClose = new Map(btc.map((c) => [dayKey(c.timestamp), c.close]));
+/** Daily returns of `asset` and `ref` over the last `days` calendar days, matched by UTC date. */
+function pairedReturns(asset: Candle[], ref: Candle[], days: number): { ra: number[]; rb: number[] } {
+  const refClose = new Map(ref.map((c) => [dayKey(c.timestamp), c.close]));
   const lastDay = dayKey(asset[asset.length - 1].timestamp);
   const points = asset
-    .filter((c) => dayKey(c.timestamp) > lastDay - days && btcClose.has(dayKey(c.timestamp)))
-    .map((c) => ({ a: c.close, b: btcClose.get(dayKey(c.timestamp))! }));
+    .filter((c) => dayKey(c.timestamp) > lastDay - days && refClose.has(dayKey(c.timestamp)))
+    .map((c) => ({ a: c.close, b: refClose.get(dayKey(c.timestamp))! }));
   const ra: number[] = [];
   const rb: number[] = [];
   for (let i = 1; i < points.length; i++) {
@@ -35,7 +35,10 @@ export function btcCorrelation(asset: Candle[], btc: Candle[], days = 90): BtcLi
       rb.push(p1.b / p0.b - 1);
     }
   }
-  if (ra.length < MIN_SAMPLES) return null;
+  return { ra, rb };
+}
+
+function stats(ra: number[], rb: number[]): { cov: number; va: number; vb: number } {
   const mean = (x: number[]) => x.reduce((s, v) => s + v, 0) / x.length;
   const ma = mean(ra);
   const mb = mean(rb);
@@ -47,9 +50,44 @@ export function btcCorrelation(asset: Candle[], btc: Candle[], days = 90): BtcLi
     va += (ra[i] - ma) ** 2;
     vb += (rb[i] - mb) ** 2;
   }
+  return { cov, va, vb };
+}
+
+export function btcCorrelation(asset: Candle[], btc: Candle[], days = 90): BtcLink | null {
+  if (asset.length < 2 || btc.length < 2) return null;
+  const { ra, rb } = pairedReturns(asset, btc, days);
+  if (ra.length < MIN_SAMPLES) return null;
+  const { cov, va, vb } = stats(ra, rb);
   if (va === 0 || vb === 0) return null;
   const r = cov / Math.sqrt(va * vb);
   return { correlation: Math.max(-1, Math.min(1, Number(r.toFixed(2)))), samples: ra.length, days };
+}
+
+/** How an asset moves relative to a market reference (Bitcoin for coins, the S&P 500 for stocks). */
+export interface MarketBehavior {
+  ref: "BTC" | "SPX";
+  ref_label_he: string;
+  /** Average move of the asset for a 1% move of the reference (regression slope of daily returns). */
+  beta: number;
+  correlation: number;
+  samples: number;
+  days: number;
+}
+
+export function marketBehavior(asset: Candle[], refCandles: Candle[], ref: MarketBehavior["ref"], days = 90): MarketBehavior | null {
+  if (asset.length < 2 || refCandles.length < 2) return null;
+  const { ra, rb } = pairedReturns(asset, refCandles, days);
+  if (ra.length < MIN_SAMPLES) return null;
+  const { cov, va, vb } = stats(ra, rb);
+  if (va === 0 || vb === 0) return null;
+  return {
+    ref,
+    ref_label_he: ref === "BTC" ? "ביטקוין" : "S&P 500",
+    beta: Number((cov / vb).toFixed(2)),
+    correlation: Math.max(-1, Math.min(1, Number((cov / Math.sqrt(va * vb)).toFixed(2)))),
+    samples: ra.length,
+    days,
+  };
 }
 
 /** Plain-Hebrew strength label for the correlation. */

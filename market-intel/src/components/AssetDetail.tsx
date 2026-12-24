@@ -20,6 +20,7 @@ import { ChartAlertBar } from "./ChartAlertBar";
 import { DecisionJournalPanel } from "./DecisionJournalPanel";
 import { HypeFilterCalculator } from "./HypeFilterCalculator";
 import { KeyStatsPanel } from "./KeyStatsPanel";
+import { MoveExplainCard } from "./MoveExplainCard";
 import { NewsPanel } from "./NewsPanel";
 import { PortfolioNotesPanel } from "./PortfolioNotesPanel";
 import { PriceChart, type ChartMode } from "./PriceChart";
@@ -190,6 +191,8 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
             {mode === "candle" ? <p className="mt-1 text-xs text-muted">כל נר הוא {range === "3Y" || range === "5Y" ? "שבוע" : "יום"}. ירוק: נסגר גבוה ממה שנפתח. אדום: נסגר נמוך ממה שנפתח.</p> : null}
             {data.history_note_he ? <p className="mt-1 text-xs text-amber-200/80">{data.history_note_he}</p> : null}
           </Card>
+
+          <MoveExplainCard data={data} change={change} name={displayName} />
 
           {data.benchmark && benchSeries.length > 1 && benchAsset.length > 1 ? (
             <Card className="!p-3">

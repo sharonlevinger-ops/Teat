@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Briefcase, CalendarDays, ClipboardList, List, Settings } from "lucide-react";
+import { List, Settings } from "lucide-react";
 
+/**
+ * The portfolio, earnings and weekly-review screens are not in the bar (1.10.0): they still exist, so the
+ * "דוח מחר" and Friday review notifications, which open them, keep working.
+ */
 const TABS = [
   { href: "/", label: "רשימה", icon: List },
-  { href: "/portfolio", label: "התיק שלי", icon: Briefcase },
-  { href: "/earnings", label: "דוחות", icon: CalendarDays },
-  { href: "/review", label: "סקירה", icon: ClipboardList },
   { href: "/settings", label: "הגדרות", icon: Settings },
 ] as const;
 
@@ -18,7 +19,7 @@ export function BottomNav() {
   const active = (href: string) => (href === "/" ? pathname === "/" || pathname.startsWith("/asset") : pathname.startsWith(href));
   return (
     <nav aria-label="ניווט ראשי" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-      <ul className="mx-auto grid max-w-xl grid-cols-5">
+      <ul className="mx-auto grid max-w-xl grid-cols-2">
         {TABS.map(({ href, label, icon: Icon }) => (
           <li key={href}>
             <Link

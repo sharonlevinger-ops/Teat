@@ -72,6 +72,13 @@ function initialHealth(): Record<SourceKey, SourceHealthStatus> {
   };
 }
 
+/** Always live: the references that move explanations compare against. SPY tracks the S&P 500. */
+export const MARKET_REFS: WatchlistEntry[] = [
+  { ticker: "BTC", asset_type: "crypto", name: "ביטקוין", coingecko_id: "bitcoin", added_at: 0 },
+  { ticker: "SPY", asset_type: "equity", name: "S&P 500", added_at: 0 },
+];
+export const SPX_PROXY = "SPY";
+
 export function LiveMarketProvider({ children }: { children: ReactNode }) {
   const { list } = useWatchlist();
   const [extra, setExtra] = useState<WatchlistEntry[]>([]);
@@ -92,8 +99,9 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
 
   const merged = useMemo(() => {
     const seen = new Set<string>();
-    // Watchlist + open portfolio positions + the asset currently open on screen.
-    return [...list, ...positionList, ...extra].filter((e) => {
+    // Watchlist + open portfolio positions + the asset currently open on screen + the market references
+    // ("למה זה זז": coins are compared with Bitcoin, Bitcoin and stocks with the S&P 500 via SPY).
+    return [...list, ...positionList, ...extra, ...MARKET_REFS].filter((e) => {
       const k = `${e.asset_type}:${e.ticker}`;
       if (seen.has(k)) return false;
       seen.add(k);

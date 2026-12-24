@@ -1,4 +1,4 @@
-import type { BtcLink } from "@/lib/correlation";
+import type { BtcLink, MarketBehavior } from "@/lib/correlation";
 /**
  * Unified asset intelligence schema.
  * Every tracked asset (crypto / equity) and every sector card normalizes into AssetIntelPayload.
@@ -215,6 +215,8 @@ export interface AssetIntelPayload {
   benchmark: BenchmarkSeries | null;
   /** Equities and sectors only: how closely daily moves followed Bitcoin over the last 90 days. */
   btc_link?: BtcLink | null;
+  /** How daily moves follow the market reference (coins: Bitcoin; Bitcoin, stocks, sectors: S&P 500). */
+  behavior?: MarketBehavior | null;
   /** Earliest available data point if history is shorter than requested (e.g. recent IPO). */
   history_note_he: string | null;
   data_sources: {
@@ -332,6 +334,9 @@ export interface AssetSummary {
   change_7d_pct?: number | null;
   /** Usual daily move in % (from annualized volatility; added in 1.5.0). */
   vol_daily_pct?: number | null;
+  /** Average move for a 1% move of the market reference (added in 1.10.0). */
+  beta?: number | null;
+  beta_ref?: "BTC" | "SPX" | null;
   ok: boolean;
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { BellRing, BookOpen, CalendarDays, CheckCircle2, Flag, Scale, Target, TrendingDown, TrendingUp, Zap } from "lucide-react";
 import type { AssetSummary, WatchlistEntry } from "@/types/assetIntel";
 import { earningsSymbolsFor, useEarnings } from "@/hooks/useEarnings";
@@ -10,10 +10,11 @@ import { exitHit, type AlertEvent } from "@/lib/alertRules";
 import { daysLabelHe, daysUntil } from "@/lib/dates";
 import { formatPct, formatPrice, relativeTimeHe } from "@/lib/format";
 import { useMoveReasons } from "@/hooks/useMoveReasons";
+import { useMoveExplain } from "@/hooks/useMoveExplain";
 import { dueEntries, useJournal } from "@/lib/journal";
 import { buildPortfolio, isYearEndWindow, lossOffset, usePositions } from "@/lib/portfolio";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
-import { Card } from "./ui";
+import { Card, Sheet } from "./ui";
 
 type Icon = "exit" | "target" | "unusual_up" | "unusual_down" | "floor" | "ceiling" | "alert" | "earnings" | "journal" | "tax";
 
@@ -25,7 +26,7 @@ interface Item {
   /** Lower comes first. */
   rank: number;
   /** Unusual moves: ticker to look up a recent headline for. */
-  reasonFor?: { ticker: string; type: "crypto" | "equity" };
+  reasonFor?: { ticker: string; type: "crypto" | "equity"; change: number; usualPct: number | null; beta: number | null };
 }
 
 const ICONS: Record<Icon, React.ReactNode> = {
@@ -89,7 +90,7 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
             icon: change > 0 ? "unusual_up" : "unusual_down",
             rank: 1,
             text: `${e.name} ${change > 0 ? "עלה" : "ירד"} ${pctAbs(change)} ביממה, תנועה חריגה${usual}`,
-            reasonFor: { ticker: e.ticker, type: e.asset_type },
+            reasonFor: { ticker: e.ticker, type: e.asset_type, change, usualPct: s?.vol_daily_pct ?? null, beta: s?.beta ?? null },
           });
         }
       }
@@ -127,7 +128,10 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
     return out.sort((a, b) => a.rank - b.rank);
   }, [journal, list, quotes, summaries, history, upcoming, positions]);
 
-  const reasons = useMoveReasons(items.flatMap((it) => (it.reasonFor ? [it.reasonFor] : [])));
+  const reasons = useMoveReasons(items.flatMap((it) => (it.reasonFor ? [{ ticker: it.reasonFor.ticker, type: it.reasonFor.type }] : [])));
+  const [allOpen, setAllOpen] = useState(false);
+  const startOfDay = new Date().setHours(0, 0, 0, 0);
+  const todayAlerts = history.filter((h) => h.triggered_at >= startOfDay);
 
   return (
     <Card className={`mt-3 ${items.length ? "border-accent/30" : ""}`}>
@@ -136,10 +140,18 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
         <ul className="space-y-1.5">
           {items.map((it) => (
             <li key={it.id}>
+              {it.id === "al-more" ? (
+                <button onClick={() => setAllOpen(true)} className="flex w-full items-start gap-2 rounded-lg bg-card-2 px-2.5 py-2 text-start text-sm leading-snug">
+                  {ICONS[it.icon]}
+                  <span className="flex-1">{it.text}</span>
+                  <span className="text-xs text-accent">הצגה</span>
+                </button>
+              ) : (
               <Link href={it.href} className="flex items-start gap-2 rounded-lg bg-card-2 px-2.5 py-2 text-sm leading-snug">
                 {ICONS[it.icon]}
                 <span>
                   {it.text}
+                  {it.reasonFor ? <ItemReason r={it.reasonFor} /> : null}
                   {it.reasonFor && reasons[it.reasonFor.ticker] ? (
                     <span className="mt-0.5 block text-xs text-muted">
                       כותרת אחרונה ({reasons[it.reasonFor.ticker]!.source}
@@ -151,6 +163,7 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
                   ) : null}
                 </span>
               </Link>
+              )}
             </li>
           ))}
         </ul>
@@ -161,6 +174,34 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
           <CheckCircle2 className="size-4 shrink-0 text-emerald-300" aria-hidden /> הכול רגוע. אין כרגע משהו שדורש פעולה.
         </p>
       )}
+      <Sheet open={allOpen} onClose={() => setAllOpen(false)} title={`כל ההתראות היום (${todayAlerts.length})`}>
+        <ul className="space-y-1.5">
+          {todayAlerts.map((h) => {
+            const e = list.find((x) => x.ticker === h.ticker);
+            return (
+              <li key={h.id}>
+                <Link
+                  href={e ? hrefFor(e) : "/"}
+                  onClick={() => setAllOpen(false)}
+                  className="flex items-start gap-2 rounded-lg bg-card-2 px-2.5 py-2 text-sm leading-snug"
+                >
+                  {ICONS.alert}
+                  <span className="flex-1">{h.message_he}</span>
+                  <span className="num shrink-0 text-xs text-muted">
+                    {new Date(h.triggered_at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </Sheet>
     </Card>
   );
+}
+
+/** Short "why" line under an unusual move (same reasons as the asset page, without earnings). */
+function ItemReason({ r }: { r: NonNullable<Item["reasonFor"]> }) {
+  const ex = useMoveExplain({ ticker: r.ticker, type: r.type, change: r.change, usualPct: r.usualPct, beta: r.beta });
+  return ex ? <span className="mt-0.5 block text-xs text-amber-200">סיבה אפשרית: {ex.summary}</span> : null;
 }

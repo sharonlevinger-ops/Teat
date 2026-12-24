@@ -22,6 +22,7 @@ import {
   type SyncState,
 } from "@/lib/sync";
 import { APP_VERSION } from "@/lib/version";
+import { CalendarSubscribe } from "./CalendarSubscribe";
 import { MyAlertsSection } from "./MyAlertsSection";
 import { Card, SectionTitle } from "./ui";
 
@@ -34,6 +35,10 @@ export function SettingsView() {
       <div className="space-y-3">
         <PushSection />
         <MyAlertsSection />
+        <section aria-label="דוחות כספיים ביומן">
+          <h2 className="mb-1.5 text-sm font-semibold">דוחות כספיים ביומן של האייפון</h2>
+          <CalendarSubscribe />
+        </section>
         <BackupSection />
         <UsageSection />
         <DataSection />
