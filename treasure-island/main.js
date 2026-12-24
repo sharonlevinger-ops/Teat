@@ -635,7 +635,9 @@ function updateHud(now) {
     } else if (g.state === 'over') {
       lines = [{ text: 'GAME OVER', size: 13, y: 8.5 }, { text: fmt(g.score), size: 14, y: 23 }];
     } else {
-      lines = [{ text: fmt(g.score), size: 27, y: 16 }];
+      const idle = g.state === 'play' && table.hud.idle?.(g);   // a mode clock in place of the score
+      lines = [{ text: idle ? idle.text : fmt(g.score), size: idle ? 22 : 27, y: 16 }];
+      if (idle) opt = { color: idle.color };
     }
     dmd.render(lines, opt);
   }

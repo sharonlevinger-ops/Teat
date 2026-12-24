@@ -106,7 +106,7 @@ const PORT = +process.env.PORT || 8799, PATCH = JSON.parse(process.env.PATCH || 
           if (catchSide) {
             if (catchSide === 'L') L = true; else R = true;
             settle = Math.hypot(ball.vx, ball.vy) < 40 ? settle + dt : 0;
-            if (settle > 0.35) { const a = pick(catchSide); if (a) aim = { ...a, side: catchSide, f: 0 }; else { catchSide = null; settle = 0; flipT = 0.15; } }
+            if (settle > 0.35) { const X = g.vars.hunt?.x, xd = X && map[catchSide][X], a = xd && Math.random() < 0.8 ? { t: X, d: xd[Math.floor(Math.random() * xd.length)] + (Math.random() < 0.4 ? (Math.random() < 0.5 ? -1 : 1) : 0) } : pick(catchSide); if (a) aim = { ...a, side: catchSide, f: 0 }; else { catchSide = null; settle = 0; flipT = 0.15; } }
           }
           if (flipT > 0) { flipT -= dt; L = true; R = true; }
         } else if (aim) {
@@ -131,7 +131,7 @@ const PORT = +process.env.PORT || 8799, PATCH = JSON.parse(process.env.PATCH || 
       }
       ballSecs.push(g.time - ballStart);
       const st = g.stats;
-      games.push({ score: g.score, secs: Math.round(g.time), over: g.state === 'over', ramps: st.ramps || 0, mb: st.multiballs || 0, jp: st.jackpots || 0, dep: st.deposits || 0, banked: st.banked || 0, combo: st.maxCombo || 0, dug: st.dug || 0, maps: st.maps || 0, map: Object.keys(g.vars.map).length, buried: g.vars.nextBuried?.v || 0, mult: st.maxMult, secPerBall: Math.round(ballSecs.reduce((a, x) => a + x, 0) / ballSecs.length) });
+      games.push({ score: g.score, secs: Math.round(g.time), over: g.state === 'over', ramps: st.ramps || 0, mb: st.multiballs || 0, jp: st.jackpots || 0, dep: st.deposits || 0, banked: st.banked || 0, combo: st.maxCombo || 0, dug: st.dug || 0, maps: st.maps || 0, hunts: st.hunts || 0, digs: st.digs || 0, grands: st.grands || 0, map: Object.keys(g.vars.map).length, buried: g.vars.nextBuried?.v || 0, mult: st.maxMult, secPerBall: Math.round(ballSecs.reduce((a, x) => a + x, 0) / ballSecs.length) });
     }
     function LANE() { return g.table.plunger.x0 - 2; }
     inp.left = inp.right = inp.plunger = false;

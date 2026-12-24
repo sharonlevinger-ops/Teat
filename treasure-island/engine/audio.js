@@ -164,6 +164,10 @@ export class Sfx {
       case 'ready': [784, 988, 1175].forEach((f, i) => this.tone('triangle', f, f, 0.1, 0.16, i * 0.06)); break;
       case 'mult': [392, 523, 659].forEach((f, i) => this.tone('triangle', f, f, 0.14, 0.2, i * 0.08)); break;
       case 'combo': [440, 554, 659, 880].forEach((f, i) => this.tone('square', f, f * 1.01, 0.1, 0.13, i * 0.06)); break;
+      // treasure hunt: a dig (higher with every find, k = 1..4), the last seconds, time up
+      case 'dig': { const u = Math.pow(2, (k - 1) * 2 / 12); [523, 659, 880].forEach((f, i) => this.tone('square', f * u, f * u, 0.13, 0.14, i * 0.08)); this.noise(0.12, 0.25, 500, 0.8); break; }
+      case 'tick': this.tone('square', 1250, 1100, 0.035, 0.1); this.noise(0.02, 0.12, 3500, 4); break;
+      case 'huntEnd': [659, 523, 392].forEach((f, i) => this.tone('triangle', f, f, 0.18, 0.18, i * 0.12)); break;
       case 'nudge': this.noise(0.12, 0.32, 200, 0.7, 0, 'lowpass'); this.tone('sine', 70, 40, 0.12, 0.25); break;
       case 'tiltWarn': this.tone('square', 1500, 1500, 0.08, 0.12); this.tone('square', 1500, 1500, 0.08, 0.12, 0.12); break;
       case 'tilt': this.tone('sawtooth', 120, 40, 1.2, 0.25); this.tone('square', 1200, 1200, 0.5, 0.06); break;

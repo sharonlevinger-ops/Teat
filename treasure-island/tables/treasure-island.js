@@ -39,6 +39,12 @@ const T = {
   potSteer: 1,                // 0..1: how far a throw aimed between the flippers is turned toward the nearer one
   // treasure map (new)
   mapPots: 20, mapPts: 2_000_000,
+  // TREASURE HUNT: the finished map opens it (docs/spec-treasure-island-mode.md)
+  hunt: {
+    secs: 45, digs: [1_000_000, 1_500_000, 2_000_000, 2_500_000], grand: 8_000_000,
+    intro: 1.5, afterMb: 1, saveAfter: 5, warn: 10, summary: 2.5,   // seconds
+    dark: 0.45, size: 60, blink: 2, blinkWarn: 4,                   // how dark the table gets, X size, blinks per second
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -208,6 +214,8 @@ const rules = {
     const v = g.vars;
     g.mult = 1;
     v.stats = freshStats(); v.combo = { last: null, t: -99, n: 0 }; v.comboLit = null; v.rampCount = 0; v.railRest = -99;
+    if (v.hunt && v.hunt.phase !== 'wait') v.hunt = null;
+    v.map0 = { ...v.map };                     // a resumed ball starts again from this map
     v.cannonL = true; v.hold = 0; v.holdFull = false; v.sunk = 0; v.lanePair = {};
     v.skill = { cursor: EXIT_IDS[Math.floor(Math.random() * 3)], target: null, until: Infinity };
     if (g.ballNo === 1 && v.buried && !g.practice) {
@@ -227,8 +235,9 @@ const rules = {
     }
   },
 
-  update(g) {
+  update(g, dt = 0) {
     const v = g.vars;
+    if (v.hunt) huntUpdate(g, dt);
     // a cannon shot is turned back into play once it clears the side rail
     for (const b of g.balls) {
       const k = b.kickTurn; if (!k) continue;
@@ -321,7 +330,7 @@ const rules = {
   },
 
   rampComplete(g, r, b) {
-    const v = g.vars;
+    const v = g.vars, hunting = huntLive(v);
     if (r.id === 'launch') {
       // the ball waits in the cave for a moment, then comes out of the marked exit
       const sk = v.skill, out = sk && sk.target ? sk.target : EXIT_IDS[Math.floor(Math.random() * 3)], E = EXITS[out];
@@ -340,9 +349,10 @@ const rules = {
     }
     if (g.tilted) return;
     v.skill = null; v.stats.ramps++; g.stat('ramps');
+    const dug = hunting && huntDig(g, r);
     if (r.id === 'laneL' || r.id === 'laneR') {
       v.stats.lanes++; g.addScore(T.lane, b); addLoot(g, T.loot.lane); g.sfx.play('rampDone');
-      g.message([r.id === 'laneL' ? 'LEFT PASSAGE' : 'RIGHT PASSAGE', fmt(T.lane * g.mult)], 1.3, { prio: 2 });
+      if (!dug) g.message([r.id === 'laneL' ? 'LEFT PASSAGE' : 'RIGHT PASSAGE', fmt(T.lane * g.mult)], 1.3, { prio: 2 });
       lightMap(g, r.id, b);
       if (v.multiball) addJackpot(g, b);
       v.lanePair[r.id] = true;
@@ -357,12 +367,14 @@ const rules = {
     if (r.id === 'skullL') addLoot(g, T.loot.ramp); else quiet = deposit(g, b);
     if (v.multiball) addJackpot(g, b);
     else if (r.id === 'skullR' && !v.lockLit) lightLock(g);
-    if (!v.multiball && g.balls.length <= 1 && !g.practice) {
+    // a treasure hunt that was on, or that this very shot has opened: no rest for the ramps and no Skull War
+    const hunt = hunting || huntLive(v);
+    if (!hunt && !v.multiball && g.balls.length <= 1 && !g.practice) {
       v.railRest = g.time + T.railRest;
       if (FEEL.railClose.on) g.sfx.play('railClose', FEEL.railClose.volume);
     }
     // SKULL WAR: alternate the two skulls within the combo window
-    if (v.combo.last && v.combo.last !== r.id && g.time - v.combo.t < T.comboWindow) {
+    if (!hunt && v.combo.last && v.combo.last !== r.id && g.time - v.combo.t < T.comboWindow) {
       v.combo.n++;
       const step = v.combo.n + 1, c = g.addScore(T.comboStep * v.combo.n);
       g.stats.maxCombo = Math.max(g.stats.maxCombo || 0, step);
@@ -375,10 +387,9 @@ const rules = {
       } else g.message(['SKULL WAR x' + step, fmt(c)], 2, { prio: 5, color: BONE });
     } else {
       v.combo.n = 0;
-      if (!quiet) g.message([r.id === 'skullL' ? 'LEFT SKULL' : 'RIGHT SKULL', fmt(pts)], 1.4, { prio: 2 });
+      if (!quiet && !dug) g.message([r.id === 'skullL' ? 'LEFT SKULL' : 'RIGHT SKULL', fmt(pts)], 1.4, { prio: 2 });
     }
-    v.combo.last = r.id; v.combo.t = g.time;
-    v.comboLit = r.id === 'skullL' ? 'skullR' : 'skullL';
+    if (!hunt) { v.combo.last = r.id; v.combo.t = g.time; v.comboLit = r.id === 'skullL' ? 'skullR' : 'skullL'; }
     if (v.rampCount % 6 === 0) raiseMult(g, 'SKULL MASTER');
   },
 
@@ -387,6 +398,10 @@ const rules = {
     v.multiball = false; v.jackpot = T.jackpot; v.superLit = false; v.comboLit = null;
     v.map ??= {}; v.lanePair = {}; v.popT = []; v.chestT = -9;
     if (v.dropReset) v.dropReset = 1.2;
+    // a map finished during the interrupted ball goes back to what it was when that ball began (its points went back too)
+    const undone = (v.mapBall || 0) > g.ballNo;
+    if (undone) { v.map = { ...(v.map0 || {}) }; v.mapBall = 0; }
+    v.hunt = !undone && v.hunt?.phase === 'wait' ? { ...v.hunt, at: 0 } : null;
     // a treasure dug up during the interrupted ball goes back into the ground (its points went back too)
     v.buried = (v.dugBall || 0) > g.ballNo ? readBuried() : v.dugBall ? null : v.buried;
     if ((v.dugBall || 0) > g.ballNo) v.dugBall = 0;
@@ -403,6 +418,7 @@ const rules = {
   ballOver(g, last) {
     const v = g.vars, lost = v.hold;
     v.hold = 0; v.holdFull = false; v.sunk = lost;
+    if (last) v.hunt = null;
     if (g.practice) return;
     if (lost > 0) { g.event('lootLost'); g.popup(CX, 1000, 'LOOT LOST ' + fmt(lost), { color: RED, size: 24, life: 2 }); if (lost >= 100_000) g.sfx.say?.('loot-lost', FEEL.voice.volume); }
     if (!last) return;
@@ -447,13 +463,14 @@ const rules = {
       ['רמפות ומעברים', s.ramps || 0], ['הפקדות', s.deposits || 0], ['שלל שהופקד', fmt(s.banked || 0)],
       ['Multiball', s.multiballs || 0], ['ג׳קפוטים', s.jackpots || 0], ['קרב גולגולות', s.maxCombo ? 'x' + s.maxCombo : '-'],
       ['מכפיל מקסימלי', (s.maxMult || 1) + 'X'], ['מפות שהושלמו', s.maps || 0],
+      ...(s.hunts ? [['אי המטמון', s.hunts], ['חפירות', s.digs || 0], ['אוצרות גדולים', s.grands || 0]] : []),
     ];
   },
 };
 
 function railsResting(g) {
   const v = g.vars;
-  return !g.practice && g.time < (v.railRest ?? -99) && !v.multiball && g.balls.length <= 1;
+  return !g.practice && g.time < (v.railRest ?? -99) && !v.multiball && !huntLive(v) && g.balls.length <= 1;
 }
 function moveCursor(g, dir) {
   const sk = g.vars.skill;
@@ -526,7 +543,9 @@ function resetBoard(g) {
   g.sfx.play('railOpen', 0.6);
 }
 function lightLock(g) {
-  g.vars.lockLit = true; g.sfx.play('ready'); g.lightshow('skull', 1.2);
+  g.vars.lockLit = true;
+  if (huntLive(g.vars)) return;               // the lock waits quietly for the end of the hunt
+  g.sfx.play('ready'); g.lightshow('skull', 1.2);
   g.popup(JAW.x + 40, JAW.y + 60, 'LOCK IS LIT!', { color: GREEN, size: 22, life: 1.5 });
   g.message(['THE SKULL IS HUNGRY', 'LOCK IS LIT'], 1.8, { prio: 4, color: GREEN });
 }
@@ -553,6 +572,7 @@ function coinHit(g, el, b) {
 const MAP_C = { x: 336, y: 858 };
 function lightMap(g, id, b) {
   const v = g.vars, m = MAP.find((q) => q.id === id);
+  if (v.hunt) return;   // the map rests until the hunt is over
   if (v.buried && v.buried.spot === id && !g.practice) {
     const pts = g.addScore(v.buried.v, m, true);
     v.buried = null; v.dugBall = g.ballNo;
@@ -567,7 +587,83 @@ function lightMap(g, id, b) {
   v.map = {}; v.mapsDone++; g.stat('maps');
   const pts = g.addScore(T.mapPts, MAP_C, true);
   g.event('mapDone'); g.sfx.play('jackpot'); g.flash(GOLD, 0.6); g.shake(10); g.lightshow('hold', 3); g.haptic('heavy'); coins(g, MAP_C.x, MAP_C.y, 30);
-  g.message(['X MARKS THE SPOT', fmt(pts)], 2.8, { blink: true, prio: 7, color: GOLD });
+  g.message(['X MARKS THE SPOT', fmt(pts)], T.hunt.intro, { blink: true, prio: 8, color: GOLD });
+  if (g.practice) return;
+  v.mapBall = g.ballNo;
+  v.hunt = { phase: 'wait', at: 0, n: 0, won: 0, x: null, left: T.hunt.secs, age: 0 };
+  if (v.multiball) g.message(['TREASURE HUNT', 'READY'], 1.8, { prio: 7, color: GOLD }); else huntOpen(g);
+}
+
+// ---- TREASURE HUNT ("X marks the spot"): 45 seconds, one X at a time, lost balls come back ----
+// phases: wait (multiball is on, or the ball was lost) -> intro -> on -> end
+const HUNT_SHOTS = ['skullL', 'skullR', 'laneL', 'laneR'];
+const huntLive = (v) => !!v.hunt && (v.hunt.phase === 'intro' || v.hunt.phase === 'on');
+const onTable = (b) => !b.held && !b.dead && (b.ride ? b.ride.ramp.id !== 'launch' : b.x < LANE_X0);
+function huntOpen(g) {
+  const v = g.vars, h = v.hunt;
+  h.phase = 'intro'; h.age = 0;
+  v.combo = { last: null, t: -99, n: 0 }; v.comboLit = null; v.railRest = -99;
+  g.stat('hunts'); g.event('hunt');
+}
+function huntNextX(g) {
+  const h = g.vars.hunt, last = h.n === T.hunt.digs.length;       // the last X is always the right skull, so the one before never is
+  const free = HUNT_SHOTS.filter((id) => id !== h.x && !(id === 'skullR' && (h.n === 0 || h.n === T.hunt.digs.length - 1)));
+  h.x = last ? 'skullR' : free[Math.floor(Math.random() * free.length)];
+  if (last) { g.sfx.play('ready'); g.haptic('light'); }
+}
+function huntDig(g, r) {
+  const v = g.vars, h = v.hunt;
+  if (h.phase !== 'on' || r.id !== h.x) return false;
+  const final = h.n === T.hunt.digs.length, at = INSERTS[r.id], pts = g.addScore(final ? T.hunt.grand : T.hunt.digs[h.n], at, true);
+  h.n++; h.won += pts;
+  g.stat('digs'); g.event('dig'); coins(g, at.x, at.y, 26);
+  if (final) {
+    g.stat('grands'); g.event('grandTreasure');
+    g.sfx.play('jackpot'); g.flash(GOLD, 0.8); g.shake(16); g.lightshow('broadside', 3); g.haptic('heavy');
+    for (let i = 0; i < 10; i++) g.after(i * 0.16, () => coins(g, 80 + Math.random() * 500, 200 + Math.random() * 600, 14));
+    g.message(['GRAND TREASURE', fmt(pts)], 2.4, { blink: true, prio: 9, color: GOLD });
+    huntEnd(g); return true;
+  }
+  g.sfx.play('dig', h.n); g.flash(GOLD, 0.3); g.haptic('medium');
+  g.message(['DIG ' + h.n, fmt(pts)], 1.2, { prio: 7, color: GOLD });
+  if (h.left <= 0) { huntEnd(g); return true; }
+  huntNextX(g);
+  if (h.n === T.hunt.digs.length) g.message(['FINAL TREASURE', 'RIGHT SKULL'], 1.2, { prio: 6, color: GOLD });
+  return true;
+}
+function huntEnd(g) {
+  const h = g.vars.hunt;
+  h.phase = 'end'; h.age = 0; h.x = null;
+  g.ballSaveUntil = Math.max(g.ballSaveUntil, g.time + T.hunt.saveAfter);
+  g.sfx.play('huntEnd'); g.haptic('light');
+  g.message(['TREASURE HUNT', fmt(h.won)], T.hunt.summary, { prio: 7, color: GOLD });
+}
+function huntUpdate(g, dt) {
+  const v = g.vars, h = v.hunt, H = T.hunt, table = g.balls.some(onTable);
+  if (h.phase === 'wait') {
+    if (v.multiball) h.at = g.time + H.afterMb;
+    else if (!g.tilted && table && g.time >= h.at) {
+      huntOpen(g); g.message(['X MARKS THE SPOT'], H.intro, { blink: true, prio: 8, color: GOLD });
+      g.sfx.play('jackpot'); g.flash(GOLD, 0.6); g.haptic('heavy');
+    }
+    return;
+  }
+  if (g.tilted) { v.hunt = null; return; }
+  h.age += dt;
+  if (h.phase === 'end') { if (h.age >= H.summary) v.hunt = null; return; }
+  g.ballSaveUntil = Math.max(g.ballSaveUntil, g.time + 0.5);       // no ball is lost while the hunt is on
+  if (h.phase === 'intro') {
+    if (h.age < H.intro) return;
+    h.phase = 'on'; huntNextX(g);
+    g.message([H.secs + ' SECONDS'], 1.2, { prio: 7, color: RED });
+    return;
+  }
+  if (table && h.left > 0) {
+    const was = Math.ceil(h.left); h.left = Math.max(0, h.left - dt);
+    if (Math.ceil(h.left) < was && was <= H.warn + 1 && h.left > 0) g.sfx.play('tick');
+  }
+  // time is up: a ball already riding to the X may still finish
+  if (h.left <= 0 && !g.balls.some((b) => b.ride && !b.ride.back && b.ride.ramp.id === h.x)) huntEnd(g);
 }
 
 // ---- the left skull: locks, BROADSIDE MULTIBALL, jackpots ----
@@ -584,7 +680,7 @@ function spit(g, b, r, s) {
 }
 function skullBite(g, b) {
   const v = g.vars, at = { x: JAW.x + 50, y: JAW.y + 40 };
-  if (g.practice) return;
+  if (g.practice || huntLive(v)) return;      // during a treasure hunt the ball just rides through
   if (v.multiball) {
     const sup = v.superLit, pts = g.addScore(sup ? v.jackpot * 2 : v.jackpot, at, true);
     v.superLit = false; v.jackpot = Math.min(T.jackpotMax, v.jackpot + T.jackpotStep);
@@ -677,6 +773,10 @@ function drawDynamic(ctx, g, t) {
   const v = g.vars, el = g.el, play = g.state === 'play' || g.state === 'ballEnd', calm = g.reduceFx;
   const slow = 0.45 + 0.35 * Math.sin(t * 4), fast = calm ? 0.6 + 0.25 * Math.sin(t * 4) : Math.sin(t * 12) > -0.2 ? 1 : 0.25;
   const m = lootMult(v.hold);
+  // treasure hunt: the table goes dark, the X's stay bright
+  const h = v.hunt, hunt = huntLive(v);
+  const dim = !h || h.phase === 'wait' ? 0 : h.phase === 'intro' ? Math.min(1, h.age / 0.4) : h.phase === 'on' ? 1 : Math.max(0, 1 - h.age / 0.5);
+  if (dim > 0) { ctx.fillStyle = `rgba(6,3,10,${T.hunt.dark * dim})`; ctx.fillRect(0, 0, W, H); }
   // down boarding targets: a dark gun port with an ember lip covers the painted target
   for (const id of BOARD_IDS) {
     if (!el[id].down) continue;
@@ -715,17 +815,18 @@ function drawDynamic(ctx, g, t) {
   // the skulls' eyes: left = lock / jackpot (green), right = deposit (gold), combo = bone white
   const eye = (side, rgb, a) => EYES[side].forEach(([x, y]) => { glow(ctx, x, y, 34, rgb, a); glow(ctx, x, y, 12, '255,255,235', a * 0.7); });
   const bite = g.balls.some((b) => b.held && !b.held.hole.hidden && b.held.x === JAW.x);
-  if (bite) eye('L', '90,255,150', 1);
+  if (hunt) { if (h.phase === 'on' && h.n === T.hunt.digs.length) eye('R', '255,205,70', fast); }
+  else if (bite) eye('L', '90,255,150', 1);
   else if (v.multiball) eye('L', v.superLit ? '90,255,150' : '255,150,60', fast);
   else if (v.comboLit === 'skullL') eye('L', '255,240,200', fast);
   else if (v.lockLit) eye('L', '90,255,150', 0.35 + 0.25 * Math.sin(t * 5));
-  if (v.comboLit === 'skullR') eye('R', '255,240,200', fast); else if (v.hold > 0) eye('R', '255,205,70', m > 1 ? 0.45 + 0.3 * Math.sin(t * (3 + m * 2)) : 0.25);
+  if (hunt) { /* the eyes belong to the hunt */ } else if (v.comboLit === 'skullR') eye('R', '255,240,200', fast); else if (v.hold > 0) eye('R', '255,205,70', m > 1 ? 0.45 + 0.3 * Math.sin(t * (3 + m * 2)) : 0.25);
   // locks = lit X cards
   XCARDS.forEach(([x, y], i) => glow(ctx, x, y, 22, '90,255,150', v.multiball ? fast * 0.7 : i < v.locks ? 0.75 : i === v.locks && v.lockLit ? slow * 0.6 : 0));
   // treasure map lamps
   MAP.forEach((q) => {
-    const bur = v.buried && v.buried.spot === q.id;
-    glow(ctx, q.x, q.y, 28, bur ? '255,235,120' : '255,215,100', bur ? 0.35 + 0.55 * Math.abs(Math.sin(t * 4)) : v.map[q.id] ? 0.85 : 0);
+    const bur = !hunt && v.buried && v.buried.spot === q.id;
+    glow(ctx, q.x, q.y, 28, bur ? '255,235,120' : '255,215,100', bur ? 0.35 + 0.55 * Math.abs(Math.sin(t * 4)) : h?.phase === 'intro' ? fast : h?.phase === 'wait' ? slow : v.map[q.id] ? 0.85 : 0);
   });
   // cannons
   const cf = v.cannonFlash && g.time - v.cannonFlash.t < 0.5 ? 1 - (g.time - v.cannonFlash.t) / 0.5 : 0;
@@ -737,7 +838,7 @@ function drawDynamic(ctx, g, t) {
   // shot inserts
   const lab = {};
   const ins = (id, a, text) => { const I = INSERTS[id]; glow(ctx, I.x, I.y, 42, I.rgb, a); if (text) lab[id] = text; };
-  if (play) {
+  if (play && !hunt) {
     const rest = railsResting(g);
     const L = v.multiball ? (v.superLit ? 'SUPER' : 'JACKPOT') : v.comboLit === 'skullL' ? 'WAR x' + (v.combo.n + 2) : v.lockLit ? 'LOCK ' + (v.locks + 1) : '';
     const R = v.comboLit === 'skullR' ? 'WAR x' + (v.combo.n + 2) : v.hold > 0 ? (m > 1 ? 'BANK x' + m : 'BANK') : '';
@@ -768,12 +869,28 @@ function drawDynamic(ctx, g, t) {
     if (left > 0) { ring(ctx, I.x, I.y, 36, '0,0,0', 0.55, 8); ctx.strokeStyle = left < 0.3 && Math.sin(t * 16) > 0 ? '#fff' : '#ffcf4a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(I.x, I.y, 36, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
   }
   // buried treasure: a red X on its lamp
-  if (v.buried) {
+  if (v.buried && !hunt) {
     const q = MAP.find((o) => o.id === v.buried.spot); ctx.lineCap = 'round';
     for (const [w, c] of [[9, 'rgba(20,4,0,0.85)'], [5, '#ff3b2a']]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(q.x - 10, q.y - 10); ctx.lineTo(q.x + 10, q.y + 10); ctx.moveTo(q.x + 10, q.y - 10); ctx.lineTo(q.x - 10, q.y + 10); ctx.stroke(); }
   }
+  // treasure hunt: the X on its shot, the clock in the middle of the map
+  if (hunt && play) {
+    const warn = h.left <= T.hunt.warn, final = h.n === T.hunt.digs.length, r = g.builder.ramps.find((q) => q.id === h.x);
+    if (r) {
+      const { ax, ay, bx, by } = r.sensor, x = (ax + bx) / 2, y = (ay + by) / 2, q = T.hunt.size / 2;
+      const k = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * (warn ? T.hunt.blinkWarn : T.hunt.blink)), a = calm ? 0.8 + 0.2 * k : 0.45 + 0.55 * k;
+      ctx.globalCompositeOperation = 'lighter'; glow(ctx, x, y, 74, final ? '255,205,70' : '255,60,40', 0.35 + 0.45 * k); ctx.globalCompositeOperation = 'source-over';
+      ctx.lineCap = 'round';
+      for (const [w, c] of [[20, 'rgba(20,4,0,0.9)'], [13, final ? '#ffd23c' : '#ff3b2a'], [4, final ? '#fff6c8' : '#ffb0a0']]) {
+        ctx.globalAlpha = a; ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x - q, y - q); ctx.lineTo(x + q, y + q); ctx.moveTo(x + q, y - q); ctx.lineTo(x - q, y + q); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    label(ctx, MAP_C.x, MAP_C.y - 24, 'DIG ' + (h.n + 1) + '/' + (T.hunt.digs.length + 1), '#ffe9b0', 16);
+    label(ctx, MAP_C.x, MAP_C.y + 8, String(Math.ceil(h.left)), warn ? (Math.sin(t * 12) > 0 && !calm ? '#fff' : '#ff5a3c') : '#ffd23c', 42);
+  }
   // the hold: loot counter in the middle of the map
-  if (play) {
+  if (play && !hunt) {
     v.holdShow = (v.holdShow || 0) + (v.hold - (v.holdShow || 0)) * 0.18; if (Math.abs(v.hold - v.holdShow) < 60) v.holdShow = v.hold;
     const { x, y } = MAP_C, full = v.hold >= T.lootMax;
     label(ctx, x, y - 24, 'LOOT', '#ffe9b0', 15);
@@ -790,7 +907,7 @@ function drawDynamic(ctx, g, t) {
   const nC = COIN_IDS.filter((id) => el[id].lit).length;
   if (play && nC > 0) { label(ctx, 150, 772, nC + '/6', '#ffe27a', 15); label(ctx, 520, 772, nC + '/6', '#ffe27a', 15); }
   const saveLeft = g.ballSaveUntil - g.time;
-  if (play && saveLeft > 0) label(ctx, CX, 1150 - 20, 'BALL SAVE ' + Math.ceil(saveLeft), '#a8ffc8', 17);
+  if (play && saveLeft > 0) label(ctx, CX, 1150 - 20, hunt ? 'BALL SAVE' : 'BALL SAVE ' + Math.ceil(saveLeft), '#a8ffc8', 17);
   // plunger: a brass rod at the bottom of the shooter lane
   const P = g.table.plunger, py = P.restY + g.plunger.pull * P.maxPull, cx = (LANE_X0 + LANE_X1) / 2;
   ctx.fillStyle = '#3a2a14'; ctx.fillRect(cx - 4, py + 6, 8, Math.max(0, 1096 - py));
@@ -857,6 +974,8 @@ export default {
   hud: {
     multLabel: (m) => 'MULTIPLIER ' + m + 'X',
     multName: 'MULTIPLIER',
+    // the display shows the hunt clock instead of the score
+    idle: (g) => { const h = g.vars.hunt; return h?.phase === 'on' ? { text: `DIG ${h.n + 1}/${T.hunt.digs.length + 1}  ${Math.ceil(h.left)}`, color: h.left <= T.hunt.warn ? '#ff5a3c' : GOLD } : null; },
     ballText: (n) => 'BALL ' + n,
     drawFrame: (c, w, h, assets) => { if (assets.hud) c.drawImage(assets.hud, 0, 0, w, h); else { c.fillStyle = '#1c1008'; c.fillRect(0, 0, w, h); } },
     frame: { w: 704, h: 180, display: [36, 30, 668, 160] },
@@ -874,7 +993,8 @@ export default {
     ['נעילות ו-Broadside Multiball', 'כשהעיניים של הגולגולת השמאלית ירוקות, היא בולעת כדור = נעילה (הראשונה כבר דולקת). כדי להדליק נעילה נוספת: הפילו את 5 מטרות הספינה או עלו ברמפה הימנית, או בקרו פעמיים בגולגולת השמאלית. 3 נעילות = מולטיבול של 3 כדורים. כרטיסי ה-X מתחת לספינה סופרים את הנעילות.'],
     ['Jackpot', 'במולטיבול כל כדור לגולגולת השמאלית = JACKPOT ‏(1,500,000+). כל רמפה או מעבר מוסיפים 250,000. הפלת 5 המטרות מדליקה SUPER JACKPOT (כפול).'],
     ['Skill Shot', 'בשיגור הכדור נעלם במערה הירוקה ויוצא מאחת משלוש יציאות. הסמן הירוק מראה מאיפה. הזיזו אליו את הטבעת האדומה עם הפליפרים לפני שהכדור יוצא = 500,000.'],
-    ['מפת האוצר', '8 אורות, 8 משימות: ' + MAP.map((m) => m.he).join(' · ') + '. השלמת כולן = 2,000,000 והמפה מתחילה מחדש.'],
+    ['מפת האוצר', '8 אורות, 8 משימות: ' + MAP.map((m) => m.he).join(' · ') + '. השלמת כולן = 2,000,000, ונפתח אי המטמון.'],
+    ['אי המטמון (Treasure Hunt)', '45 שניות. X אדום נדלק על רמפה או מעבר: השלימו אותו כדי לחפור, וה-X קופץ למקום אחר. 4 חפירות = 1,000,000 עד 2,500,000. ה-X החמישי זהוב, בגולגולת הימנית: האוצר הגדול, 8,000,000. כדור שנופל חוזר בחינם והשעון מחכה לו. בזמן החיפוש אין נעילות ואין קרב גולגולות. אם המפה הושלמה במולטיבול, החיפוש מתחיל אחריו.'],
     ['המעברים (Passages)', 'תעלות המים בשני הצדדים. הכדור נכנס באחת, נעלם מאחורי הגולגולות ויוצא מהשנייה. 50,000. שני המעברים = ‎+1X.'],
     ['תותחים', 'כדור שנופל ב-outlane כשהנורית שלו דולקת נורה חזרה למשחק. השמאלי טעון בתחילת כל כדור. 6 מטבעות הזהב שבצדדים טוענים את שניהם ונותנים ‎+1X.'],
     ['Multiplier', 'עד 5X: מטבעות הזהב, שני המעברים, וכל 6 רמפות גולגולת. הוא מכפיל את הניקוד הרגיל ואת הבונוס, אבל לא הפקדות וג׳קפוטים.'],
