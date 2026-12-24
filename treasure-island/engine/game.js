@@ -410,20 +410,22 @@ export class Game {
     // ramp assist: a ball already heading at a ramp entrance (within a narrow
     // cone, close to the lip) is bent gently toward the opening's centre, so a
     // shot that is almost right goes in instead of clipping the side rail
-    for (const r of this.builder.ramps) {
-      const A = r.assist; if (!A || r.enabled === false) continue;   // a closed ramp does not pull shots in
-      const c = r.path.pts[0];
-      for (const b of this.balls) {
-        if (!b.free) continue;
-        const dx = c[0] - b.x, dy = c[1] - b.y, d = Math.hypot(dx, dy), sp = Math.hypot(b.vx, b.vy);
-        if (d > A.range || d < 8 || sp < 500 || b.vx * r.dir[0] + b.vy * r.dir[1] <= 0) continue;
-        const cur = Math.atan2(b.vy, b.vx);
+    // (two mouths side by side: only the one the ball is aimed at best pulls it)
+    for (const b of this.balls) {
+      if (!b.free) continue;
+      const sp = Math.hypot(b.vx, b.vy); if (sp < 500) continue;
+      const cur = Math.atan2(b.vy, b.vx); let best = null, off = 9;
+      for (const r of this.builder.ramps) {
+        const A = r.assist; if (!A || r.enabled === false) continue;   // a closed ramp does not pull shots in
+        const c = r.path.pts[0], dx = c[0] - b.x, dy = c[1] - b.y, d = Math.hypot(dx, dy);
+        if (d > A.range || d < 8 || b.vx * r.dir[0] + b.vy * r.dir[1] <= 0) continue;
         let diff = Math.atan2(dy, dx) - cur;
         diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-        if (Math.abs(diff) > A.cone) continue;
-        const a = cur + Math.sign(diff) * Math.min(Math.abs(diff), A.rate * dt);
-        b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp;
+        if (Math.abs(diff) <= A.cone && Math.abs(diff) < Math.abs(off)) { best = A; off = diff; }
       }
+      if (!best) continue;
+      const a = cur + Math.sign(off) * Math.min(Math.abs(off), best.rate * dt);
+      b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp;
     }
 
     // physics (hit-stop freezes the balls for a few frames)
@@ -455,8 +457,8 @@ export class Game {
           b.px = b.x - b.vx / 720; b.py = b.y - b.vy / 720; b.safeX = b.x; b.safeY = b.y;
         } else if (rd.s >= r.path.length) {
           b.ride = null; b.z = 0;
-          const sp = r.exitSpeed;
-          b.vx = p.dx * sp; b.vy = p.dy * sp; b.px = b.x; b.py = b.y; b.safeX = b.x; b.safeY = b.y;
+          const sp = r.exitSpeed, e = r.exitDir || [p.dx, p.dy];   // exitDir: a fixed way out instead of the path's own
+          b.vx = e[0] * sp; b.vy = e[1] * sp; b.px = b.x; b.py = b.y; b.safeX = b.x; b.safeY = b.y;
           R.rampComplete?.(this, r, b);
           this.event('ramp:' + r.id, r);
         }

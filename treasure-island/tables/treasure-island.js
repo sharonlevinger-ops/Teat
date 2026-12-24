@@ -35,7 +35,7 @@ const T = {
   tiers: [[500_000, 3], [250_000, 2], [0, 1]],   // hold size -> deposit multiplier
   // BURIED TREASURE (new)
   buryShare: 0.5, buryMax: 500_000, buryMin: 20_000,
-  potKick: 1000,              // speed a pot throws the ball at
+  potKick: 1100,              // speed a pot throws the ball at
   potSteer: 1,                // 0..1: how far a throw aimed between the flippers is turned toward the nearer one
   // treasure map (new)
   mapPots: 20, mapPts: 2_000_000,
@@ -118,22 +118,22 @@ function build(b) {
   // ---- side rails, outer walls and the brass apron ----
   b.wall([[84, 545], [116, 566], [130, 600], [128, 628]], N);
   b.wall([[97, 730], [92, 752], [70, 788], [42, 808], [42, 986], [215, 1108], [215, 1130]], N);
-  b.wall([[612, 588], [598, 612], [570, 636], [566, 648]], N);
+  b.wall([[612, 588], [602, 606], [574, 634], [566, 648]], N);
   b.wall([[588, 744], [596, 766], [606, 790], [621, 808], [621, 986], [448, 1108], [448, 1130]], N);
   for (const [id, [p, q]] of Object.entries(COINS)) b.target(id, p[0], p[1], q[0], q[1]);
   for (const [p, q] of [['cL1', 'cL2'], ['cL2', 'cL3'], ['cR1', 'cR2'], ['cR2', 'cR3']]) b.wall([COINS[p][1], COINS[q][0]], N);
 
   // ---- inlane / outlane separators, guides onto the flippers ----
   const s = Math.sin(FLIP_REST), c = Math.cos(FLIP_REST);
-  b.wall([[90, 856], [88, 936], [FLIP_X.L + s * 13, FLIP_Y - c * 13]], { style: 'none', e: 0.2, f: 0.005, metal: true });
+  b.wall([[84, 856], [84, 936], [FLIP_X.L + s * 13, FLIP_Y - c * 13]], { style: 'none', e: 0.2, f: 0.005, metal: true });
   b.wall([[573, 856], [575, 936], [FLIP_X.R - s * 13, FLIP_Y - c * 13]], { style: 'none', e: 0.2, f: 0.005, metal: true });
-  b.post('postL', 90, 854, 5); b.post('postR', 573, 854, 5);
+  b.post('postL', 84, 854, 5); b.post('postR', 573, 854, 5);
 
   const fl = { len: 101, r0: 13, r1: 8.5, rest: FLIP_REST, up: -0.46, upSpeed: 27, downSpeed: 19, e: 0.4, aim: [0.9, 1.95] };
   b.flipper('flipL', Object.assign({ x: FLIP_X.L, y: FLIP_Y, side: 'L' }, fl));
   b.flipper('flipR', Object.assign({ x: FLIP_X.R, y: FLIP_Y, side: 'R' }, fl));
-  b.sling('slingL', [158, 818], [206, 938], [140, 916], 420);
-  b.sling('slingR', [505, 818], [457, 938], [523, 916], 420);
+  b.sling('slingL', [158, 818], [206, 938], [140, 916], 600);
+  b.sling('slingR', [505, 818], [457, 938], [523, 916], 600);
 
   // ---- mouths ----
   // left passage | post | left skull ramp
@@ -143,8 +143,8 @@ function build(b) {
   b.wall([[212, 490], [222, 446], [294, 436]], { style: 'none', e: 0.35 });
   b.wall([[432, 470], [440, 462], [486, 474], [487, 542]], { style: 'none', e: 0.35 });
   // right skull ramp | post | right passage
-  b.wall([[487, 542], [502, 502], [566, 526], [549, 574], [560, 576], [578, 530], [626, 552], [612, 588]], N);
-  b.post(null, 487, 542, 6, { e: 0.35 }); b.post(null, 555, 578, 6, { e: 0.35 });
+  b.wall([[487, 542], [502, 502], [566, 526], [549, 570], [556, 571], [576, 530], [626, 552], [612, 588]], N);
+  b.post(null, 487, 542, 6, { e: 0.35 }); b.post(null, 552, 573, 4, { e: 0.35 });
 
   // ---- targets and toys ----
   for (const [id, [x, y, r]] of Object.entries(POTS)) b.bumper(id, x, y, r, T.potKick);
@@ -162,7 +162,8 @@ function build(b) {
   ramp('skullL', { lip: { x: 178, y: 506, axis: [-0.32, -0.95], width: 62 }, assist, path: SKULL_L, climb: 0.25, minSpeed: 900, speed: 2100 });
   ramp('skullR', { lip: { x: 518, y: 562, axis: [0.34, -0.94], width: 62 }, assist, path: SKULL_R, climb: 0.25, minSpeed: 900, speed: 2100 });
   ramp('laneL', { lip: { x: 110, y: 520, axis: [-0.36, -0.93], width: 50 }, assist: lassist, path: LANE_L, tunnel: [5, 13], climb: 0.3, height: 0.2, minSpeed: 820, speed: 2300, exitSpeed: 420 });
-  ramp('laneR', { lip: { x: 588, y: 572, axis: [0.48, -0.88], width: 50 }, assist: lassist, path: LANE_R, tunnel: [6, 14], climb: 0.3, height: 0.2, minSpeed: 820, speed: 2300, exitSpeed: 420 });
+  // drops straight down, so the ball comes to the left flipper (any other way out falls between the flippers)
+  ramp('laneR', { lip: { x: 584, y: 576, axis: [0.5, -0.866], width: 60 }, entryCone: 0.7, assist: { range: 240, cone: 0.3, rate: 3 }, path: LANE_R, tunnel: [6, 14], climb: 0.3, height: 0.2, minSpeed: 820, speed: 2300, exitSpeed: 250, exitDir: [0, 1] });
   ramp('launch', { entryCone: 0, lip: { x: 666, y: 760, axis: [0, -1], width: 36 }, path: LAUNCH, tunnel: [8, 99], climb: 0.5, height: 0.2, minSpeed: 700, speed: 2200, exitSpeed: 10, silent: true });
 
   // ---- lane roll-overs, cannons (kickbacks) and drains ----
@@ -777,7 +778,7 @@ function drawDynamic(ctx, g, t) {
     const { x, y } = MAP_C, full = v.hold >= T.lootMax;
     label(ctx, x, y - 24, 'LOOT', '#ffe9b0', 15);
     label(ctx, x, y, fmt(Math.round(v.holdShow / 100) * 100), full && Math.sin(t * 10) > 0 ? '#fff' : m === 3 ? '#ff9a4a' : m === 2 ? '#ffd23c' : '#fff1c8', 25);
-    label(ctx, x, y + 25, 'DEPOSIT x' + m, m > 1 ? '#ffd23c' : '#d8c090', 15);
+    label(ctx, x, y + 41, 'DEPOSIT x' + m, m > 1 ? '#ffd23c' : '#d8c090', 15);
   }
   // skill shot: green marker = where the ball comes out, red light = the player's pick
   const sk = v.skill;

@@ -120,13 +120,13 @@ const PORT = +process.env.PORT || 8799, PATCH = JSON.parse(process.env.PATCH || 
         inp.left = L; inp.right = R;
         if (g.ballInLane()) { charge += dt; inp.plunger = charge < 0.5 + Math.random() * 0.6; if (!inp.plunger) charge = 0; } else { inp.plunger = false; charge = 0; }
         step();
-        for (const bb of g.balls) { if (bb.ride) bb.__last = 'ramp exit'; if (bb.__pt && bb.y > 1000) { react.push(g.time - bb.__pt); bb.__pt = null; } }
+        for (const bb of g.balls) { if (bb.ride) bb.__last = 'exit ' + bb.ride.ramp.id + (bb.ride.back ? ' back' : ''); if (bb.__pt && bb.y > 1000) { react.push(g.time - bb.__pt); bb.__pt = null; } }
         // stuck watch: a free ball (not cradled on a raised flipper) that hardly moves for 4 s
         for (const ball of g.balls) {
           if (!ball.free || ball.held || ball.ride || (ball.y > 940 && (inp.left || inp.right)) || g.ballInLane()) { still.delete(ball); continue; }
           const s0 = still.get(ball);
           if (!s0 || Math.hypot(ball.x - s0.x, ball.y - s0.y) > 12) still.set(ball, { x: ball.x, y: ball.y, t: g.time });
-          else if (g.time - s0.t > 4 && !s0.rep) { s0.rep = true; stuckList.push([Math.round(ball.x), Math.round(ball.y)]); }
+          else if (g.time - s0.t > 4 && !s0.rep) { s0.rep = true; stuckList.push([Math.round(ball.x), Math.round(ball.y), 'balls ' + g.balls.length, inp.left || inp.right ? 'flipper up' : '']); }
         }
       }
       ballSecs.push(g.time - ballStart);
