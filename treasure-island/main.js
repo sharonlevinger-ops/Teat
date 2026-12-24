@@ -247,7 +247,7 @@ tap($('tableList'), (e) => {
   goTable(t.id);
 });
 
-// --- first-hit explanations + mission toasts -------------------------------------------
+// --- mission / daily challenge toasts -------------------------------------------
 let exQueue = [], exBusy = false;
 function showExplain(ex) { exQueue.push(ex); if (!exBusy) nextExplain(); }
 function nextExplain() {
@@ -258,11 +258,6 @@ function nextExplain() {
   el.classList.toggle('mission', !!ex.mission); el.classList.add('show');
   setTimeout(() => { el.classList.remove('show'); setTimeout(nextExplain, 250); }, ex.mission ? 2400 : 2600);
 }
-game.onTouch = (el) => {
-  if (game.practice) return;
-  const ex = table.explainFor?.(el);
-  if (ex && progress.firstTime(ex.key)) showExplain(ex);
-};
 progress.onMission = (m) => { sfx.play('ready'); showExplain({ title: '🏅 משימה הושלמה', text: m.text, mission: true }); };
 progress.onLevel = (lv) => showExplain({ title: '🌟 כל המשימות הושלמו!', text: 'רמה ' + (lv + 1) + ': אותן משימות, יעדים גבוהים יותר', mission: true });
 progress.onDaily = (d, streak) => { sfx.play('mult'); showExplain({ title: '🗓 אתגר היום הושלם!', text: d.text + (streak > 1 ? ' · 🔥 רצף ' + streak + ' ימים' : ''), mission: true }); };
@@ -274,7 +269,7 @@ game.onEvent = (name) => {
   }
   progress.event(name);
 };
-tap($('btnExplainReset'), () => { progress.resetExplain(); coachStart(); $('btnExplainReset').textContent = '✓ ההסברים יוצגו שוב במשחק'; setTimeout(() => { $('btnExplainReset').textContent = '💡 הצג הסברים שוב'; }, 2000); });
+tap($('btnExplainReset'), () => { coachStart(); $('btnExplainReset').textContent = '✓ הרמז יוצג בשיגור הבא'; setTimeout(() => { $('btnExplainReset').textContent = '💡 הצג שוב את רמז השיגור'; }, 2000); });
 
 // --- first game: a hint beside LAUNCH until the first ball is launched ---------------------
 let coachOn = false, coachKey = '';

@@ -22,6 +22,10 @@ const { chromium, devices } = require('playwright'); const { spawn } = require('
   await p.click('#btnStart'); await nap(700);
   ok('first game: launch hint', await coach() === 'go'); await shot('2launch');
   await mid(); await nap(300); ok('ball in play: no hints on the table, remembered', await coach() === '' && await G(() => localStorage.getItem('pb-coach')) === '1' && !(await p.textContent('#stage')).includes('פליפר')); await shot('3play');
+  // first hits on every kind of element: no explanation line; a finished mission still shows its line
+  await G(() => { const g = __pinball.game; for (const k of ['potL', 'skullL', 'laneL', 'slingL', 'chest']) if (g.el[k]) g.onTouch?.(Object.assign(Object.create(g.el[k]), { id: k })); }); await nap(150);
+  ok('first hits: no explanation line', await G(() => !document.querySelector('#explain').classList.contains('show') && !__pinball.game.onTouch));
+  await G(() => __pinball.progress.onMission({ text: 'בדיקה' })); await nap(150); ok('finished mission: its line still shows', await G(() => document.querySelector('#explain').classList.contains('show')));
   await mid(); await G(() => { __pinball.game.score = 4200000; }); await p.click('#btnPause'); await sizes('pause'); await shot('4pause');
   await p.click('#btnRestart'); ok('restart asks first', await G(() => __pinball.game.score >= 4200000 && document.querySelector('#btnRestart').classList.contains('confirm'))); await shot('5confirm');
   await nap(3700); ok('the question goes away by itself', !await G(() => document.querySelector('#btnRestart').classList.contains('confirm')));
