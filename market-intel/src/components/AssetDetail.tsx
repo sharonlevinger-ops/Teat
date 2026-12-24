@@ -28,6 +28,7 @@ import { QuickCompareModal } from "./QuickCompareModal";
 import { ScenariosPanel } from "./ScenariosPanel";
 import { SourceHealthBar } from "./SourceHealthBar";
 import { TechnicalsPanel } from "./TechnicalsPanel";
+import { Term } from "./Term";
 import { ThresholdAlertsPanel } from "./ThresholdAlertsPanel";
 import { Card, Delta, OriginNote, Segmented, Skeleton, TickPrice } from "./ui";
 import { YoutubePanel } from "./YoutubePanel";
@@ -181,10 +182,10 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
             )}
             <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
               <span className="flex items-center gap-1">
-                <span className="h-0 w-4 border-t border-dashed border-emerald-400" /> רצפה: אזור שבו קונים נכנסו בעבר
+                <span className="h-0 w-4 border-t border-dashed border-emerald-400" /> <Term id="floor">רצפה</Term>: אזור שבו קונים נכנסו בעבר
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-0 w-4 border-t border-dashed border-rose-400" /> תקרה: אזור שבו מוכרים נכנסו בעבר
+                <span className="h-0 w-4 border-t border-dashed border-rose-400" /> <Term id="ceiling">תקרה</Term>: אזור שבו מוכרים נכנסו בעבר
               </span>
             </div>
             <ChartAlertBar data={data} price={price} />

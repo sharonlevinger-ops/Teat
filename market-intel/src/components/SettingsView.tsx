@@ -23,6 +23,7 @@ import {
 } from "@/lib/sync";
 import { APP_VERSION } from "@/lib/version";
 import { CalendarSubscribe } from "./CalendarSubscribe";
+import { GlossarySection } from "./GlossarySection";
 import { MyAlertsSection } from "./MyAlertsSection";
 import { Card, SectionTitle } from "./ui";
 
@@ -39,6 +40,7 @@ export function SettingsView() {
           <h2 className="mb-1.5 text-sm font-semibold">דוחות כספיים ביומן של האייפון</h2>
           <CalendarSubscribe />
         </section>
+        <GlossarySection />
         <BackupSection />
         <UsageSection />
         <DataSection />

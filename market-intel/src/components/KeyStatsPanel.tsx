@@ -4,8 +4,9 @@ import { Info } from "lucide-react";
 import type { AssetIntelPayload } from "@/types/assetIntel";
 import { formatCompact, formatDateHe, formatNumber, formatPct, formatPrice } from "@/lib/format";
 import { Card, SectionTitle } from "./ui";
+import { Term } from "./Term";
 
-function Row({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Row({ label, value, hint }: { label: React.ReactNode; value: string; hint?: string }) {
   return (
     <div className="flex items-start justify-between gap-3 py-2">
       <div>
@@ -33,14 +34,14 @@ export function KeyStatsPanel({ data }: { data: AssetIntelPayload }) {
         {p.sector} · {p.industry}
       </p>
       <div className="mt-3 divide-y divide-line">
-        {p.market_cap !== null ? <Row label="שווי שוק" value={formatCompact(p.market_cap)} hint="מחיר × כמות היחידות שבמחזור" /> : null}
+        {p.market_cap !== null ? <Row label={<Term id="market_cap">שווי שוק</Term>} value={formatCompact(p.market_cap)} hint="מחיר × כמות היחידות שבמחזור" /> : null}
 
         {o ? (
           <>
             {o.market_cap_rank ? <Row label="דירוג לפי שווי" value={`#${o.market_cap_rank}`} /> : null}
             <Row label="מחזור מסחר ב-24 שעות" value={formatCompact(o.volume_24h)} />
-            <Row label="היצע במחזור" value={formatNumber(o.circulating_supply, 0)} hint="כמה מטבעות קיימים וזמינים למסחר כרגע" />
-            <Row label="היצע מקסימלי" value={o.max_supply ? formatNumber(o.max_supply, 0) : "ללא תקרה"} hint="כמה מטבעות יהיו בסוף. בלי תקרה, יכולה להיות הדפסה נוספת" />
+            <Row label={<Term id="supply">היצע במחזור</Term>} value={formatNumber(o.circulating_supply, 0)} hint="כמה מטבעות קיימים וזמינים למסחר כרגע" />
+            <Row label={<Term id="supply">היצע מקסימלי</Term>} value={o.max_supply ? formatNumber(o.max_supply, 0) : "ללא תקרה"} hint="כמה מטבעות יהיו בסוף. בלי תקרה, יכולה להיות הדפסה נוספת" />
             <Row label="שווי מלא (FDV)" value={formatCompact(o.fdv)} hint="השווי אם כל המטבעות העתידיים כבר היו במחזור" />
             {o.fdv && p.market_cap ? (
               <Row
@@ -55,17 +56,17 @@ export function KeyStatsPanel({ data }: { data: AssetIntelPayload }) {
 
         {f ? (
           <>
-            <Row label="מכפיל רווח (P/E)" value={formatNumber(v.pe_trailing, 1)} hint="כמה שנות רווח משלמים על המניה. גבוה = ציפיות גבוהות" />
-            <Row label="מכפיל מכירות (P/S)" value={formatNumber(v.ps_ratio, 1)} />
-            {v.peg_ratio !== null ? <Row label="מכפיל צמיחה (PEG)" value={formatNumber(v.peg_ratio, 2)} hint="מתחת ל-1 נחשב זול ביחס לצמיחה" /> : null}
+            <Row label={<Term id="pe">מכפיל רווח (P/E)</Term>} value={formatNumber(v.pe_trailing, 1)} hint="כמה שנות רווח משלמים על המניה. גבוה = ציפיות גבוהות" />
+            <Row label={<Term id="ps">מכפיל מכירות (P/S)</Term>} value={formatNumber(v.ps_ratio, 1)} />
+            {v.peg_ratio !== null ? <Row label={<Term id="peg">מכפיל צמיחה (PEG)</Term>} value={formatNumber(v.peg_ratio, 2)} hint="מתחת ל-1 נחשב זול ביחס לצמיחה" /> : null}
             <Row label="צמיחה בהכנסות (שנתי)" value={formatPct(f.revenue_growth_yoy_pct, 1)} />
             <Row label="שולי רווח נקי" value={formatPct(f.net_margin_pct, 1)} />
             <Row label="טווח 52 שבועות" value={`${formatPrice(f.week52_low)} – ${formatPrice(f.week52_high)}`} />
-            {f.beta !== null ? <Row label="בטא" value={formatNumber(f.beta, 2)} hint="מעל 1 = זז חזק יותר מהשוק" /> : null}
+            {f.beta !== null ? <Row label={<Term id="beta">בטא</Term>} value={formatNumber(f.beta, 2)} hint="מעל 1 = זז חזק יותר מהשוק" /> : null}
             {s.analyst_target_mean !== null ? (
               <Row label="יעד אנליסטים (ממוצע)" value={`${formatPrice(s.analyst_target_mean)} (${formatPct(s.upside_potential_pct, 0)})`} hint="תחזית של אנליסטים, לא ודאות" />
             ) : null}
-            {s.next_earnings_date ? <Row label="הדוח הבא" value={formatDateHe(s.next_earnings_date)} /> : null}
+            {s.next_earnings_date ? <Row label={<Term id="earnings">הדוח הבא</Term>} value={formatDateHe(s.next_earnings_date)} /> : null}
           </>
         ) : null}
 

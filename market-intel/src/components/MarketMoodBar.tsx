@@ -6,6 +6,7 @@ import { SPX_PROXY, useLiveMarket } from "@/hooks/useLiveMarket";
 import { useMarketMood } from "@/hooks/useMoveExplain";
 import { MACRO_EXPLAIN_HE, MACRO_TITLE_HE, israelTime, recentEvent, upcomingEvent } from "@/lib/macroEvents";
 import { Delta } from "./ui";
+import { Term } from "./Term";
 
 const SESSION_SHORT = { PRE: "לפני פתיחה", REGULAR: "השוק פתוח", POST: "אחרי סגירה", CLOSED: "השוק סגור" } as const;
 
@@ -48,13 +49,13 @@ export function MarketMoodBar({ list }: { list: WatchlistEntry[] }) {
         ) : null}
         {mood?.fear_greed ? (
           <span>
-            · מצב רוח: {mood.fear_greed.label} ({mood.fear_greed.value})
+            · <Term id="fear_greed">מצב רוח</Term>: {mood.fear_greed.label} ({mood.fear_greed.value})
           </span>
         ) : null}
       </p>
       <p className="flex flex-wrap items-center gap-x-1.5 leading-relaxed">
         <LineChart className="size-4 shrink-0 text-accent" aria-hidden />
-        <span>מניות: S&amp;P 500</span>
+        <span>מניות: <Term id="sp500">S&amp;P 500</Term></span>
         {spx !== null ? <Delta value={spx} /> : <span className="text-muted">—</span>}
         <span className="text-muted">· {SESSION_SHORT[session]}</span>
       </p>

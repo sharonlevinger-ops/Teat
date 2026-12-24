@@ -15,6 +15,8 @@ import { getMorningPulse } from "./pulse";
 import { DEFAULT_PUSH_PREFS, pushConfigured, sendPush, type PushMessage, type PushRecord } from "./push";
 import { REFRESH_TZ, currentSlotId } from "./schedule";
 import { usMarketSession } from "./marketSession";
+import { MACRO_TITLE_HE, recentEvent } from "./macroEvents";
+import { eveningBody, explainMove } from "./moveExplain";
 import { formatPrice } from "./format";
 import { STORAGE_KEYS } from "./storageKeys";
 import { isoDate, zonedParts } from "./timeZones";
@@ -427,6 +429,77 @@ async function weeklyReview(): Promise<number> {
   return sent;
 }
 
+/* ----------------------------- Evening summary (after the US close) ----------------------------- */
+
+const nyDateIso = () => isoDate(zonedParts(new Date(), "America/New_York"));
+
+async function eveningSummary(): Promise<number> {
+  const users = await loadUsers("evening");
+  const date = nyDateIso();
+  const todo = users.filter((u) => u.push.sent?.evening !== date);
+  if (!todo.length) return 0;
+  const ev = recentEvent();
+  const event = ev ? { title: MACRO_TITLE_HE[ev.event.kind], when: ev.when } : null;
+  let sent = 0;
+  for (const u of todo) {
+    const list = watchlistOf(u.backup);
+    const coins = list.filter((e) => e.asset_type === "crypto");
+    const stocks = new Map<string, string>(); // ticker → name
+    for (const e of list) {
+      if (e.asset_type === "equity") stocks.set(e.ticker, e.name);
+      if (e.asset_type === "sector") SECTORS.find((s) => s.id === e.ticker)?.constituents.forEach((c) => stocks.has(c) || stocks.set(c, getAssetMeta(c)?.name_he ?? c));
+    }
+    const [eq, cr, earnings] = await Promise.all([
+      getEquityQuotes([...stocks.keys(), "SPY"]),
+      coins.length
+        ? getCryptoSnapshot(
+            coins.map((e) => {
+              const m = resolveMeta(e.ticker, "crypto", e.coingecko_id);
+              return { ticker: e.ticker, coingecko_id: m.coingecko_id, binance_symbol: m.binance_symbol };
+            }),
+          ).catch(() => ({ items: [] }))
+        : Promise.resolve({ items: [] }),
+      getEarningsMany([...stocks.keys()]).catch(() => []),
+    ]);
+    const q = new Map(eq.quotes.filter((x) => !x.is_stale && typeof x.change_24h_pct === "number").map((x) => [x.ticker, x.change_24h_pct as number]));
+    const c = new Map(cr.items.filter((x) => typeof x.change_24h_pct === "number").map((x) => [x.ticker, x.change_24h_pct as number]));
+    const spx = q.get("SPY") ?? null;
+    const btc = c.get("BTC") ?? null;
+    const yesterday = new Date(Date.parse(`${date}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10);
+    const movers: Array<{ name: string; change: number; reason: string | null }> = [];
+    for (const [t, name] of stocks) {
+      const ch = q.get(t);
+      if (ch === undefined) continue;
+      const sec = SECTORS.find((s) => s.constituents.includes(t));
+      const others = sec ? sec.constituents.filter((x) => x !== t).map((x) => q.get(x)).filter((x): x is number => x !== undefined) : [];
+      const er = earnings.find((e) => e.ticker === t);
+      const ew = er?.applicable ? (er.next_date === date || er.last_report?.date === date ? "today" : er.last_report?.date === yesterday ? "yesterday" : null) : null;
+      const ex = explainMove({
+        type: "equity",
+        change: ch,
+        usualPct: null,
+        ref: { label: "S&P 500", change: spx },
+        beta: null,
+        sector: sec && others.length >= 2 ? { name: sec.name_he, avg: others.reduce((a, b) => a + b, 0) / others.length } : null,
+        earnings: ew,
+        event,
+      });
+      movers.push({ name, change: ch, reason: ex && ex.reasons.some((r) => r.kind !== "size") ? ex.summary : null });
+    }
+    for (const e of coins) {
+      const ch = c.get(e.ticker);
+      if (ch === undefined) continue;
+      const ex = explainMove({ type: "crypto", change: ch, usualPct: null, ref: e.ticker === "BTC" ? { label: "S&P 500", change: spx } : { label: "ביטקוין", change: btc }, beta: null, event });
+      movers.push({ name: e.name, change: ch, reason: ex && ex.reasons.some((r) => r.kind !== "size") ? ex.summary : null });
+    }
+    const up = coins.filter((e) => (c.get(e.ticker) ?? 0) > 0).length;
+    const body = eveningBody(movers, { up, total: coins.filter((e) => c.has(e.ticker)).length }, spx);
+    if (await sendPush(u.uid, u.push, { title: "סיכום היום", body, url: "/", tag: "evening" })) sent++;
+    await markSent(u, "evening", date);
+  }
+  return sent;
+}
+
 /**
  * Hourly trigger. Acts only inside Israel local-time windows, so one delayed or skipped scheduler run
  * does not lose the day; the per-user "sent today" guard prevents duplicates within a window.
@@ -435,7 +508,7 @@ async function weeklyReview(): Promise<number> {
 export const MORNING_HOURS = [8, 9, 10];
 export const WEEKLY_HOURS = [17, 18, 19];
 
-export async function runHourly(force?: "morning" | "earnings" | "journal" | "weekly"): Promise<Record<string, number | string>> {
+export async function runHourly(force?: "morning" | "earnings" | "journal" | "weekly" | "evening"): Promise<Record<string, number | string>> {
   if (!pushConfigured()) return { skipped: "push not configured" };
   const t = nowIsrael();
   const out: Record<string, number | string> = { local_hour: t.hour, weekday: t.weekday };
@@ -444,5 +517,7 @@ export async function runHourly(force?: "morning" | "earnings" | "journal" | "we
   if (force === "earnings" || (!force && morning)) out.earnings = await earningsTomorrow();
   if (force === "journal" || (!force && morning)) out.journal = await journalDue();
   if (force === "weekly" || (!force && t.weekday === 5 && WEEKLY_HOURS.includes(t.hour))) out.weekly = await weeklyReview();
+  // First hourly run after the US close (16:00 New York = about 23:00 Israel), on trading days only.
+  if (force === "evening" || (!force && usMarketSession() === "POST")) out.evening = await eveningSummary();
   return out;
 }
