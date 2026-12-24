@@ -75,7 +75,8 @@ export class Sfx {
       this._applyGains(true);
       this._decodeClips();
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    // iOS Safari leaves the context 'interrupted' (not 'suspended') after another app played audio
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
     // iOS: play a silent buffer inside the gesture
     const s = this.ctx.createBufferSource(); s.buffer = this.ctx.createBuffer(1, 1, 22050); s.connect(this.master); s.start(0);
   }

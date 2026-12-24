@@ -229,6 +229,11 @@ const rules = {
       if (k !== v.spin.last) { v.spin.last = k; g.sfx.play('spin', 0.7); }
     }
     if (v.spin && g.time > v.spin.t0 + SPIN_SECS + SPIN_SHOW) v.spin = null;
+    // a pending big mode starts once a ball is in open play (not in the shooter lane, not held)
+    if ((v.odPending || v.takeoverPending) && g.state === 'play' && !g.tilted && !v.multiball && !v.takeover && g.time > (v.modeAt || 0)) {
+      const lane = g.table.plunger.x0, live = g.balls.some((b) => b.free && !b.held && !b.ride && b.x < lane);
+      if (live) { if (v.odPending) startOverdrive(g, g.balls[0]); else if (!g.practice) startTakeover(g); }
+    }
     // a ball balanced on top of a lane guide tube slides off it (toward the nearer lane centre)
     for (const b of g.balls) {
       if (!b.free || b.y > 195 || b.y < 170 || Math.abs(b.vx) > 40 || Math.abs(b.vy) > 40) continue;
@@ -284,7 +289,7 @@ const rules = {
         // rattles up here; rapid repeat pops past the 6th score less
         v.popT = (v.popT || []).filter((t) => g.time - t < 3); v.popT.push(g.time);
         const n = v.popT.length;
-        S.pops++; g.addScore(n > 6 ? 500 : 3000);
+        if (!g.tilted) { S.pops++; g.addScore(n > 6 ? 500 : 3000); }
         const sp = Math.hypot(ball.vx, ball.vy) || 1;
         // (the magenta one sits right above the HACK console: its kick stays as it is)
         if (el.id !== 'magenta') {
@@ -295,7 +300,7 @@ const rules = {
         const k = n > 6 ? 0.6 : n > 3 ? 0.8 : 1;
         ball.vx = dx / m * sp * k; ball.vy = dy / m * sp * k;
         }
-        reactorChain(g, el.id, ball);
+        if (!g.tilted) reactorChain(g, el.id, ball);
         break;
       }
       case 'barrier':
@@ -309,7 +314,7 @@ const rules = {
         break;
       case 'sling': g.addScore(1010); break;
       case 'target':
-        if (SIGNS[el.id]) signHit(g, el, ball);
+        if (SIGNS[el.id] && !g.tilted) signHit(g, el, ball);
         break;
       case 'drop':
         if (DROPS[el.id]) dropHit(g, el, ball);
@@ -323,6 +328,7 @@ const rules = {
 
   rollover(g, s, b) {
     const v = g.vars;
+    if (g.tilted) return;
     if (TOP_LANES[s.id]) return laneHit(g, s, b);
     if (s.id === 'hovercar') return carHit(g, b);
     if (s.id === 'hub') return hubRoll(g, b);
@@ -337,6 +343,7 @@ const rules = {
     const v = g.vars;
     if (hole.id === 'drainL' || hole.id === 'drainR') { g.drain(b); return true; }
     if (hole.id !== 'vault') return false;
+    if (g.tilted) { g.holdBall(b, hole, 0.7, ejectFromVault); return true; }   // TILT: the vault just throws the ball back
     g.sfx.play('lock'); g.shake(6); g.hitStop(0.06); g.haptic('medium');
     v.cx.vaultT = g.time; tourMark(g, 'vault', b);
     if (v.chase && v.chase.bank > 0) cashOutChase(g, b);
@@ -383,7 +390,7 @@ const rules = {
         const p = r.id === 'launch' ? 0.5 + Math.random() * 1.3 : 0.5 + Math.random() * 0.4;
         b.vx = -(120 + p * 380 + Math.random() * 40); b.vy = 140;
       }
-      if (r.id === 'launch') return;
+      if (r.id === 'launch' || g.tilted) return;
       v.stats.ramps++; g.stat('ramps');
       g.addScore(50000, b); g.sfx.play('rampDone');
       g.message(['UNDERPASS', '50,000'], 1.3, { prio: 2 });
@@ -394,6 +401,7 @@ const rules = {
       return;
     }
     if (v.skill) v.skill = null;
+    if (g.tilted) return;
     v.stats.ramps++; g.stat('ramps'); v.rampCount++;
     if (!v.reactorLit && !v.spin && !v.multiball) {
       v.reactorLit = true;
@@ -446,6 +454,7 @@ const rules = {
     // saved timestamps belong to the old game clock (the resumed game starts again at 0)
     if (v.spin) { if (!v.spin.done) v.reactorLit = true; v.spin = null; }   // an unfinished spin is lit again, not lost
     if (v.dropReset) v.dropReset = 1.2;                                        // a downed HACK bank comes back up as usual
+    if (v.modeAt) v.modeAt = 1.5;                                              // a pending OVERDRIVE / TAKEOVER waits as usual
   },
 
   multiballEnd(g) {
@@ -456,10 +465,11 @@ const rules = {
     g.message([wasOD ? 'OVERDRIVE' : 'BLACKOUT MULTIBALL', 'OVER'], 1.8, { prio: 4 });
     if (wasOD) { v.districts = {}; g.message(['CITY GRID', 'RESET'], 1.6, { prio: 3 }); }
     // both big modes done this game -> SKYLINE TAKEOVER (wizard mode) with the remaining ball
-    if (v.got.blackout && v.got.overdrive && !v.takeoverDone && !g.practice) {
-      v.takeoverDone = true;
-      g.after(1.6, () => { if (g.state === 'play' && g.balls.length && !g.tilted) startTakeover(g); });
-    }
+    // the 8th district was lit during BLACKOUT: OVERDRIVE starts as soon as the multiball is over
+    if (!wasOD && DISTRICTS.every((d) => v.districts[d])) { v.odPending = true; v.modeAt = g.time + 1.8; }
+    // both big modes done this game -> SKYLINE TAKEOVER (wizard mode). Marked done only once it
+    // really starts: if no ball is left now, it starts with the next ball.
+    else if (v.got.blackout && v.got.overdrive && !v.takeoverDone && !g.practice) { v.takeoverPending = true; v.modeAt = g.time + 1.6; }
   },
 
   // end-of-ball "Night Shift" bonus (the engine multiplies the sum by the multiplier)
@@ -470,7 +480,7 @@ const rules = {
       { label: 'N-E-O Lanes', n: s.lanes, value: s.lanes * 8000 },
       { label: 'Neon Signs', n: s.signs, value: s.signs * 12000 },
       { label: 'Hack Targets', n: s.drops, value: s.drops * 10000 },
-      { label: 'Hover Car', n: s.cars, value: s.cars * 15000 },
+      { label: 'Hover Car', n: s.cars, value: s.cars * 5000 },
       { label: 'Reactors', n: s.pops, value: s.pops * 1000 },
     ].filter((i) => i.value > 0);
   },
@@ -573,6 +583,8 @@ function rotateLanes(g, dir) {
 // ---- HACK drop targets ----
 function dropHit(g, el, b) {
   const v = g.vars;
+  // TILT: no award, but a bank knocked down still comes back up
+  if (g.tilted) { if (!v.dropReset && DROP_IDS.every((id) => g.el[id].down)) v.dropReset = g.time + 1.2; return; }
   g.addScore(10000, b); v.stats.drops++;
   const [dx0, dy0] = DROPS[el.id]; g.sparks(dx0 + 3, dy0 - 12, '#ffb050', 10, 220);
   const ds = DROP_IDS.map((id) => g.el[id]);
@@ -668,6 +680,7 @@ function lightBarrier(g) {
 const TAKEOVER_IDS = ['skyway', 'hyperloop', 'underpass', 'vault', 'car'];
 function startTakeover(g) {
   const v = g.vars;
+  v.takeoverDone = true; v.takeoverPending = false;
   v.takeover = { until: g.time + TAKEOVER_SECS, n: 0, total: 0 };
   v.chase = null; v.railRest = -99;
   g.stat('takeovers'); g.event('takeover');
@@ -765,7 +778,7 @@ function lightDistrict(g, id, b) {
   v.districts[id] = g.time;
   const n = DISTRICTS.filter((d) => v.districts[d]).length;
   g.popup(WHEEL.x, WHEEL.y - 110, DISTRICT_NAME[id] + ' ' + n + '/8', { color: '#ffe27a', size: 16, life: 1.3 });
-  if (n >= 8 && !v.multiball) startOverdrive(g, b);
+  if (n >= 8) { if (!v.multiball) startOverdrive(g, b); else v.odPending = true; }
 }
 function addJackpot(g, b) {
   const v = g.vars, was = v.jackpot;
@@ -812,6 +825,7 @@ function startMultiball(g, b, hole) {
 const OD_SPAWNS = [{ x: 300, y: 790, vx: -80, vy: -300 }, { x: 420, y: 780, vx: 80, vy: -300 }, { x: 250, y: 680, vx: 60, vy: 40 }, { x: 470, y: 690, vx: -60, vy: 40 }];
 function startOverdrive(g, b) {
   const v = g.vars;
+  v.odPending = false;
   v.multiball = true; v.overdrive = true; v.jackpot = 2_000_000; v.superLit = true; v.got.overdrive = true;
   v.chase = null; v.lockLit = false;
   g.stat('overdrives'); g.event('overdrive');
@@ -901,7 +915,7 @@ function drawStatic(ctx, g) {
 
 function hints(g, t) {
   const v = g.vars, out = {};
-  const slow = 0.45 + 0.35 * Math.sin(t * 4), fast = Math.sin(t * 12) > -0.2 ? 1 : 0.25;
+  const slow = 0.45 + 0.35 * Math.sin(t * 4), fast = g.reduceFx ? 0.7 + 0.3 * Math.sin(t * 4) : Math.sin(t * 12) > -0.2 ? 1 : 0.25;
   if (v.multiball) out.vault = ['120,240,255', fast, v.superLit ? 'SUPER' : 'JACKPOT'];
   else if (v.lockLit) out.vault = ['120,240,255', fast, 'LOCK ' + (v.locks + 1)];
   else out.vault = ['120,240,255', 0.1, ''];
@@ -1010,7 +1024,7 @@ function drawDynamic(ctx, g, t) {
   const odRun = v.overdrive || !!v.takeover;
   DISTRICTS.forEach((d, i) => {
     const [x, y] = WHEEL_SEG[i * 2], lit = !!v.districts[d];
-    const a = odRun ? (Math.sin(t * 10 + i * 0.8) > 0 ? 0.95 : 0.25) : lit ? 0.75 + 0.15 * Math.sin(t * 3 + i) : (play ? 0.05 : 0.03);
+    const a = odRun ? (g.reduceFx ? 0.65 + 0.2 * Math.sin(t * 3 + i) : Math.sin(t * 10 + i * 0.8) > 0 ? 0.95 : 0.25) : lit ? 0.75 + 0.15 * Math.sin(t * 3 + i) : (play ? 0.05 : 0.03);
     glow(ctx, x, y, 26, odRun ? '255,90,220' : '120,240,255', a);
   });
   const sp = v.spin, spinAt = sp ? (sp.done ? sp.idx : spinStep(sp, g.time) % 8) : -1;
@@ -1036,7 +1050,8 @@ function drawDynamic(ctx, g, t) {
   const show = g.show || (g.state === 'ballEnd' ? { name: 'bonus', t0: 0, until: t + 9 } : null);
   if (show) {
     const rgb = SHOW_COL[show.name] || '180,220,255';
-    for (const [x, y] of LAMPS) { const a = showLevel(show, x, y, t); if (a > 0.05) glow(ctx, x, y, 34, rgb, a * 0.75); }
+    const k = g.reduceFx ? 0.3 : 0.75;   // reduced effects: the show stays, at a third of the light
+    for (const [x, y] of LAMPS) { const a = showLevel(show, x, y, t); if (a > 0.05) glow(ctx, x, y, 34, rgb, a * k); }
   }
   ctx.restore();
 

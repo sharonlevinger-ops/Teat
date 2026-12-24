@@ -121,7 +121,7 @@ export class Game {
     }
     this.startBall();
     this.resumedBall = this.ballNo;   // a second resume of this ball moves on to the next one
-    this.mult = s.mult || 1;
+    // the resumed ball starts over like any ball: back at 1X (its points went back to the ball's start too)
     this.message(['GAME RESUMED', 'BALL ' + this.ballNo], 2, { prio: 6 });
   }
 
