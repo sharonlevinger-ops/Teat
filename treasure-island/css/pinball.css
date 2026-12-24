@@ -268,16 +268,11 @@ body:not(.creator) .creator { display: none !important; }
 /* first game: hints on the table, touches pass through */
 #coach { position: absolute; inset: 0; pointer-events: none; z-index: 2; direction: ltr; }
 #coach > div { opacity: 0; transition: opacity .25s; }
-#coach .zone { position: absolute; bottom: 0; width: 50%; height: 46%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; padding-bottom: max(16px, env(safe-area-inset-bottom)); text-align: center; direction: rtl; color: #fff;
-  font: 600 13px/1.3 -apple-system, Arial, sans-serif; text-shadow: 0 1px 3px #000, 0 0 8px #000; background: linear-gradient(transparent, rgba(255,180,60,.12) 45%, rgba(20,11,5,.82) 84%); }
-#coach .zone.l { left: 0; border-right: 1px dashed rgba(255,217,122,.55); }
-#coach .zone.r { right: 0; }
-#coach .zone b { font-size: 16px; color: var(--accent); }
 #coach .go { position: absolute; right: calc(max(8px, env(safe-area-inset-right)) + 86px); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 15px); display: flex; align-items: center; direction: ltr; min-height: 44px; padding: 0 8px 0 14px; border-radius: 22px;
   background: rgba(20,11,5,.92); box-shadow: inset 0 0 0 2px var(--accent); color: #fff; animation: nudgeR .7s ease-in-out infinite alternate; }
 #coach .go b { font: 800 16px -apple-system, Arial, sans-serif; direction: rtl; }
 #coach .go i { width: 0; height: 0; margin-left: 9px; border: 8px solid transparent; border-left: 11px solid var(--accent); border-right: 0; }
-#coach[data-show="go"] .go, #coach[data-show*="l"] .zone.l, #coach[data-show*="r"] .zone.r { opacity: 1; }
+#coach[data-show="go"] .go { opacity: 1; }
 @keyframes nudgeR { to { transform: translateX(5px); } }
 
 /* 3-2-1 after a pause */

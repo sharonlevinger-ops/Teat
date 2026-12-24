@@ -276,27 +276,16 @@ game.onEvent = (name) => {
 };
 tap($('btnExplainReset'), () => { progress.resetExplain(); coachStart(); $('btnExplainReset').textContent = '✓ ההסברים יוצגו שוב במשחק'; setTimeout(() => { $('btnExplainReset').textContent = '💡 הצג הסברים שוב'; }, 2000); });
 
-// --- first game: where to press, shown on the table itself --------------------------------
-// LAUNCH while the ball waits, then the two flipper halves; each hint leaves once its control was used
-let coachOn = false, coachKey = '', coachUsed = {}, coachT0 = 0;
-function coachStart() { coachOn = true; coachUsed = {}; coachT0 = 0; }
+// --- first game: a hint beside LAUNCH until the first ball is launched ---------------------
+let coachOn = false, coachKey = '';
+function coachStart() { coachOn = true; }
 if (store.get('pb-coach') !== '1' && !game.highScore) coachStart();
-function coachUpdate(now, inLane) {
+function coachUpdate(inLane) {
   if (!coachOn && !coachKey) return;
-  let key = '';
-  if (coachOn && game.state === 'play' && !game.paused && !game.practice) {
-    if (inLane) key = 'go';
-    else if (game.balls.length) {
-      coachT0 ||= now;
-      const fresh = now - coachT0 > 400;   // the press that launched the ball does not count
-      if (fresh && input.left) coachUsed.l = true;
-      if (fresh && input.right) coachUsed.r = true;
-      if ((coachUsed.l && coachUsed.r) || now - coachT0 > 12000) { coachOn = false; store.set('pb-coach', '1'); }
-      else key = (coachUsed.l ? '' : 'l') + (coachUsed.r ? '' : 'r');
-    }
-  }
-  if (key === coachKey) return;
-  coachKey = key; $('coach').dataset.show = key;
+  const playing = coachOn && game.state === 'play' && !game.paused && !game.practice;
+  if (playing && !inLane && coachKey) { coachOn = false; store.set('pb-coach', '1'); }
+  const key = playing && inLane ? 'go' : '';
+  if (key !== coachKey) { coachKey = key; $('coach').dataset.show = key; }
 }
 
 // --- practice mode ---------------------------------------------------------------------
@@ -711,7 +700,7 @@ function updateHud(now) {
   // LAUNCH button: visible while a ball waits in the shooter lane; fill = plunger power
   const lb = g.state === 'play' && !g.paused && g.ballInLane();
   if (lb !== last.lb) { $('launchBtn').classList.toggle('show', lb); input.launchActive = lb; last.lb = lb; }
-  coachUpdate(now, lb);
+  coachUpdate(lb);
   const pw = Math.round(g.plunger.pull * 100);
   if (pw !== last.pw) { $('launchBtn').firstElementChild.style.height = pw + '%'; $('launchBtn').classList.toggle('charging', pw > 0); last.pw = pw; }
   const tilt = Math.round(g.tilt);

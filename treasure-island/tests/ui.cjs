@@ -21,10 +21,7 @@ const { chromium, devices } = require('playwright'); const { spawn } = require('
   for (const id of ['btnPause', 'btnCam']) ok(id + ' answers 7px outside its edge', await G((i) => { const o = document.querySelector('#overlay'); o.style.display = 'none'; const r = document.getElementById(i).getBoundingClientRect(); const h = [[r.left - 5, r.top + 9], [r.right + 5, r.top + 9], [r.left + 9, r.bottom + 5]].every(([x, y]) => document.elementFromPoint(x, y)?.closest('#' + i)); o.style.display = ''; return h; }, id));
   await p.click('#btnStart'); await nap(700);
   ok('first game: launch hint', await coach() === 'go'); await shot('2launch');
-  await mid(); await nap(300); ok('then both flipper hints', await coach() === 'lr'); await shot('3flip');
-  await nap(350); await mid(); await nap(50); await p.keyboard.down('ArrowLeft'); await nap(80); await p.keyboard.up('ArrowLeft'); await nap(60); { const k = await coach(); ok('left used: its hint leaves', k === 'r', k + await G(() => ' in lane ' + __pinball.game.ballInLane())); } await mid(); await nap(50);
-  await p.keyboard.down('ArrowRight'); await nap(80); await p.keyboard.up('ArrowRight'); await nap(60); ok('right used: hints done and remembered', await coach() === '' && await G(() => localStorage.getItem('pb-coach')) === '1');
-
+  await mid(); await nap(300); ok('ball in play: no hints on the table, remembered', await coach() === '' && await G(() => localStorage.getItem('pb-coach')) === '1' && !(await p.textContent('#stage')).includes('פליפר')); await shot('3play');
   await mid(); await G(() => { __pinball.game.score = 4200000; }); await p.click('#btnPause'); await sizes('pause'); await shot('4pause');
   await p.click('#btnRestart'); ok('restart asks first', await G(() => __pinball.game.score >= 4200000 && document.querySelector('#btnRestart').classList.contains('confirm'))); await shot('5confirm');
   await nap(3700); ok('the question goes away by itself', !await G(() => document.querySelector('#btnRestart').classList.contains('confirm')));
