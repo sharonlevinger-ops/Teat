@@ -15,8 +15,8 @@ import { getMorningPulse } from "./pulse";
 import { DEFAULT_PUSH_PREFS, pushConfigured, sendPush, type PushMessage, type PushRecord } from "./push";
 import { REFRESH_TZ, currentSlotId } from "./schedule";
 import { usMarketSession } from "./marketSession";
-import { MACRO_TITLE_HE, recentEvent } from "./macroEvents";
-import { eveningBody, explainMove } from "./moveExplain";
+import { MACRO_TITLE_HE, israelTime, recentEvent, upcomingEvent } from "./macroEvents";
+import { eveningBody, eventWarningBody, explainMove } from "./moveExplain";
 import { formatPrice } from "./format";
 import { STORAGE_KEYS } from "./storageKeys";
 import { isoDate, zonedParts } from "./timeZones";
@@ -433,6 +433,21 @@ async function weeklyReview(): Promise<number> {
 
 const nyDateIso = () => isoDate(zonedParts(new Date(), "America/New_York"));
 
+/** Morning of an interest-rate or inflation day: a heads-up that big moves are likely. */
+async function eventWarning(): Promise<number> {
+  const up = upcomingEvent(new Date(), 0);
+  if (!up || up.when !== "today") return 0;
+  const date = up.event.date;
+  const todo = (await loadUsers("events")).filter((u) => u.push.sent?.event !== date);
+  let sent = 0;
+  for (const u of todo) {
+    const body = eventWarningBody(up.event.kind, israelTime(up.event));
+    if (await sendPush(u.uid, u.push, { title: MACRO_TITLE_HE[up.event.kind] + " היום", body, url: "/", tag: "event" })) sent++;
+    await markSent(u, "event", date);
+  }
+  return sent;
+}
+
 async function eveningSummary(): Promise<number> {
   const users = await loadUsers("evening");
   const date = nyDateIso();
@@ -508,7 +523,7 @@ async function eveningSummary(): Promise<number> {
 export const MORNING_HOURS = [8, 9, 10];
 export const WEEKLY_HOURS = [17, 18, 19];
 
-export async function runHourly(force?: "morning" | "earnings" | "journal" | "weekly" | "evening"): Promise<Record<string, number | string>> {
+export async function runHourly(force?: "morning" | "earnings" | "journal" | "weekly" | "evening" | "event"): Promise<Record<string, number | string>> {
   if (!pushConfigured()) return { skipped: "push not configured" };
   const t = nowIsrael();
   const out: Record<string, number | string> = { local_hour: t.hour, weekday: t.weekday };
@@ -516,6 +531,7 @@ export async function runHourly(force?: "morning" | "earnings" | "journal" | "we
   if (force === "morning" || (!force && morning)) out.morning = await morningBrief();
   if (force === "earnings" || (!force && morning)) out.earnings = await earningsTomorrow();
   if (force === "journal" || (!force && morning)) out.journal = await journalDue();
+  if (force === "event" || (!force && morning)) out.event = await eventWarning();
   if (force === "weekly" || (!force && t.weekday === 5 && WEEKLY_HOURS.includes(t.hour))) out.weekly = await weeklyReview();
   // First hourly run after the US close (16:00 New York = about 23:00 Israel), on trading days only.
   if (force === "evening" || (!force && usMarketSession() === "POST")) out.evening = await eveningSummary();

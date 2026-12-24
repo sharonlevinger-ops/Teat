@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   }
   const job = req.nextUrl.searchParams.get("job");
   const forceParam = req.nextUrl.searchParams.get("force");
-  const force = forceParam === "morning" || forceParam === "earnings" || forceParam === "journal" || forceParam === "weekly" || forceParam === "evening" ? forceParam : undefined;
+  const force = forceParam === "morning" || forceParam === "earnings" || forceParam === "journal" || forceParam === "weekly" || forceParam === "evening" || forceParam === "event" ? forceParam : undefined;
   try {
     if (job === "alerts") return NextResponse.json(await runAlertsJob());
     if (job === "hourly") return NextResponse.json(await runHourly(force));

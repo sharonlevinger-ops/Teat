@@ -32,3 +32,9 @@ test("every guide is complete", () => {
     assert.ok(g.drivers.length >= 1 && g.strengths.length >= 1 && g.risks.length >= 1, k);
   }
 });
+
+import { eventWarningBody } from "../src/lib/moveExplain.ts";
+test("event warning text", () => {
+  assert.match(eventWarningBody("fomc", "21:00"), /^היום ב-21:00 הבנק המרכזי/);
+  assert.match(eventWarningBody("cpi", "15:30"), /אינפלציה/);
+});

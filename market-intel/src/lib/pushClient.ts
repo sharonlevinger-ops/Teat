@@ -18,7 +18,7 @@ export interface PushClientState {
   opted_out?: boolean;
 }
 
-export const DEFAULT_PREFS: PushPrefs = { morning: true, alerts: true, weekly: true, earnings: true, journal: true, sectors: true, levels: true, evening: false };
+export const DEFAULT_PREFS: PushPrefs = { morning: true, alerts: true, weekly: true, earnings: true, journal: true, sectors: true, levels: true, evening: false, events: true };
 export const DEFAULT_PUSH_STATE: PushClientState = { subscribed: false, prefs: DEFAULT_PREFS };
 
 export const PREF_LABEL_HE: Record<keyof PushPrefs, string> = {
@@ -30,6 +30,7 @@ export const PREF_LABEL_HE: Record<keyof PushPrefs, string> = {
   sectors: "תחום שלם זז 3% ומעלה ביום",
   levels: "נכס מהרשימה פרץ תקרה או שבר רצפה",
   evening: "סיכום ערב אחרי סגירת הבורסה (בערך 23:00)",
+  events: "אזהרה בבוקר של יום החלטת ריבית או נתוני אינפלציה בארה\"ב",
 };
 
 export function getPushState(): PushClientState {

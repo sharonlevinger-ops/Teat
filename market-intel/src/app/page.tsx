@@ -11,6 +11,7 @@ import { MarketMoodBar } from "@/components/MarketMoodBar";
 import { MorningPulseView } from "@/components/MorningPulseView";
 import { PushLostBanner } from "@/components/PushLostBanner";
 import { EveningTrialBanner } from "@/components/EveningTrialBanner";
+import { WeekCard } from "@/components/WeekCard";
 import { QuickCompareModal } from "@/components/QuickCompareModal";
 import { SectorCard } from "@/components/SectorCard";
 import { SectorCompareCard } from "@/components/SectorCompareCard";
@@ -111,6 +112,7 @@ export default function WatchlistPage() {
       </p>
 
       <SinceLastVisitCard list={list} summaries={summaries} />
+      <WeekCard list={list} summaries={summaries} keyOf={keyOf} />
 
       <div className="mt-3 flex items-center gap-2">
         <label className="flex min-h-11 flex-1 items-center gap-2 rounded-xl border border-line bg-card px-3">

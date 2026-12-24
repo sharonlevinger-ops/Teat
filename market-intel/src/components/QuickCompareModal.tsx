@@ -6,6 +6,7 @@ import { fetchIntel } from "@/hooks/useAssetIntel";
 import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { TREND_LABEL_HE } from "@/lib/analysis";
 import { deltaClass, formatPct, formatPrice } from "@/lib/format";
+import { btcCorrelation } from "@/lib/correlation";
 import { Sheet, Skeleton } from "./ui";
 
 interface Props {
@@ -21,6 +22,74 @@ function perf1y(p: AssetIntelPayload): number | null {
   const s = p.history["1Y"];
   if (s.length < 2) return null;
   return ((s[s.length - 1].close - s[0].close) / s[0].close) * 100;
+}
+
+function perfDays(p: AssetIntelPayload, days: number): number | null {
+  const s = p.history["1Y"];
+  if (s.length < 2) return null;
+  const last = s[s.length - 1];
+  const since = last.timestamp - days * 86400;
+  const start = s.find((c) => c.timestamp >= since);
+  return start && start !== last ? ((last.close - start.close) / start.close) * 100 : null;
+}
+
+function usualDaily(p: AssetIntelPayload): number | null {
+  const v = p.technicals.volatility_annual_pct;
+  return v === null ? null : v / Math.sqrt(p.asset_type === "crypto" ? 365 : 252);
+}
+
+/** How closely the two move together (daily moves, last 90 days). */
+function linkHe(a: AssetIntelPayload, b: AssetIntelPayload): string | null {
+  const r = btcCorrelation(a.history["1Y"], b.history["1Y"], 90)?.correlation;
+  if (r === undefined || r === null) return null;
+  const na = a.profile.name_he;
+  const nb = b.profile.name_he;
+  if (r >= 0.7) return `${na} ו${nb} זזים כמעט תמיד יחד (קשר ${r.toFixed(2)}). להחזיק את שניהם זה כמעט כמו להחזיק אחד.`;
+  if (r >= 0.3) return `${na} ו${nb} זזים לרוב באותו כיוון, אבל לא תמיד (קשר ${r.toFixed(2)}).`;
+  if (r > -0.3) return `${na} ו${nb} כמעט לא קשורים (קשר ${r.toFixed(2)}): כל אחד זז מסיבות משלו.`;
+  return `${na} ו${nb} נוטים לזוז הפוך (קשר ${r.toFixed(2)}).`;
+}
+
+const COLORS = ["#60a5fa", "#f59e0b"];
+
+/** Both assets on one chart: % change from the start of the year, so different prices are comparable. */
+function CompareChart({ a, b }: { a: AssetIntelPayload; b: AssetIntelPayload }) {
+  const series = [a, b].map((p) => {
+    const s = p.history["1Y"];
+    const base = s[0]?.close;
+    return base ? s.map((c) => ({ t: c.timestamp, v: (c.close / base - 1) * 100 })) : [];
+  });
+  if (series.some((x) => x.length < 2)) return null;
+  const all = series.flat();
+  const t0 = Math.min(...all.map((x) => x.t));
+  const t1 = Math.max(...all.map((x) => x.t));
+  const lo = Math.min(0, ...all.map((x) => x.v));
+  const hi = Math.max(0, ...all.map((x) => x.v));
+  const W = 320;
+  const H = 140;
+  const X = (t: number) => ((t - t0) / (t1 - t0 || 1)) * W;
+  const Y = (v: number) => H - ((v - lo) / (hi - lo || 1)) * H;
+  const path = (pts: { t: number; v: number }[]) => pts.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join("");
+  return (
+    <div className="rounded-2xl border border-line p-3">
+      <p className="mb-1 text-sm font-medium">שנה אחרונה, באחוזים מההתחלה</p>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full" role="img" aria-label="גרף השוואה של שנה" preserveAspectRatio="none" style={{ direction: "ltr" }}>
+        <line x1="0" x2={W} y1={Y(0)} y2={Y(0)} stroke="currentColor" strokeOpacity="0.25" strokeDasharray="3 3" />
+        {series.map((pts, i) => (
+          <path key={i} d={path(pts)} fill="none" stroke={COLORS[i]} strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
+        ))}
+      </svg>
+      <div className="mt-1 flex flex-wrap gap-3 text-xs">
+        {[a, b].map((p, i) => (
+          <span key={p.ticker} className="flex items-center gap-1">
+            <span className="inline-block size-2.5 rounded-full" style={{ background: COLORS[i] }} />
+            {p.profile.name_he} <bdi dir="ltr" className={`num ${deltaClass(series[i][series[i].length - 1].v)}`}>{formatPct(series[i][series[i].length - 1].v, 0)}</bdi>
+          </span>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-muted">הקו המקווקו הוא 0%: מעליו הנכס שווה יותר ממה שהיה לפני שנה, מתחתיו פחות.</p>
+    </div>
+  );
 }
 
 function rangeCell(p: AssetIntelPayload) {
@@ -116,7 +185,14 @@ export function QuickCompareModal({ open, onClose, list, initialA }: Props) {
     return [
       { label: "מחיר", a: <span className="num">{price(a)}</span>, b: <span className="num">{price(b)}</span> },
       { label: "שינוי יומי", a: cell(ch(a)), b: cell(ch(b)) },
+      { label: "שינוי בחודש", a: cell(perfDays(a, 30)), b: cell(perfDays(b, 30)) },
       { label: "תשואה בשנה", a: cell(perf1y(a)), b: cell(perf1y(b)) },
+      { label: "מרחק מהשיא", a: cell(a.peak?.pct_from_peak ?? null), b: cell(b.peak?.pct_from_peak ?? null) },
+      {
+        label: "ביום רגיל זז בערך",
+        a: <span className="num">{usualDaily(a) !== null ? `${usualDaily(a)!.toFixed(1)}%` : "—"}</span>,
+        b: <span className="num">{usualDaily(b) !== null ? `${usualDaily(b)!.toFixed(1)}%` : "—"}</span>,
+      },
       { label: "מגמה טכנית", a: TREND_LABEL_HE[a.technicals.trend], b: TREND_LABEL_HE[b.technicals.trend] },
       { label: "ציון מומנטום", a: <b className="num">{a.execution_plan.overall_score}</b>, b: <b className="num">{b.execution_plan.overall_score}</b> },
       { label: "RSI (חום)", a: <span className="num">{a.technicals.rsi_14?.toFixed(0) ?? "—"}</span>, b: <span className="num">{b.technicals.rsi_14?.toFixed(0) ?? "—"}</span> },
@@ -179,9 +255,11 @@ export function QuickCompareModal({ open, onClose, list, initialA }: Props) {
                 </tbody>
               </table>
             </div>
+            <CompareChart a={a} b={b} />
             <div className="rounded-2xl bg-card p-3 text-sm leading-relaxed">
               <p className="mb-1 font-medium">בקצרה</p>
               {buildSummaryHe(a, b)}
+              {linkHe(a, b) ? <p className="mt-1">{linkHe(a, b)}</p> : null}
             </div>
             <p className="text-xs text-muted">* תרחישים הם הערכה אוטומטית לפי תנודתיות העבר, ולא תחזית או המלצה.</p>
           </>
