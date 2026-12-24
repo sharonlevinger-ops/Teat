@@ -13,6 +13,9 @@ const PORT = +process.env.PORT || 8799, PATCH = JSON.parse(process.env.PATCH || 
   await new Promise((r) => setTimeout(r, 800));
   const b = await chromium.launch(); const p = await (await b.newContext({ ...devices['iPhone 14'], serviceWorkers: 'block' })).newPage();
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  // SUB: try other code in the table file without editing it, e.g. SUB='[["potKick: 1000","potKick: 800"]]'
+  const SUB = JSON.parse(process.env.SUB || '[]');
+  if (SUB.length) await p.route('**/tables/treasure-island.js*', async (rt) => { const rs = await rt.fetch(); let t = await rs.text(); for (const [a, c] of SUB) { if (!t.includes(a)) throw new Error('SUB not found: ' + a); t = t.replace(a, c); } await rt.fulfill({ response: rs, body: t }); });
   await p.goto(`http://localhost:${PORT}/`); await p.waitForFunction(() => window.__pinball);
   await p.evaluate(() => localStorage.clear());
   const res = await p.evaluate(({ GAMES, PATCH }) => {
@@ -77,7 +80,11 @@ const PORT = +process.env.PORT || 8799, PATCH = JSON.parse(process.env.PATCH || 
 
     // ---- 3. bot games ----
     const games = []; const lost = { centre: 0, outlaneL: 0, outlaneR: 0 }; const tally = {};
-    const od = g.drain.bind(g); g.drain = (bb) => { if (bb.x < 217) lost.outlaneL++; else if (bb.x > 446) lost.outlaneR++; else lost.centre++; return od(bb); };
+    const od = g.drain.bind(g); g.drain = (bb) => { if (bb.x < 217) lost.outlaneL++; else if (bb.x > 446) lost.outlaneR++; else { lost.centre++; const w = bb.__last || '?'; from[w] = (from[w] || 0) + 1; } return od(bb); };
+    // what a ball touched last before the centre drain, and the time a player gets between a pot and the flippers
+    const from = {}, react = []; const oh = g.table.rules.hit;
+    g.table.rules.hit = (gg, el, bb, sp) => { if (el.kind !== 'flipper') { bb.__last = POT.includes(el.id) ? 'pot' : el.kind; bb.__pt = POT.includes(el.id) ? gg.time : null; } return oh(gg, el, bb, sp); };
+    const POT = ['potL', 'potR', 'potC'];
     g.onEvent = (name) => { const k = name.replace(/^(hit|roll):(c[LR]\d|b\d|pot\w)$/, '$1:group'); tally[k] = (tally[k] || 0) + 1; };
     const want = ['skullL', 'skullR', 'skullL', 'skullR', 'laneL', 'laneR', 'hit:b1', 'hit:b2', 'hit:b3', 'hit:b4', 'hit:b5'];
     const pick = (side) => { for (let i = 0; i < 6; i++) { const t = want[Math.floor(Math.random() * want.length)], ds = map[side][t]; if (ds && ds.length) return { t, d: ds[Math.floor(Math.random() * ds.length)] + (Math.random() < 0.4 ? (Math.random() < 0.5 ? -1 : 1) : 0) }; } return null; };
@@ -113,6 +120,7 @@ const PORT = +process.env.PORT || 8799, PATCH = JSON.parse(process.env.PATCH || 
         inp.left = L; inp.right = R;
         if (g.ballInLane()) { charge += dt; inp.plunger = charge < 0.5 + Math.random() * 0.6; if (!inp.plunger) charge = 0; } else { inp.plunger = false; charge = 0; }
         step();
+        for (const bb of g.balls) { if (bb.ride) bb.__last = 'ramp exit'; if (bb.__pt && bb.y > 1000) { react.push(g.time - bb.__pt); bb.__pt = null; } }
         // stuck watch: a free ball (not cradled on a raised flipper) that hardly moves for 4 s
         for (const ball of g.balls) {
           if (!ball.free || ball.held || ball.ride || (ball.y > 940 && (inp.left || inp.right)) || g.ballInLane()) { still.delete(ball); continue; }
@@ -127,7 +135,8 @@ const PORT = +process.env.PORT || 8799, PATCH = JSON.parse(process.env.PATCH || 
     }
     function LANE() { return g.table.plunger.x0 - 2; }
     inp.left = inp.right = inp.plunger = false;
-    return { launch, map: Object.fromEntries(Object.entries(map).map(([s, m]) => [s, Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.join(',')]))])), games, lost, tally, stuckList, qa: { stuck: g.qa.stuck.length, guard: g.qa.guard } };
+    react.sort((a, x) => a - x);
+    return { from, react: [0.1, 0.5].map((q) => +(react[Math.floor(react.length * q)] || 0).toFixed(2)), launch, map: Object.fromEntries(Object.entries(map).map(([s, m]) => [s, Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.join(',')]))])), games, lost, tally, stuckList, qa: { stuck: g.qa.stuck.length, guard: g.qa.guard } };
   }, { GAMES, PATCH });
   console.log('LAUNCH', res.launch.join(' | '));
   console.log('SHOT MAP L', JSON.stringify(res.map.L));
@@ -135,7 +144,7 @@ const PORT = +process.env.PORT || 8799, PATCH = JSON.parse(process.env.PATCH || 
   for (const x of res.games) console.log(JSON.stringify(x));
   const G = res.games, avg = (k) => +(G.reduce((a, x) => a + x[k], 0) / G.length).toFixed(2);
   console.log('AVG', JSON.stringify({ score: Math.round(avg('score')), secPerBall: avg('secPerBall'), ramps: avg('ramps'), mb: avg('mb'), jp: avg('jp'), dep: avg('dep'), banked: avg('banked'), dug: avg('dug'), map: avg('map') }));
-  console.log('LOST', JSON.stringify(res.lost));
+  console.log('LOST', JSON.stringify(res.lost), 'centre, last touched', JSON.stringify(res.from), 'pot -> flippers, s (10%, median)', res.react.join(' '));
   console.log('EVENTS', JSON.stringify(res.tally));
   console.log('STUCK', JSON.stringify(res.stuckList), 'QA', JSON.stringify(res.qa), 'ERRORS', errs);
   await b.close(); srv.kill();

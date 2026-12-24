@@ -2,9 +2,11 @@
 """Turn the owner's reference picture into the table's art files.
   1. paint out what must move in the game: 3 painted balls, both flippers
   2. straighten the cabinet (a trapezoid in the picture) to a 720 x 1220 rectangle
-  3. cut the flippers out as sprites
+  3. move the pots and the ships up (raise_ship.py)
+  4. cut the flippers out as sprites
 Usage: python3 tools/art/make_art.py   (needs numpy, opencv-python-headless)"""
 import os, numpy as np, cv2
+from raise_ship import raise_ship
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', '..', 'tables', 'treasure-island')
 W, H, K = 720, 1220, 1.5
@@ -89,6 +91,7 @@ if __name__ == '__main__':
         clean[y, 757:797] = np.where((balls[y, 757:797] > 0)[:, None], src[s, 757:797], clean[y, 757:797])
     pf = warp(clean, K)
     pf = np.clip(pf * 1.35 - cv2.GaussianBlur(pf, (0, 0), 1.6).astype(np.float32) * .35, 0, 255).astype(np.uint8)
+    pf = raise_ship(pf, exemplar, water_only)      # the owner's change: pots and ships higher up, more room above the flippers
     os.makedirs(OUT, exist_ok=True)
     cv2.imwrite(os.path.join(OUT, 'playfield.jpg'), pf, [cv2.IMWRITE_JPEG_QUALITY, 88])
     for id, (a, b) in FL.items():

@@ -35,6 +35,8 @@ const T = {
   tiers: [[500_000, 3], [250_000, 2], [0, 1]],   // hold size -> deposit multiplier
   // BURIED TREASURE (new)
   buryShare: 0.5, buryMax: 500_000, buryMin: 20_000,
+  potKick: 1000,              // speed a pot throws the ball at
+  potSteer: 1,                // 0..1: how far a throw aimed between the flippers is turned toward the nearer one
   // treasure map (new)
   mapPots: 20, mapPts: 2_000_000,
 };
@@ -45,14 +47,14 @@ const T = {
 const LANE_X0 = 648, LANE_X1 = 684;
 const FLIP_Y = 1034, FLIP_X = { L: 216.4, R: 446.9 }, FLIP_REST = 0.562;
 // the three pots of gold
-const POTS = { potL: [301, 604, 26], potR: [421, 572, 26], potC: [383, 664, 26] };
-const POT_GLOW = { potL: [300, 588], potR: [420, 550], potC: [383, 640] };   // the coins on top, for light effects
+const POTS = { potL: [301, 548, 26], potR: [421, 516, 26], potC: [383, 608, 26] };
+const POT_GLOW = { potL: [300, 532], potR: [420, 494], potC: [383, 584] };   // the coins on top, for light effects
 // five skull targets on the ship's side
-const BOARD = { b1: [307, 499], b2: [335, 506], b3: [363, 513], b4: [391, 520], b5: [418, 527] };
-const BOARD_ART = { b1: [307, 486], b2: [333, 493], b3: [361, 500], b4: [389, 507], b5: [419, 511] };
+const BOARD = { b1: [307, 443], b2: [335, 450], b3: [363, 457], b4: [391, 464], b5: [418, 471] };
+const BOARD_ART = { b1: [307, 430], b2: [333, 437], b3: [361, 444], b4: [389, 451], b5: [419, 455] };
 const BOARD_DIR = [0.97, 0.244];
-const BOARD_BACK = [[294, 492], [432, 526], [440, 492], [298, 460]];
-const XCARDS = [[301, 517], [330, 523], [358, 530], [386, 537]];
+const BOARD_BACK = [[294, 436], [432, 470], [440, 436], [298, 404]];
+const XCARDS = [[301, 461], [330, 467], [358, 474], [386, 481]];
 // gold coin targets on both side rails
 const COINS = {
   cL1: [[127, 628], [121, 656]], cL2: [[119, 662], [110, 692]], cL3: [[107, 698], [97, 730]],
@@ -91,7 +93,7 @@ const CAVE = { x: 468, y: 104 };
 // the skill shot: the cave spits the ball out of one of three exits
 const EXITS = {
   L: { x: 112, y: 536, vx: 70, vy: 330, mx: 118, my: 540 },
-  M: { x: 463, y: 552, vx: -40, vy: 240, mx: 463, my: 548 },
+  M: { x: 463, y: 498, vx: -40, vy: 240, mx: 463, my: 498 },
   R: { x: 583, y: 592, vx: -170, vy: 330, mx: 585, my: 588 },
 };
 const EXIT_IDS = ['L', 'M', 'R'];
@@ -130,22 +132,22 @@ function build(b) {
   const fl = { len: 101, r0: 13, r1: 8.5, rest: FLIP_REST, up: -0.46, upSpeed: 27, downSpeed: 19, e: 0.4, aim: [0.9, 1.95] };
   b.flipper('flipL', Object.assign({ x: FLIP_X.L, y: FLIP_Y, side: 'L' }, fl));
   b.flipper('flipR', Object.assign({ x: FLIP_X.R, y: FLIP_Y, side: 'R' }, fl));
-  b.sling('slingL', [158, 818], [206, 938], [140, 916], 720);
-  b.sling('slingR', [505, 818], [457, 938], [523, 916], 720);
+  b.sling('slingL', [158, 818], [206, 938], [140, 916], 420);
+  b.sling('slingR', [505, 818], [457, 938], [523, 916], 420);
 
   // ---- mouths ----
   // left passage | post | left skull ramp
   b.wall([[84, 545], [74, 502], [122, 486], [138, 500], [150, 512], [136, 470], [200, 450], [212, 490]], N);
   b.post(null, 141, 508, 6, { e: 0.35 }); b.post(null, 212, 490, 6, { e: 0.35 });
   // under the ship, left and right of the boarding targets
-  b.wall([[212, 490], [250, 480], [294, 492]], { style: 'none', e: 0.35 });
-  b.wall([[432, 526], [440, 518], [484, 530]], { style: 'none', e: 0.35 });
+  b.wall([[212, 490], [222, 446], [294, 436]], { style: 'none', e: 0.35 });
+  b.wall([[432, 470], [440, 462], [486, 474], [487, 542]], { style: 'none', e: 0.35 });
   // right skull ramp | post | right passage
   b.wall([[487, 542], [502, 502], [566, 526], [549, 574], [560, 576], [578, 530], [626, 552], [612, 588]], N);
   b.post(null, 487, 542, 6, { e: 0.35 }); b.post(null, 555, 578, 6, { e: 0.35 });
 
   // ---- targets and toys ----
-  for (const [id, [x, y, r]] of Object.entries(POTS)) b.bumper(id, x, y, r, 1250);
+  for (const [id, [x, y, r]] of Object.entries(POTS)) b.bumper(id, x, y, r, T.potKick);
   for (const [id, [x, y]] of Object.entries(BOARD)) b.drop(id, x - BOARD_DIR[0] * 12.5, y - BOARD_DIR[1] * 12.5, x + BOARD_DIR[0] * 12.5, y + BOARD_DIR[1] * 12.5);
   b.block('hull', BOARD_BACK, { e: 0.35 });
   b.rollover('chest', CHEST[0], CHEST[1], 22);
@@ -255,7 +257,7 @@ const rules = {
     }
     if (reopened && FEEL.railOpen.on && g.state === 'play') g.sfx.play('railOpen', FEEL.railOpen.volume);
     if (v.dropReset && g.time > v.dropReset) {
-      if (!g.balls.some((b) => b.x > 275 && b.x < 455 && b.y > 460 && b.y < 550)) { v.dropReset = null; resetBoard(g); }
+      if (!g.balls.some((b) => b.x > 275 && b.x < 455 && b.y > 404 && b.y < 494)) { v.dropReset = null; resetBoard(g); }
     }
   },
 
@@ -273,7 +275,13 @@ const rules = {
         const sp = Math.hypot(ball.vx, ball.vy) || 1, bias = tired ? 0.85 : n > 3 ? 0.6 : 0.35, k = tired ? 0.6 : n > 3 ? 0.8 : 1;
         let dx = ball.vx / sp, dy = ball.vy / sp;
         if (dy < 0) dy *= 1 - bias;
-        dy += bias; const m = Math.hypot(dx, dy) || 1;
+        dy += bias;
+        // a throw that would fall straight between the flippers is turned toward the nearer one
+        if (T.potSteer && dy > 0) {
+          const fall = 1050 - ball.y, x = ball.x + dx / dy * fall, off = x - CX;
+          if (Math.abs(off) < 60) dx += ((off < 0 ? -60 : 60) - off) / fall * dy * T.potSteer;
+        }
+        const m = Math.hypot(dx, dy) || 1;
         ball.vx = dx / m * sp * k; ball.vy = dy / m * sp * k;
         break;
       }
@@ -282,7 +290,7 @@ const rules = {
       case 'drop': if (BOARD[el.id]) boardHit(g, el, ball); break;
       case 'block':
         // a ball through an open gun port knocks down the nearest target that still stands
-        if (el.id === 'hull' && !g.tilted && ball.y > 500) {
+        if (el.id === 'hull' && !g.tilted && ball.y > 444) {
           const up = BOARD_IDS.filter((id) => !g.el[id].down).sort((a, b) => Math.abs(BOARD[a][0] - ball.x) - Math.abs(BOARD[b][0] - ball.x))[0];
           if (up) { const d = g.el[up]; d.down = true; d.active = false; g.sfx.play('drop'); boardHit(g, d, ball); g.event('hit:' + up, d); }
           else g.addScore(1000);
@@ -629,8 +637,8 @@ const INSERTS = {   // painted arrows: centre, glow colour, where their label go
 };
 const EYES = { L: [[102, 134], [148, 118]], R: [[573, 98], [620, 114]] };
 const LANTERNS = [[182, 88], [527, 88], [89, 640], [603, 640], [54, 1058], [603, 1060]];
-const GEMS = [[233, 276, '90,255,150'], [293, 284, '90,255,150'], [106, 503, '90,255,150'], [585, 570, '90,255,150'], [599, 335, '160,255,140'], [644, 332, '255,80,60'], [80, 305, '120,230,255'], [440, 231, '255,80,60']];
-const GUNS = [[256, 418], [281, 430], [306, 438], [331, 447], [358, 452], [402, 460], [427, 460], [452, 458]];
+const GEMS = [[293, 228, '90,255,150'], [106, 503, '90,255,150'], [585, 570, '90,255,150'], [599, 335, '160,255,140'], [644, 332, '255,80,60'], [80, 305, '120,230,255'], [440, 231, '255,80,60']];
+const GUNS = [[256, 362], [281, 374], [306, 382], [331, 391], [358, 396], [402, 404], [427, 404], [452, 402]];
 const CHESTS = [[284, 940], [414, 952], [434, 748], [505, 215], [530, 285]];
 const LAMPS = [...MAP.map((m) => [m.x, m.y]), ...Object.values(INSERTS).map((i) => [i.x, i.y]), ...Object.values(POT_GLOW), ...Object.values(BOARD_ART), ...XCARDS,
   ...Object.values(COIN_ART), ...LANTERNS, ...GEMS, ...CHESTS, [152, 592], [207, 577], [220, 613], [484, 640], [470, 678],

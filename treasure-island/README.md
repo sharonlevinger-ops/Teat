@@ -19,6 +19,10 @@
 - `renderer.js`: ‏`ramp.tunnel` ו-`hole.hidden` – הכדור נעלם מאחורי התפאורה.
 - `audio.js`: מוזיקת רקע חדשה (שאנטי מקורי ב-6/8).
 
+## גרסה 1.1.0
+- הסירים, הספינות והמטרות עלו למעלה (`tools/art/raise_ship.py`), והשטח מעל הפליפרים פתוח יותר.
+- בעיטה חלשה יותר: סירים 1000 (היה 1250), קלעים 420 (היה 720). זריקה מסיר שמכוונת בדיוק בין הפליפרים מוסטת לפליפר הקרוב (`potSteer`).
+
 ## כלים ובדיקות
 - `python3 tools/art/make_art.py` – בונה את המשטח, הפליפרים, מסגרת ה-HUD והאייקונים מהתמונה.
 - `python3 tools/make_voice.py <voice.onnx>` – הקריינות. הקול: Piper `en_GB-northern_english_male-medium`, מבוסס על OpenSLR 83 (CC BY-SA 4.0).
