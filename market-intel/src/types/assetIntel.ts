@@ -1,4 +1,5 @@
 import type { BtcLink, MarketBehavior } from "@/lib/correlation";
+import type { PeakInfo } from "@/lib/peak";
 /**
  * Unified asset intelligence schema.
  * Every tracked asset (crypto / equity) and every sector card normalizes into AssetIntelPayload.
@@ -217,6 +218,8 @@ export interface AssetIntelPayload {
   btc_link?: BtcLink | null;
   /** How daily moves follow the market reference (coins: Bitcoin; Bitcoin, stocks, sectors: S&P 500). */
   behavior?: MarketBehavior | null;
+  /** Highest price and the distance from it (added in 1.13.0). */
+  peak?: PeakInfo | null;
   /** Earliest available data point if history is shorter than requested (e.g. recent IPO). */
   history_note_he: string | null;
   data_sources: {
