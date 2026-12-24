@@ -5,7 +5,8 @@ import type { AssetIntelPayload } from "@/types/assetIntel";
 import { formatCompact, formatDateHe, formatNumber, formatPct, formatPrice } from "@/lib/format";
 import { Card, SectionTitle } from "./ui";
 import { Term } from "./Term";
-import { GUIDE_WRITTEN_HE, getAssetGuide, type AssetGuide } from "@/lib/assetGuide";
+import { GUIDE_CHECKED_HE, getAssetGuide, type AssetGuide } from "@/lib/assetGuide";
+import { liveFacts, type LiveFacts } from "@/lib/assetFacts";
 import type { PeakInfo } from "@/lib/peak";
 
 function Row({ label, value, hint }: { label: React.ReactNode; value: string; hint?: string }) {
@@ -47,36 +48,52 @@ function PeakLine({ peak, isSector }: { peak: PeakInfo; isSector: boolean }) {
   );
 }
 
-function GuideDetails({ guide }: { guide: AssetGuide }) {
+function FactList({ items, live }: { items: string[]; live: string[] }) {
+  return (
+    <ul className="list-disc space-y-0.5 ps-5 leading-snug">
+      {items.map((d) => (
+        <li key={d}>{d}</li>
+      ))}
+      {live.map((d) => (
+        <li key={d}>
+          {d} <span className="whitespace-nowrap rounded bg-card-2 px-1 text-[10px] text-muted">לפי נתוני היום</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function GuideDetails({ guide, live }: { guide: AssetGuide | null; live: LiveFacts }) {
+  if (!guide && !live.strengths.length && !live.risks.length) return null;
   return (
     <div className="mt-3 space-y-3 text-sm">
-      <div>
-        <p className="mb-1 font-medium">מה בדרך כלל מזיז את המחיר</p>
-        <ul className="list-disc space-y-0.5 ps-5 leading-snug">
-          {guide.drivers.map((d) => (
-            <li key={d}>{d}</li>
-          ))}
-        </ul>
-      </div>
+      {guide ? (
+        <div>
+          <p className="mb-1 font-medium">מה בדרך כלל מזיז את המחיר</p>
+          <ul className="list-disc space-y-0.5 ps-5 leading-snug">
+            {guide.drivers.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className="grid grid-cols-1 gap-2">
-        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-2.5">
-          <p className="mb-1 text-xs font-medium text-emerald-300">חוזקות</p>
-          <ul className="list-disc space-y-0.5 ps-5 leading-snug">
-            {guide.strengths.map((d) => (
-              <li key={d}>{d}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-2.5">
-          <p className="mb-1 text-xs font-medium text-rose-300">סיכונים</p>
-          <ul className="list-disc space-y-0.5 ps-5 leading-snug">
-            {guide.risks.map((d) => (
-              <li key={d}>{d}</li>
-            ))}
-          </ul>
-        </div>
+        {(guide?.strengths.length ?? 0) + live.strengths.length ? (
+          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-2.5">
+            <p className="mb-1 text-xs font-medium text-emerald-300">חוזקות</p>
+            <FactList items={guide?.strengths ?? []} live={live.strengths} />
+          </div>
+        ) : null}
+        {(guide?.risks.length ?? 0) + live.risks.length ? (
+          <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-2.5">
+            <p className="mb-1 text-xs font-medium text-rose-300">סיכונים</p>
+            <FactList items={guide?.risks ?? []} live={live.risks} />
+          </div>
+        ) : null}
       </div>
-      <p className="text-xs text-muted">ההסבר נכתב ב{GUIDE_WRITTEN_HE}, וחלק מהפרטים עשויים להשתנות עם הזמן.</p>
+      <p className="text-xs leading-relaxed text-muted">
+        {guide ? `ההסבר נבדק לאחרונה ב${GUIDE_CHECKED_HE}. ` : ""}שורות עם &quot;לפי נתוני היום&quot; ומרחק מהשיא מתעדכנים לבד בכל עדכון.
+      </p>
     </div>
   );
 }
@@ -99,7 +116,7 @@ export function KeyStatsPanel({ data }: { data: AssetIntelPayload }) {
         {p.sector} · {p.industry}
       </p>
       {data.peak ? <PeakLine peak={data.peak} isSector={data.asset_type === "sector"} /> : null}
-      {guide ? <GuideDetails guide={guide} /> : null}
+      <GuideDetails guide={guide} live={liveFacts(data)} />
       <div className="mt-3 divide-y divide-line">
         {p.market_cap !== null ? <Row label={<Term id="market_cap">שווי שוק</Term>} value={formatCompact(p.market_cap)} hint="מחיר × כמות היחידות שבמחזור" /> : null}
 

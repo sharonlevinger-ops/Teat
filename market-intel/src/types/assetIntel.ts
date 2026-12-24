@@ -397,4 +397,6 @@ export interface PushPrefs {
   levels: boolean;
   /** Evening summary after the US close (added in 1.11.0; off by default). */
   evening: boolean;
+  /** Morning warning on an interest-rate or inflation day (1.14.0). */
+  events: boolean;
 }

@@ -192,3 +192,10 @@ export function eveningBody(
   return out.join(" ") || "היום היה יום שקט ברשימה שלך.";
 }
 
+
+/** Push text on the morning of a macro event. */
+export function eventWarningBody(kind: "fomc" | "cpi", timeIsrael: string): string {
+  return kind === "fomc"
+    ? `היום ב-${timeIsrael} הבנק המרכזי של ארה"ב מחליט על הריבית. בשעות שאחרי צפויות תנועות חדות במניות ובקריפטו.`
+    : `היום ב-${timeIsrael} יתפרסמו נתוני האינפלציה בארה"ב. בשעות שאחרי צפויות תנועות חדות במניות ובקריפטו.`;
+}

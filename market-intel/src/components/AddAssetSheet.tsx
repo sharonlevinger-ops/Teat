@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus, RotateCcw } from "lucide-react";
 import type { WatchlistEntry } from "@/types/assetIntel";
 import { DEFAULT_WATCHLIST, sanitizeTicker } from "@/lib/assets";
+import { searchByName, type NameHit } from "@/lib/hebrewNames";
 import { Segmented, Sheet } from "./ui";
 
 interface Props {
@@ -21,23 +22,33 @@ export function AddAssetSheet({ open, onClose, list, onAdd, onReset }: Props) {
 
   const missingDefaults = DEFAULT_WATCHLIST.filter((d) => !list.some((e) => e.ticker === d.ticker && e.asset_type === d.asset_type));
 
-  const submit = async () => {
-    const q = sanitizeTicker(query);
+  const hebrew = /[\u0590-\u05FF]/.test(query);
+  const hits = query.trim() ? searchByName(query) : [];
+
+  const submit = async (pick?: NameHit) => {
+    const typ = pick?.asset_type ?? type;
+    if (!pick && hebrew) {
+      if (hits[0]) return submit(hits[0]);
+      setStatus({ kind: "error", msg: "לא מצאנו נכס בשם הזה. נסו שם אחר או את הסימול באנגלית." });
+      return;
+    }
+    const q = sanitizeTicker(pick?.ticker ?? query);
     if (!q) return;
-    if (list.some((e) => e.ticker === q && e.asset_type === type)) {
+    if (list.some((e) => e.ticker === q && e.asset_type === typ)) {
       setStatus({ kind: "error", msg: "הנכס כבר נמצא ברשימה." });
       return;
     }
     setStatus({ kind: "loading" });
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&type=${type}`);
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&type=${typ}`);
       if (!res.ok) throw new Error("not found");
       const data = (await res.json()) as { ticker: string; name: string; asset_type: "crypto" | "equity"; coingecko_id: string | null };
-      onAdd({ ticker: data.ticker, asset_type: data.asset_type, name: data.name, coingecko_id: data.coingecko_id ?? undefined });
-      setStatus({ kind: "ok", msg: `${data.name} נוסף לרשימה.` });
+      const name = pick?.name_he ?? data.name;
+      onAdd({ ticker: data.ticker, asset_type: data.asset_type, name, coingecko_id: data.coingecko_id ?? undefined });
+      setStatus({ kind: "ok", msg: `${name} נוסף לרשימה.` });
       setQuery("");
     } catch {
-      setStatus({ kind: "error", msg: type === "crypto" ? "לא מצאנו מטבע כזה. נסו את הסימול, למשל DOGE." : "לא מצאנו מניה כזו. נסו את הסימול בבורסה, למשל NVDA." });
+      setStatus({ kind: "error", msg: typ === "crypto" ? "לא מצאנו מטבע כזה. נסו את הסימול, למשל DOGE." : "לא מצאנו מניה כזו. נסו את הסימול בבורסה, למשל NVDA." });
     }
   };
 
@@ -63,16 +74,38 @@ export function AddAssetSheet({ open, onClose, list, onAdd, onReset }: Props) {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={type === "crypto" ? "סימול, למשל DOGE" : "סימול, למשל NVDA"}
-            autoCapitalize="characters"
+            placeholder={type === "crypto" ? "שם או סימול, למשל דוג'קוין או DOGE" : "שם או סימול, למשל טסלה או TSLA"}
             autoCorrect="off"
-            dir="ltr"
-            className="min-h-12 flex-1 rounded-xl border border-line bg-card px-3 text-left uppercase outline-none focus:border-accent"
+            dir="auto"
+            aria-label="שם או סימול"
+            className="min-h-12 flex-1 rounded-xl border border-line bg-card px-3 outline-none focus:border-accent"
           />
           <button disabled={status.kind === "loading"} className="flex min-h-12 items-center gap-1 rounded-xl bg-accent-strong px-4 font-medium text-white disabled:opacity-50">
             <Plus className="size-4" /> {status.kind === "loading" ? "בודק…" : "הוספה"}
           </button>
         </form>
+        {hits.length ? (
+          <ul className="space-y-1.5" aria-label="תוצאות חיפוש">
+            {hits.map((h) => {
+              const inList = list.some((e) => e.ticker === h.ticker && e.asset_type === h.asset_type);
+              return (
+                <li key={`${h.asset_type}:${h.ticker}`}>
+                  <button
+                    type="button"
+                    disabled={inList || status.kind === "loading"}
+                    onClick={() => void submit(h)}
+                    className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-line bg-card px-3 text-start text-sm disabled:opacity-50"
+                  >
+                    <span>
+                      {h.name_he} <bdi dir="ltr" className="text-xs text-muted">{h.ticker}</bdi>
+                    </span>
+                    <span className="text-xs text-muted">{inList ? "כבר ברשימה" : h.asset_type === "crypto" ? "קריפטו · הוספה" : "מניה · הוספה"}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
         {status.msg ? <p className={`text-sm ${status.kind === "error" ? "text-rose-300" : "text-emerald-300"}`}>{status.msg}</p> : null}
 
         {missingDefaults.length > 0 ? (
