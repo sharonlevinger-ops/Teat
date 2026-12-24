@@ -1,6 +1,6 @@
 /* Minimal service worker: offline shell + static asset cache. API calls are never cached here
    (the server already caches them, and stale prices must never be served silently). */
-const CACHE = "market-intel-v18"; // app 1.14.0
+const CACHE = "market-intel-v19"; // app 1.14.1
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {

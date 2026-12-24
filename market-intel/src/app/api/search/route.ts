@@ -21,7 +21,12 @@ export async function GET(req: NextRequest) {
       if (!r.value) return NextResponse.json({ error: "not found" }, { status: 404 });
       return NextResponse.json({ ticker: r.value.symbol, name: r.value.name, asset_type: "crypto", coingecko_id: r.value.id });
     }
-    const r = await cached(`search:eq:${q}`, 24 * 3600_000, () => lookupEquityName(q));
+    // "Not found" is not cached, so a passing outage at a data source does not block the symbol for a day.
+    const r = await cached(`search:eq2:${q}`, 24 * 3600_000, async () => {
+      const name = await lookupEquityName(q);
+      if (!name) throw new Error("not found");
+      return name;
+    });
     if (!r.value) return NextResponse.json({ error: "not found" }, { status: 404 });
     return NextResponse.json({ ticker: q, name: r.value, asset_type: "equity", coingecko_id: null });
   } catch {

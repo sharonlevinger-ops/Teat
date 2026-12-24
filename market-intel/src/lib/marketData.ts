@@ -329,6 +329,17 @@ export async function fetchNasdaqHistory(symbol: string, years = 5): Promise<Can
 
 /** Validates a user-entered equity ticker and returns its display name (Nasdaq first, then Yahoo). */
 export async function lookupEquityName(symbol: string): Promise<string | null> {
+  // Finnhub first: on the hosted server Nasdaq and Yahoo are often blocked or slow.
+  if (finnhubConfigured()) {
+    try {
+      const p = await finnhubGet<{ name?: string; ticker?: string }>(`/stock/profile2?symbol=${encodeURIComponent(symbol)}`);
+      if (p?.name) return p.name;
+      const q = await finnhubGet<FinnhubQuote>(`/quote?symbol=${encodeURIComponent(symbol)}`);
+      if (q && typeof q.c === "number" && q.c > 0) return symbol;
+    } catch {
+      /* fall through */
+    }
+  }
   try {
     const d = await nasdaqGet<NasdaqInfo>(symbol, "info");
     if (parseNasdaqNumber(d.primaryData?.lastSalePrice) !== null) return d.companyName ?? symbol;
