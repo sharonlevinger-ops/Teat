@@ -13,6 +13,8 @@ export const STORAGE_KEYS = {
   pushPrefs: "mi.push.prefs.v1",
   taxYear: "mi.taxyear.v1",
   tracking: "mi.tracking.v1",
+  /** Device-only: the evening-summary trial week (1.12.0). */
+  eveningTrial: "mi.evening.trial.v1",
 } as const;
 
 /** Keys copied to the server backup (caches and device-only state are excluded). */

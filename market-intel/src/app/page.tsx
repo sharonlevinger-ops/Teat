@@ -10,6 +10,7 @@ import { Header } from "@/components/Header";
 import { MarketMoodBar } from "@/components/MarketMoodBar";
 import { MorningPulseView } from "@/components/MorningPulseView";
 import { PushLostBanner } from "@/components/PushLostBanner";
+import { EveningTrialBanner } from "@/components/EveningTrialBanner";
 import { QuickCompareModal } from "@/components/QuickCompareModal";
 import { SectorCard } from "@/components/SectorCard";
 import { SectorCompareCard } from "@/components/SectorCompareCard";
@@ -93,6 +94,7 @@ export default function WatchlistPage() {
       <Header />
       <SourceHealthBar />
       <PushLostBanner />
+      <EveningTrialBanner />
       <MarketMoodBar list={list} />
       <AttentionCard list={list} summaries={summaries} />
 
