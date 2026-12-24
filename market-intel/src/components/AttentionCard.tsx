@@ -26,6 +26,8 @@ interface Item {
   /** Lower comes first. */
   rank: number;
   /** Unusual moves: ticker to look up a recent headline for. */
+  /** Grouped floor/ceiling line: the assets behind it, shown when it is tapped. */
+  group?: Array<{ href: string; text: string }>;
   reasonFor?: { ticker: string; type: "crypto" | "equity"; change: number; usualPct: number | null; beta: number | null };
 }
 
@@ -47,6 +49,12 @@ const UNUSUAL_MULTIPLE = 2;
 /** Fallback when a stored summary has no volatility yet (older cache): fixed % per asset class. */
 const FALLBACK_UNUSUAL_PCT = { crypto: 8, equity: 4 } as const;
 const EARNINGS_DAYS = 7;
+
+interface LevelRow {
+  e: WatchlistEntry;
+  href: string;
+  text: string;
+}
 const EMPTY_HISTORY: AlertEvent[] = [];
 
 const hrefFor = (e: { ticker: string; asset_type: string }) => `/asset/${encodeURIComponent(e.ticker)}?type=${e.asset_type}`;
@@ -66,6 +74,8 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [];
+    const floors: LevelRow[] = [];
+    const ceilings: LevelRow[] = [];
 
     for (const j of journal) {
       const price = quotes[j.ticker]?.price ?? null;
@@ -95,14 +105,38 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
         }
       }
       if (price !== null && s?.support && price < s.support) {
-        out.push({ id: `fl-${e.ticker}`, href: hrefFor(e), icon: "floor", rank: 2, text: `${e.name} מתחת לרצפה ${formatPrice(s.support)} (עכשיו ${formatPrice(price)})` });
+        floors.push({ e, href: hrefFor(e), text: `${e.name} מתחת לרצפה ${formatPrice(s.support)} (עכשיו ${formatPrice(price)})` });
       } else if (price !== null && s?.resistance && price > s.resistance) {
-        out.push({ id: `ce-${e.ticker}`, href: hrefFor(e), icon: "ceiling", rank: 2, text: `${e.name} מעל התקרה ${formatPrice(s.resistance)} (עכשיו ${formatPrice(price)})` });
+        ceilings.push({ e, href: hrefFor(e), text: `${e.name} מעל התקרה ${formatPrice(s.resistance)} (עכשיו ${formatPrice(price)})` });
       }
     }
 
+    // Several assets past their floor/ceiling at once (common when the whole market moves): one line each, not one per asset.
+    const levelKinds: Array<{ rows: LevelRow[]; icon: "floor" | "ceiling"; id: string; verb: string }> = [
+      { rows: floors, icon: "floor", id: "fl", verb: "מתחת לרצפה" },
+      { rows: ceilings, icon: "ceiling", id: "ce", verb: "מעל התקרה" },
+    ];
+    for (const k of levelKinds) {
+      if (k.rows.length === 1) out.push({ id: `${k.id}-${k.rows[0].e.ticker}`, href: k.rows[0].href, icon: k.icon, rank: 2, text: k.rows[0].text });
+      else if (k.rows.length > 1) {
+        const types = new Set(k.rows.map((r) => r.e.asset_type));
+        const noun = types.size === 1 ? (types.has("crypto") ? "מטבעות" : "מניות") : "נכסים";
+        const names = k.rows.slice(0, 4).map((r) => r.e.name).join(", ");
+        out.push({
+          id: `${k.id}-group`,
+          href: "/",
+          icon: k.icon,
+          rank: 2,
+          text: `${k.rows.length} ${noun} ${k.verb}: ${names}${k.rows.length > 4 ? ` ועוד ${k.rows.length - 4}` : ""}`,
+          group: k.rows.map((r) => ({ href: r.href, text: r.text })),
+        });
+      }
+    }
+    const levelTickers = new Set([...floors, ...ceilings].map((r) => r.e.ticker));
+
     const startOfDay = new Date().setHours(0, 0, 0, 0);
-    const today = history.filter((h) => h.triggered_at >= startOfDay);
+    // A floor/ceiling alert for an asset already listed above as past its level would say the same thing twice.
+    const today = history.filter((h) => h.triggered_at >= startOfDay && !(String(h.rule_id ?? "").startsWith("auto-lv:") && levelTickers.has(h.ticker)));
     for (const h of today.slice(0, 3)) {
       const e = list.find((x) => x.ticker === h.ticker);
       out.push({ id: `al-${h.id}`, href: e ? hrefFor(e) : "/", icon: "alert", rank: 3, text: h.message_he });
@@ -130,6 +164,7 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
 
   const reasons = useMoveReasons(items.flatMap((it) => (it.reasonFor ? [{ ticker: it.reasonFor.ticker, type: it.reasonFor.type }] : [])));
   const [allOpen, setAllOpen] = useState(false);
+  const [groupOpen, setGroupOpen] = useState<Item | null>(null);
   const startOfDay = new Date().setHours(0, 0, 0, 0);
   const todayAlerts = history.filter((h) => h.triggered_at >= startOfDay);
 
@@ -140,7 +175,13 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
         <ul className="space-y-1.5">
           {items.map((it) => (
             <li key={it.id}>
-              {it.id === "al-more" ? (
+              {it.group ? (
+                <button onClick={() => setGroupOpen(it)} className="flex w-full items-start gap-2 rounded-lg bg-card-2 px-2.5 py-2 text-start text-sm leading-snug">
+                  {ICONS[it.icon]}
+                  <span className="flex-1">{it.text}</span>
+                  <span className="text-xs text-accent">פירוט</span>
+                </button>
+              ) : it.id === "al-more" ? (
                 <button onClick={() => setAllOpen(true)} className="flex w-full items-start gap-2 rounded-lg bg-card-2 px-2.5 py-2 text-start text-sm leading-snug">
                   {ICONS[it.icon]}
                   <span className="flex-1">{it.text}</span>
@@ -174,6 +215,23 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
           <CheckCircle2 className="size-4 shrink-0 text-emerald-300" aria-hidden /> הכול רגוע. אין כרגע משהו שדורש פעולה.
         </p>
       )}
+      <Sheet open={groupOpen !== null} onClose={() => setGroupOpen(null)} title={groupOpen?.icon === "floor" ? "מתחת לרצפה" : "מעל התקרה"}>
+        <ul className="space-y-1.5">
+          {(groupOpen?.group ?? []).map((g) => (
+            <li key={g.href}>
+              <Link href={g.href} onClick={() => setGroupOpen(null)} className="flex items-start gap-2 rounded-lg bg-card-2 px-2.5 py-2 text-sm leading-snug">
+                {groupOpen ? ICONS[groupOpen.icon] : null}
+                <span>{g.text}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-xs leading-relaxed text-muted">
+          {groupOpen?.icon === "floor"
+            ? "רצפה = מחיר שבו קונים עצרו ירידות בעבר. כשהרבה נכסים שוברים רצפה ביחד, בדרך כלל כל השוק בירידה."
+            : "תקרה = מחיר שבו מוכרים עצרו עליות בעבר. כשהרבה נכסים פורצים תקרה ביחד, בדרך כלל כל השוק בעלייה."}
+        </p>
+      </Sheet>
       <Sheet open={allOpen} onClose={() => setAllOpen(false)} title={`כל ההתראות היום (${todayAlerts.length})`}>
         <ul className="space-y-1.5">
           {todayAlerts.map((h) => {

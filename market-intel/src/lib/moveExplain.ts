@@ -171,3 +171,24 @@ export function behaviorLineHe(name: string, refLabel: string, beta: number, cor
           : `זז בדרך כלל בערך כמו ${refLabel}`;
   return `${he("כש", refLabel)} זז 1%, ${name} זז בממוצע ${beta.toFixed(1)}%, כלומר ${rel}.${usual}`;
 }
+
+/** Evening push text from today's moves (each already with a short reason). */
+export function eveningBody(
+  movers: Array<{ name: string; change: number; reason: string | null }>,
+  crypto: { up: number; total: number },
+  spx: number | null,
+): string {
+  const sorted = [...movers].sort((a, b) => b.change - a.change);
+  const best = sorted[0];
+  const worst = sorted[sorted.length - 1];
+  const part = (m: { name: string; change: number; reason: string | null }) => `${m.name} ${formatPct(m.change, 1)}${m.reason ? ` (${m.reason})` : ""}`;
+  const out: string[] = [];
+  if (best && best.change > 0) out.push(`הכי עלה: ${part(best)}.`);
+  if (worst && worst.change < 0) out.push(`הכי ירד: ${part(worst)}.`);
+  const tail: string[] = [];
+  if (crypto.total) tail.push(`קריפטו: ${crypto.up} מתוך ${crypto.total} עלו`);
+  if (spx !== null) tail.push(`S&P 500 ${formatPct(spx, 1)}`);
+  if (tail.length) out.push(`${tail.join(" · ")}.`);
+  return out.join(" ") || "היום היה יום שקט ברשימה שלך.";
+}
+

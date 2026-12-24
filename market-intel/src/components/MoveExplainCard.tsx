@@ -13,6 +13,7 @@ import { formatPct, relativeTimeHe } from "@/lib/format";
 import { behaviorLineHe, type ReasonKind } from "@/lib/moveExplain";
 import { usePositions } from "@/lib/portfolio";
 import { Card } from "./ui";
+import { Term } from "./Term";
 
 const ICON: Record<ReasonKind, React.ReactNode> = {
   earnings: <CalendarDays className="size-4 shrink-0 text-sky-300" />,
@@ -90,7 +91,7 @@ export function MoveExplainCard({ data, change, name }: { data: AssetIntelPayloa
       )}
       {data.behavior ? (
         <p className="mt-2 rounded-lg bg-card-2 px-2.5 py-2 text-xs leading-relaxed text-muted">
-          <span className="font-medium text-white/80">איך הנכס מתנהג: </span>
+          <span className="font-medium text-white/80"><Term id="beta">איך הנכס מתנהג</Term>: </span>
           {behaviorLineHe(name, data.behavior.ref_label_he, data.behavior.beta, data.behavior.correlation, usualPct)}
         </p>
       ) : null}

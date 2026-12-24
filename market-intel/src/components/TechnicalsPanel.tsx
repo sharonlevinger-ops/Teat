@@ -5,8 +5,9 @@ import { Gauge } from "lucide-react";
 import type { AssetIntelPayload } from "@/types/assetIntel";
 import { formatNumber, formatPct, formatPrice } from "@/lib/format";
 import { Card, ScoreBadge, SectionTitle, TrendBadge } from "./ui";
+import { Term } from "./Term";
 
-function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+function Stat({ label, value, hint }: { label: ReactNode; value: ReactNode; hint?: string }) {
   return (
     <div className="rounded-xl bg-card-2 p-2.5">
       <div className="text-xs text-muted">{label}</div>
@@ -32,27 +33,27 @@ export function TechnicalsPanel({ data }: { data: AssetIntelPayload }) {
         <div>
           <TrendBadge trend={t.trend} />
           <p className="mt-1 text-sm font-medium">{plan.signal_he}</p>
-          <p className="text-xs text-muted">ציון מומנטום מתוך 100</p>
+          <p className="text-xs text-muted"><Term id="momentum">ציון מומנטום</Term> מתוך 100</p>
         </div>
       </div>
       <p className="text-sm leading-relaxed">{t.plain_hebrew_summary}</p>
 
       <div className="mt-3 grid grid-cols-3 gap-2">
-        <Stat label="RSI (חום)" value={t.rsi_14?.toFixed(0) ?? "—"} hint="מעל 70 חם, מתחת ל-30 קר" />
-        <Stat label="ממוצע 50 יום" value={fmt(t.sma_50)} />
-        <Stat label="ממוצע 200 יום" value={fmt(t.sma_200)} />
-        <Stat label="תנודתיות שנתית" value={t.volatility_annual_pct !== null ? `${t.volatility_annual_pct.toFixed(0)}%` : "—"} />
-        <Stat label="ירידה מקסימלית (שנה)" value={formatPct(t.max_drawdown_1y_pct, 0)} />
-        <Stat label="מחזור מול ממוצע" value={t.volume_vs_avg !== null ? `×${t.volume_vs_avg.toFixed(1)}` : "—"} />
+        <Stat label={<Term id="rsi">RSI (חום)</Term>} value={t.rsi_14?.toFixed(0) ?? "—"} hint="מעל 70 חם, מתחת ל-30 קר" />
+        <Stat label={<Term id="sma">ממוצע 50 יום</Term>} value={fmt(t.sma_50)} />
+        <Stat label={<Term id="sma">ממוצע 200 יום</Term>} value={fmt(t.sma_200)} />
+        <Stat label={<Term id="volatility">תנודתיות שנתית</Term>} value={t.volatility_annual_pct !== null ? `${t.volatility_annual_pct.toFixed(0)}%` : "—"} />
+        <Stat label={<Term id="drawdown">ירידה מקסימלית (שנה)</Term>} value={formatPct(t.max_drawdown_1y_pct, 0)} />
+        <Stat label={<Term id="volume">מחזור מול ממוצע</Term>} value={t.volume_vs_avg !== null ? `×${t.volume_vs_avg.toFixed(1)}` : "—"} />
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-2.5">
-          <div className="text-xs text-emerald-300">רצפות (תמיכה)</div>
+          <div className="text-xs text-emerald-300"><Term id="floor">רצפות (תמיכה)</Term></div>
           <div className="num mt-1 space-y-0.5">{t.support_levels.length ? t.support_levels.map((s) => <div key={s}>{fmt(s)}</div>) : "—"}</div>
         </div>
         <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-2.5">
-          <div className="text-xs text-rose-300">תקרות (התנגדות)</div>
+          <div className="text-xs text-rose-300"><Term id="ceiling">תקרות (התנגדות)</Term></div>
           <div className="num mt-1 space-y-0.5">{t.resistance_levels.length ? t.resistance_levels.map((s) => <div key={s}>{fmt(s)}</div>) : "—"}</div>
         </div>
       </div>

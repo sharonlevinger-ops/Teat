@@ -68,3 +68,18 @@ test("behavior line: weak link and Latin names", () => {
   assert.match(behaviorLineHe("את'ריום", "ביטקוין", -0.04, 0.05, 2), /כמעט לא קשורה לביטקוין/);
   assert.match(behaviorLineHe("אלביט", "S&P 500", 1.5, 0.6, 2), /^כש-S&P 500 זז 1%, אלביט זז בממוצע 1\.5%, כלומר זז בדרך כלל יותר חזק מ-S&P 500/);
 });
+
+import { eveningBody } from "../src/lib/moveExplain.ts";
+test("evening summary text", () => {
+  const t = eveningBody(
+    [
+      { name: "קראטוס", change: 6.2, reason: "כל תחום ביטחון ורחפנים עלה" },
+      { name: "ספייס-X", change: -4.1, reason: "דוח כספי היום" },
+      { name: "ביטקוין", change: 1, reason: null },
+    ],
+    { up: 15, total: 22 },
+    0.8,
+  );
+  assert.equal(t, "הכי עלה: קראטוס +6.2% (כל תחום ביטחון ורחפנים עלה). הכי ירד: ספייס-X -4.1% (דוח כספי היום). קריפטו: 15 מתוך 22 עלו · S&P 500 +0.8%.");
+  assert.equal(eveningBody([], { up: 0, total: 0 }, null), "היום היה יום שקט ברשימה שלך.");
+});

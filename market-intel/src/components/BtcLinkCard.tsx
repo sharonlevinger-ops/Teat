@@ -1,6 +1,7 @@
 import type { BtcLink } from "@/lib/correlation";
 import { btcLinkLabelHe } from "@/lib/correlation";
 import { Card } from "./ui";
+import { Term } from "./Term";
 
 /** "Does it move with Bitcoin?" — correlation of daily moves over the last 90 days. */
 export function BtcLinkCard({ link }: { link: BtcLink }) {
@@ -10,7 +11,7 @@ export function BtcLinkCard({ link }: { link: BtcLink }) {
   return (
     <Card className="!p-3">
       <div className="mb-1 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">קשר לביטקוין</h2>
+        <h2 className="text-sm font-semibold"><Term id="correlation">קשר לביטקוין</Term></h2>
         <span className="text-xs text-muted">{link.days} הימים האחרונים</span>
       </div>
       <div className="flex items-baseline gap-2">

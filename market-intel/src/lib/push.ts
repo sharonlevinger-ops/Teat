@@ -15,7 +15,7 @@ export interface PushRecord {
   created_at: string;
   updated_at: string;
   /** Last date (Israel, YYYY-MM-DD) each daily job was sent, to avoid duplicates on retries. */
-  sent?: Partial<Record<"morning" | "weekly" | "earnings" | "journal", string>>;
+  sent?: Partial<Record<"morning" | "weekly" | "earnings" | "journal" | "evening", string>>;
 }
 
 export interface PushMessage {
@@ -27,7 +27,7 @@ export interface PushMessage {
   tag?: string;
 }
 
-export const DEFAULT_PUSH_PREFS: PushPrefs = { morning: true, alerts: true, weekly: true, earnings: true, journal: true, sectors: true, levels: true };
+export const DEFAULT_PUSH_PREFS: PushPrefs = { morning: true, alerts: true, weekly: true, earnings: true, journal: true, sectors: true, levels: true, evening: false };
 
 let configured: boolean | null = null;
 

@@ -392,4 +392,6 @@ export interface PushPrefs {
   sectors: boolean;
   /** A watched asset broke its floor or ceiling (added in 1.9.0). */
   levels: boolean;
+  /** Evening summary after the US close (added in 1.11.0; off by default). */
+  evening: boolean;
 }
