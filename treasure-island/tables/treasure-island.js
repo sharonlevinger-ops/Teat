@@ -35,7 +35,7 @@ const T = {
   tiers: [[500_000, 3], [250_000, 2], [0, 1]],   // hold size -> deposit multiplier
   // BURIED TREASURE (new)
   buryShare: 0.5, buryMax: 500_000, buryMin: 20_000,
-  potKick: 1100,              // speed a pot throws the ball at
+  potKick: 950,               // speed a pot throws the ball at
   potSteer: 1,                // 0..1: how far a throw aimed between the flippers is turned toward the nearer one
   // treasure map (new)
   mapPots: 20, mapPts: 2_000_000,
@@ -52,9 +52,9 @@ const T = {
 // ---------------------------------------------------------------------------
 const LANE_X0 = 648, LANE_X1 = 684;
 const FLIP_Y = 1034, FLIP_X = { L: 216.4, R: 446.9 }, FLIP_REST = 0.562;
-// the three pots of gold
-const POTS = { potL: [301, 548, 26], potR: [421, 516, 26], potC: [383, 608, 26] };
-const POT_GLOW = { potL: [300, 532], potR: [420, 494], potC: [383, 584] };   // the coins on top, for light effects
+// two pots of gold, one on each side of the boarding targets: the middle stays open for a straight shot at the ship
+const POTS = { potL: [276, 516, 24], potR: [424, 512, 24] };
+const POT_GLOW = { potL: [276, 492], potR: [424, 488] };   // the coins on top, for light effects
 // five skull targets on the ship's side
 const BOARD = { b1: [307, 443], b2: [335, 450], b3: [363, 457], b4: [391, 464], b5: [418, 471] };
 const BOARD_ART = { b1: [307, 430], b2: [333, 437], b3: [361, 444], b4: [389, 451], b5: [419, 455] };
@@ -138,8 +138,8 @@ function build(b) {
   const fl = { len: 101, r0: 13, r1: 8.5, rest: FLIP_REST, up: -0.46, upSpeed: 27, downSpeed: 19, e: 0.4, aim: [0.9, 1.95] };
   b.flipper('flipL', Object.assign({ x: FLIP_X.L, y: FLIP_Y, side: 'L' }, fl));
   b.flipper('flipR', Object.assign({ x: FLIP_X.R, y: FLIP_Y, side: 'R' }, fl));
-  b.sling('slingL', [158, 818], [206, 938], [140, 916], 600);
-  b.sling('slingR', [505, 818], [457, 938], [523, 916], 600);
+  b.sling('slingL', [158, 818], [206, 938], [140, 916], 500);
+  b.sling('slingR', [505, 818], [457, 938], [523, 916], 500);
 
   // ---- mouths ----
   // left passage | post | left skull ramp

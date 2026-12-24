@@ -1,8 +1,9 @@
-"""Move the three pots of gold, the big ship (with its wheel, targets and barrel) and the small ship
+"""Take away the pot in the middle, put the other two beside the ship's targets, move the big ship (with its wheel, targets and barrel) and the small ship
 up the playfield, and repaint what they uncover. Used by make_art.py; works on the 1080 x 1830 picture.
 Polygons are in a zoomed view of it: x = 240 + px / 2, y = 60 + py / 2."""
 import numpy as np, cv2
 from multiprocessing import Pool
+POTS, POT_K = [(276, 516, 1), (424, 512, -1)], .95      # new pots: collider centre (table units), 1 / -1 = mirrored; size
 D, SD = 84, 33                      # picture pixels: 56 table units, and 22 for the small ship
 W, H = 1080, 1830
 K3, K5, K7 = (np.ones((k, k), np.uint8) for k in (3, 5, 7))
@@ -18,6 +19,17 @@ def shift(a, d): return np.roll(a, -d, 0)
 def put(dst, src, m, d, f=3):
     a = cv2.GaussianBlur(cv2.erode(shift(m, d), K3).astype(np.float32) / 255, (f, f), 0)[..., None]
     return (dst * (1 - a) + shift(src, d) * a).astype(np.uint8)
+
+def pot(img, src, x, y, side):
+    """One pot of gold with its ring and loose coins, cut from the picture's middle pot (nothing covers that one)."""
+    m = np.zeros((H, W), np.float32); e = lambda a, b, rx, ry: cv2.ellipse(m, (int(a * 1.5), int(b * 1.5)), (int(rx * 1.5), int(ry * 1.5)), 0, 0, 360, 1, -1)
+    e(383, 640, 38, 33); e(383, 664, 34, 27)
+    for a, b in [(367, 710), (402, 710), (408, 693), (334, 691)]: e(a, b, 13, 12)
+    m = cv2.GaussianBlur(m, (5, 5), 0); k = POT_K * side
+    A = np.float32([[k, 0, x * 1.5 - 383 * 1.5 * k], [0, POT_K, y * 1.5 - 664 * 1.5 * POT_K]])
+    w = cv2.warpAffine(src, A, (W, H), flags=cv2.INTER_LINEAR); a = cv2.warpAffine(m, A, (W, H))[..., None]
+    sh = cv2.GaussianBlur(np.roll(a[..., 0], 6, 0), (0, 0), 7)[..., None] * .5
+    return (img * (1 - sh) * (1 - a) + w * a).astype(np.uint8)
 
 def fill(job):
     P, m, box, forbid, p, exemplar = job
@@ -51,7 +63,7 @@ def raise_ship(P, exemplar, water_only):
     obj = cv2.dilate(np.maximum.reduce([ship, wheel, tent, bank]), K5)
     old = np.maximum(obj, cv2.dilate(wash, K7))
     cover = cv2.erode(shift(np.maximum.reduce([ship, wheel, tent, wash, bank]), D), K5)     # painted over again anyway
-    potnew = cv2.erode(np.maximum(shift(potg, D), shift(barrel, D)), K5)
+    potnew = cv2.erode(shift(barrel, D), K5)
     free = (cover == 0) & (potnew == 0)
     # ---- what they uncover, by what belongs there ----
     keep = cv2.erode(shift(small, SD), K3); sm = (cv2.dilate(small, np.ones((11, 11))) > 0) & (keep == 0) & free
@@ -59,6 +71,11 @@ def raise_ship(P, exemplar, water_only):
     chest = poly([(176, 1250), (302, 1238), (320, 1330), (322, 1440), (355, 1470), (355, 1600), (200, 1600), (170, 1400)])
     deck = poly([(176, 1050), (188, 1252), (176, 1400), (355, 1470), (690, 1560), (962, 1560), (972, 1395), (1022, 1310), (1050, 1215), (1010, 1140), (900, 1050)])
     pots_old = cv2.dilate(potg, K7)
+    # the deck around the old pots, with their rings and shadows
+    cv2.fillPoly(pots_old, [np.int32([(365, 862), (424, 795), (660, 780), (692, 850), (690, 905), (668, 960), (655, 1062), (540, 1072), (480, 1056), (395, 1050), (365, 1000)])], 255)
+    clear = np.zeros((H, W), np.uint8)       # clean planks: the paint for all of it
+    for q in [(355, 858, 388, 1000), (640, 902, 712, 980), (640, 980, 672, 1060), (400, 1012, 480, 1052)]: clear[q[1]:q[3], q[0]:q[2]] = 255
+    clear[cv2.dilate(potg, K7) > 0] = 0; pots_old[clear > 0] = 0
     post = poly([(955, 1385), (1030, 1300), (1030, 1600), (955, 1600)])
     wood = on((((deck > 0) & (chest == 0) & (post == 0) & ((yy < 790) | (barrel > 0) | (obj > 0))) | (pots_old > 0)) & free)
     rest = (old > 0) & free & (wood == 0) & (chest == 0) & (sm == 0) & (post == 0)
@@ -70,9 +87,7 @@ def raise_ship(P, exemplar, water_only):
     sea = on(rest & (left == 0) & (bow == 0) & (spar == 0) & (mast == 0))
     todo = np.maximum.reduce([sky, sea1, wood, left, bow, spar, mast, sea])
     # ---- where the paint for each comes from ----
-    clear = np.zeros((H, W), np.uint8)
-    for q in [(355, 858, 388, 1000), (640, 902, 712, 980), (640, 980, 672, 1060), (400, 1012, 480, 1052)]: clear[q[1]:q[3], q[0]:q[2]] = 255
-    f_wood = on((clear == 0) | (pots_old > 0))
+    f_wood = on(clear == 0)
     f_sky = on((poly([(385, 20), (452, 20), (450, 165), (420, 235), (365, 120)], [(525, 30), (600, 30), (632, 120), (560, 145)]) == 0) | (todo > 0))
     f_sea = np.maximum.reduce([water_only(P), cv2.dilate(np.maximum.reduce([ship, wheel, tent, small]), K7), todo])
     f_loc = np.maximum.reduce([cv2.dilate(obj, K3), cv2.dilate(small, K7), todo, wash])
@@ -93,4 +108,5 @@ def raise_ship(P, exemplar, water_only):
     # ---- and everything in its new place ----
     out = put(out, P, small, SD); out = put(out, P, wash, D, 9)
     for m in (tent, wheel, ship, bank, barrel): out = put(out, P, m, D)
-    return put(out, P, potg, D, 7)
+    for x, y, side in POTS: out = pot(out, P, x, y, side)
+    return out

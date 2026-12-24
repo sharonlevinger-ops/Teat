@@ -37,8 +37,8 @@ const { chromium, devices } = require('playwright'); const { spawn } = require('
     else for (const id of spot === 'boarding' ? ['b1', 'b2', 'b3', 'b4', 'b5'] : ['cL1', 'cL2', 'cL3', 'cR1', 'cR2', 'cR3']) { if (spot === 'boarding') g.el[id].down = true; T.hit(g, g.el[id], ball, 500); }
     return { spot, gone: !g.vars.buried, gained: g.score - s0 >= v }; });
   ok('digging it up pays once', dug.gone && dug.gained, dug.spot);
-  await G(() => { const g = __pinball.game; g.balls.slice().forEach((x) => g.world.removeBall(x)); g.ballSaveUntil = 0; g.addBall(332, 1000, 0, 900); });
-  await wait(() => __pinball.game.ballNo === 2, 15000); await p.waitForTimeout(600);
+  await G(() => { const g = __pinball.game; g.balls.slice().forEach((x) => g.world.removeBall(x)); g.saveArmed = false; g.ballSaveUntil = 0; g.addBall(332, 1000, 0, 900); });
+  ok('ball 1 is lost', await wait(() => __pinball.game.ballNo === 2, 15000)); await p.waitForTimeout(600);
   await p.reload(); await p.waitForFunction(() => window.__pinball); const res = await p.isVisible('#btnResumeSaved'); ok('saved game offered', res);
   if (res) { await p.click('#btnResumeSaved'); await p.waitForTimeout(500); ok('resume: treasure from ball 1 stays dug', await G(() => __pinball.game.vars.buried === null && __pinball.game.ballNo === 2)); }
   ok('no page errors', !errs.length, errs.join(' | '));
