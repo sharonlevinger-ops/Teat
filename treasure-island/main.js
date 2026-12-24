@@ -39,6 +39,8 @@ function setZoomable(on) {
 let challenge = null;                                            // challenge from a friend's link
 let bonusTimers = [];                                            // end-of-ball bonus count-up timers
 const clip = { rec: null, blob: null, url: null, ret: null };    // the clip being recorded / shown
+let restartArmed = 0;                                            // pause menu: "restart" waits for a second tap
+let resumeT = 0;                                                 // countdown before the ball moves again after a pause
 // open another table: remember it first, so it also opens where the page address can't
 // carry ?table= (e.g. inside the Claude app, where query strings are dropped)
 function goTable(id) { store.set('pb-table', id); location.search = '?table=' + encodeURIComponent(id); }
@@ -74,6 +76,7 @@ const input = new Input(stage, {
 });
 game = new Game(table, { sfx, input, haptics });
 game.reduceFx = fxPref ? fxPref === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches;
+document.body.classList.toggle('calm', game.reduceFx);   // menus and HUD follow the reduced-effects switch too
 const renderer = new Renderer($('pf'), stage, game);
 const recorder = new Recorder(6);
 const progress = new Progress(table);
@@ -144,6 +147,8 @@ function showPanel(id, { push = false, light = false } = {}) {
   input.reset();
   setZoomable(!!id);
   if (id) { refreshMenu(); focusPanel($(id)); }
+  // these two open by themselves while the thumbs are still on the flippers: ignore taps for a moment
+  if (id === 'bonusPanel' || id === 'overPanel') { const p = $(id); p.classList.add('arming'); setTimeout(() => p.classList.remove('arming'), 450); }
 }
 // menus are dialogs: screen readers hear the title, keyboard focus moves into the panel
 for (const p of document.querySelectorAll('.panel')) {
@@ -173,7 +178,8 @@ function refreshMenu() {
   $('hiText').textContent = game.highScore ? 'שיא אישי: ' + fmt(game.highScore) : '';
   $('pauseScore').textContent = fmt(game.score);
   $('btnEndPractice').classList.toggle('hidden', !game.practice);
-  $('btnRestart').textContent = game.practice ? '↻ התחל אימון מחדש' : '↻ התחל מחדש';
+  $('pauseInfo').textContent = game.practice ? '' : 'כדור ' + Math.max(1, game.ballNo) + ' מתוך ' + (table.ballsPerGame || 3) + (game.highScore ? ' · שיא אישי: ' + fmt(game.highScore) : '');
+  disarmRestart();
   refreshResume();
   renderDaily();
   renderMyTables();
@@ -191,20 +197,40 @@ tap($('btnStart'), startGame);
 tap($('btnAgain'), startGame);
 tap($('btnMenu'), () => { game.state = 'attract'; showPanel('startPanel'); });
 function pause() {
+  if (resumeT) { stopCount(); showPanel('pausePanel'); return; }   // paused again during the countdown
   if (game.state !== 'play' || game.paused) return;
   game.paused = true; sfx.setPaused(true); showPanel('pausePanel');
 }
-function resume() { game.paused = false; sfx.setPaused(false); showPanel(null); }
+function stopCount() { clearTimeout(resumeT); resumeT = 0; $('resumeCount').classList.remove('show'); }
+function unpause() { stopCount(); game.paused = false; sfx.setPaused(false); }
+// back into a moving ball: a short 3-2-1 first, so the thumbs are in place. A ball that waits for LAUNCH needs none.
+function resume() {
+  showPanel(null);
+  if (game.ballInLane() || !game.balls.length) { unpause(); return; }
+  const el = $('resumeCount'); let n = 3;
+  const beat = () => {
+    if (!n) { unpause(); return; }
+    el.textContent = n--; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    resumeT = setTimeout(beat, 400);
+  };
+  beat();
+}
+function disarmRestart() { clearTimeout(restartArmed); restartArmed = 0; $('btnRestart').classList.remove('confirm'); $('btnRestart').textContent = game.practice ? '↻ התחל אימון מחדש' : '↻ התחל מחדש'; }
 tap($('btnPause'), pause);
 tap($('btnResume'), resume);
 tap($('btnRestart'), () => {
+  if (!game.practice && game.score > 0 && !restartArmed) {   // one slip of the thumb must not erase a good game
+    $('btnRestart').textContent = 'המשחק יימחק. לחצו שוב לאישור'; $('btnRestart').classList.add('confirm');
+    restartArmed = setTimeout(disarmRestart, 3500);
+    return;
+  }
   game.paused = false; sfx.setPaused(false);
   if (game.practice) { const tg = game.practice.target; showPanel(null); recorder.clear(); game.newGame({ target: tg, hits: 0, tries: 0 }); }
   else startGame();
 });
 tap($('btnCam'), cycleCam);
 tap($('tgCam'), () => { cycleCam(); refreshMenu(); });
-tap($('tgFx'), () => { game.reduceFx = !game.reduceFx; store.set('pb-reducefx', game.reduceFx ? '1' : '0'); if (game.reduceFx) game.shakeAmt = 0; refreshMenu(); });
+tap($('tgFx'), () => { game.reduceFx = !game.reduceFx; store.set('pb-reducefx', game.reduceFx ? '1' : '0'); if (game.reduceFx) game.shakeAmt = 0; document.body.classList.toggle('calm', game.reduceFx); refreshMenu(); });
 tap($('tgSfx'), () => { sfx.enabled = !sfx.enabled; store.set('pb-sound', sfx.enabled ? '1' : '0'); refreshMenu(); });
 tap($('tgVoice'), () => { sfx.voiceOn = !sfx.voiceOn; store.set('pb-voice', sfx.voiceOn ? '1' : '0'); if (sfx.voiceOn) sfx.say('welcome', FEEL.voice.volume); refreshMenu(); });
 tap($('tgMusic'), () => { sfx.musicOn = !sfx.musicOn; store.set('pb-music', sfx.musicOn ? '1' : '0'); refreshMenu(); });
@@ -248,7 +274,30 @@ game.onEvent = (name) => {
   }
   progress.event(name);
 };
-tap($('btnExplainReset'), () => { progress.resetExplain(); toast('ההסברים יוצגו שוב בפגיעה הבאה'); });
+tap($('btnExplainReset'), () => { progress.resetExplain(); coachStart(); $('btnExplainReset').textContent = '✓ ההסברים יוצגו שוב במשחק'; setTimeout(() => { $('btnExplainReset').textContent = '💡 הצג הסברים שוב'; }, 2000); });
+
+// --- first game: where to press, shown on the table itself --------------------------------
+// LAUNCH while the ball waits, then the two flipper halves; each hint leaves once its control was used
+let coachOn = false, coachKey = '', coachUsed = {}, coachT0 = 0;
+function coachStart() { coachOn = true; coachUsed = {}; coachT0 = 0; }
+if (store.get('pb-coach') !== '1' && !game.highScore) coachStart();
+function coachUpdate(now, inLane) {
+  if (!coachOn && !coachKey) return;
+  let key = '';
+  if (coachOn && game.state === 'play' && !game.paused && !game.practice) {
+    if (inLane) key = 'go';
+    else if (game.balls.length) {
+      coachT0 ||= now;
+      const fresh = now - coachT0 > 400;   // the press that launched the ball does not count
+      if (fresh && input.left) coachUsed.l = true;
+      if (fresh && input.right) coachUsed.r = true;
+      if ((coachUsed.l && coachUsed.r) || now - coachT0 > 12000) { coachOn = false; store.set('pb-coach', '1'); }
+      else key = (coachUsed.l ? '' : 'l') + (coachUsed.r ? '' : 'r');
+    }
+  }
+  if (key === coachKey) return;
+  coachKey = key; $('coach').dataset.show = key;
+}
 
 // --- practice mode ---------------------------------------------------------------------
 const PT = table.practice?.targets || [];
@@ -442,7 +491,10 @@ function refreshResume() {
   const s = resumable(), b = $('btnResumeSaved');
   const ok = s && s.table === table.id && s.ballNo >= 1;
   b.classList.toggle('hidden', !ok);
-  if (ok) b.textContent = `▶ המשך משחק · Ball ${s.ballNo} · ${fmt(s.ballScore0 ?? s.score)}`;
+  // a saved game is the main action; a new one stays available as the quieter button
+  $('btnStart').classList.toggle('second', !!ok);
+  $('btnStart').textContent = ok ? 'משחק חדש' : 'התחל משחק ▶';
+  if (ok) b.innerHTML = `<span>המשך משחק ▶<small>כדור ${s.ballNo} · ${fmt(s.ballScore0 ?? s.score)} נקודות</small></span>`;
 }
 tap($('btnResumeSaved'), () => { const s = resumable(); if (!s) return; claimSave(); showPanel(null); recorder.clear(); game.restore(s); });
 let saveT = 0;
@@ -491,6 +543,7 @@ game.onBallSummary = (s) => {
   later(900, () => {
     $('bonusTitle').textContent = s.tilted ? 'TILT · אין בונוס' : 'בונוס כדור ' + s.ball;
     $('bonusRows').innerHTML = s.tilted ? '<div class="brow in"><span>NO BONUS</span><span>0</span></div>'
+      : !s.items.length ? '<div class="note" dir="rtl">אין בונוס בכדור הזה. רמפות, מעברים, מטרות, סירים ומטבעות מוסיפים בונוס.</div>'
       : s.items.map((i) => `<div class="brow"><span>${i.label}${i.n ? ' ×' + i.n : ''}</span><span>${fmt(i.value)}</span></div>`).join('');
     $('bonusMult').textContent = ''; $('bonusTotal').textContent = '';
     $('btnBonusGo').textContent = s.last ? 'סיום ▶' : 'כדור הבא ▶';
@@ -605,9 +658,10 @@ game.onGameOver = () => {
   $('overSpark').innerHTML = sparkline(progress.history);
   setTimeout(() => {
     $('finalScore').textContent = fmt(game.score);
-    $('overBadge').textContent = game.newHigh ? '★ NEW HIGH SCORE ★' : '';
+    $('overBadge').textContent = game.newHigh ? '★ שיא חדש! ★' : '';
     $('overBadge').classList.toggle('show', !!game.newHigh);
-    $('overHi').textContent = 'שיא אישי: ' + fmt(game.highScore);
+    const prevBest = game.newHigh ? game.top?.[1]?.s : 0;   // after a record the useful number is the one that was beaten
+    $('overHi').textContent = !game.newHigh ? 'שיא אישי: ' + fmt(game.highScore) : prevBest ? 'השיא הקודם: ' + fmt(prevBest) : '';
     $('overStats').innerHTML = (table.rules.summary?.(game) || []).map(([k, v]) => `<div>${esc(k)} <b>${esc(v)}</b></div>`).join('');
     $('topList').innerHTML = (game.top || []).map((e, i) => `<li class="${i + 1 === game.rank ? 'me' : ''}">${fmt(e.s)}</li>`).join('');
     renderOverNext();
@@ -619,11 +673,18 @@ game.onGameOver = () => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) { autosave(performance.now(), true); pause(); } });
 
 // --- HUD updates (DOM only touched when values change) -------------------------
-let last = {}, dmdT = 0;
+let last = {}, dmdT = 0, shown = 0, popT = 0;   // shown: the score on the display, counting up to the real one
 function updateHud(now) {
   const g = game, t = g.time;
   if (now - dmdT > 33) {          // the LED panel refreshes at ~30 fps max
     dmdT = now;
+    const gap = g.score - shown;
+    if (gap < 0 || g.reduceFx || g.state !== 'play') shown = g.score;
+    else if (gap) {
+      if (gap >= 50000 && !last.rising) popT = now;
+      shown = gap < 100 ? g.score : shown + Math.ceil(gap * 0.035) * 10;
+    }
+    last.rising = shown < g.score;
     let lines, opt = {};
     if (g.msg) {
       const bl = g.msg.blink && !g.reduceFx && Math.floor(t * 6) % 2 === 0;
@@ -636,8 +697,9 @@ function updateHud(now) {
       lines = [{ text: 'GAME OVER', size: 13, y: 8.5 }, { text: fmt(g.score), size: 14, y: 23 }];
     } else {
       const idle = g.state === 'play' && table.hud.idle?.(g);   // a mode clock in place of the score
-      lines = [{ text: idle ? idle.text : fmt(g.score), size: idle ? 22 : 27, y: 16 }];
-      if (idle) opt = { color: idle.color };
+      const pop = !idle && now - popT < 200 && popT;
+      lines = [{ text: idle ? idle.text : fmt(shown), size: idle ? 22 : pop ? 30 : 27, y: 16 }];
+      if (idle) opt = { color: idle.color }; else if (pop) opt = { color: '#ffe9b0' };
     }
     dmd.render(lines, opt);
   }
@@ -649,10 +711,11 @@ function updateHud(now) {
   // LAUNCH button: visible while a ball waits in the shooter lane; fill = plunger power
   const lb = g.state === 'play' && !g.paused && g.ballInLane();
   if (lb !== last.lb) { $('launchBtn').classList.toggle('show', lb); input.launchActive = lb; last.lb = lb; }
+  coachUpdate(now, lb);
   const pw = Math.round(g.plunger.pull * 100);
   if (pw !== last.pw) { $('launchBtn').firstElementChild.style.height = pw + '%'; $('launchBtn').classList.toggle('charging', pw > 0); last.pw = pw; }
   const tilt = Math.round(g.tilt);
-  if (tilt !== last.tilt) { $('tiltMeter').firstElementChild.style.width = tilt + '%'; $('tiltMeter').classList.toggle('warn', tilt >= 60); last.tilt = tilt; }
+  if (tilt !== last.tilt) { $('tiltMeter').firstElementChild.style.width = tilt + '%'; $('tiltMeter').classList.toggle('warn', tilt >= 60); $('tiltBox').classList.toggle('on', tilt > 0); $('tiltBox').classList.toggle('warn', tilt >= 60); last.tilt = tilt; }
 }
 
 // --- DEBUG overlay toggle (only when DEBUG is on in engine/config.js) --------------------

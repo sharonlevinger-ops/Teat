@@ -1,7 +1,7 @@
 // Offline support. Network-first so a new deploy is picked up as soon as the
 // phone is online; every successful same-origin GET is cached, and the cache
 // answers when the network is unavailable.
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const CACHE = 'treasure-island-' + VERSION;
 const CORE = ['./', './index.html', './main.js', './manifest.json', './css/pinball.css',
   './engine/artkit.js', './engine/assets.js', './engine/audio.js', './engine/builder.js', './engine/dmd.js', './engine/game.js',

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="google" content="notranslate">
-<meta name="app-version" content="1.3.0">
+<meta name="app-version" content="1.4.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#0a0603">
 <meta name="format-detection" content="telephone=no">
 <title>Treasure Island Pinball</title>
-<meta name="claude:search" content="A vertical touch pinball game for iPhone. Treasure Island: a pirate table with a galleon, two skull ramps on brass wires, three pots of gold as bumpers, five boarding targets, a treasure map of eight lamps and cannons in the outlanes. Collect loot and bank it in the right skull before the ball drains; lost loot is buried for the next game. Locks, Broadside Multiball, jackpots, Skull War combos, skill shot, LED display, missions and local high scores.">
+<meta name="claude:search" content="A vertical touch pinball game for iPhone. Treasure Island: a pirate table with a galleon, two skull ramps on brass wires, two pots of gold as bumpers, five boarding targets, a treasure map of eight lamps and cannons in the outlanes. Collect loot and bank it in the right skull before the ball drains; lost loot is buried for the next game. Locks, Broadside Multiball, jackpots, Skull War combos, skill shot, LED display, missions and local high scores.">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -33,13 +33,19 @@
       </button>
       <div id="subRow" dir="ltr">
         <span id="multText">Survival Multiplier: 1X</span>
-        <span id="tiltMeter" title="Tilt"><i></i></span>
+        <span id="tiltBox"><small>TILT</small><span id="tiltMeter" title="Tilt"><i></i></span></span>
         <span id="ballText">Ball: 1</span>
       </div>
     </div>
   </header>
   <main id="stage"><canvas id="pf"></canvas><div id="camToast"></div>
     <div id="launchBtn" aria-label="LAUNCH"><i></i><span>LAUNCH</span></div>
+    <div id="coach" aria-hidden="true">
+      <div class="zone l"><b>👈 פליפר שמאלי</b><span>הקישו בצד הזה</span></div>
+      <div class="zone r"><b>פליפר ימני 👉</b><span>הקישו בצד הזה</span></div>
+      <div class="go"><b>לחצו לשיגור</b><i></i></div>
+    </div>
+    <div id="resumeCount" aria-hidden="true"></div>
     <div id="explain"><b></b><span></span></div>
     <div id="markHint">הקישו על המקום בשולחן שבו יש בעיה<button id="btnMarkCancel">ביטול</button></div>
     <div id="replayBar">▶ REPLAY · הקישו לסיום</div></main>
@@ -64,6 +70,7 @@
   <div class="panel" id="pausePanel">
     <div class="logo small">הפסקה</div>
     <div class="pscore" id="pauseScore"></div>
+    <div class="hi" id="pauseInfo"></div>
     <button class="big" id="btnResume">המשך משחק ▶</button>
     <button id="btnRestart">↻ התחל מחדש</button>
     <button id="btnEndPractice" class="hidden">סיום אימון</button>
@@ -122,8 +129,8 @@
     <div class="final" id="finalScore"></div>
     <div class="badge" id="overBadge"></div>
     <div class="hi" id="overHi"></div>
-    <div id="overNear"></div>
     <button class="big" id="btnAgain">שחק שוב ▶</button>
+    <div id="overNear"></div>
     <div class="row2"><button id="btnChallenge">⚔️ אתגר חבר</button><button id="btnClipOver">🎬 קליפ לשיתוף</button></div>
     <div id="overNext"></div>
     <div class="sheet" id="overDetails">
