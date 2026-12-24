@@ -71,6 +71,7 @@ const stage = $('stage');
 let game;
 const input = new Input(stage, {
   onNudge: (d) => game.nudge(d),
+  onPause: () => { const p = currentPanel(); if (p === 'pausePanel') resume(); else if (!p) pause(); },   // Esc / P
   onFirstTouch: () => sfx.unlock(),
   onPress: () => { if (game.state === 'play' && !game.paused && !game.tilted) haptics.pulse('light'); },
 });
@@ -103,7 +104,9 @@ $('rulesList').innerHTML = (table.rulesSheet || []).map(([h, p]) => `<h4>${esc(h
 function drawHudFrame() {
   const F = table.hud.frame, hud = $('hud');
   if (F) {
-    const w = hud.clientWidth, k = w / F.w, [x0, y0, x1, y1] = F.display;
+    // phones: the full width. Wide screens: at most a fifth of the height, the rest belongs to the table
+    const k = Math.min(hud.parentElement.clientWidth / F.w, Math.max(110, innerHeight * 0.2) / F.h), [x0, y0, x1, y1] = F.display;
+    hud.style.width = F.w * k + 'px';
     hud.style.setProperty('--hud-h', Math.round(F.h * k) + 'px');
     Object.assign($('disp').style, { left: x0 * k + 'px', top: y0 * k + 'px', width: (x1 - x0) * k + 'px', height: (y1 - y0) * k + 'px' });
   }
@@ -192,7 +195,13 @@ function refreshMenu() {
 const tap = (el, fn) => el.addEventListener('click', (e) => { e.preventDefault(); sfx.unlock(); sfx.play('ui'); fn(e); });
 for (const b of document.querySelectorAll('[data-open]')) tap(b, () => showPanel(b.dataset.open, { push: true }));
 for (const b of document.querySelectorAll('.panel .back')) tap(b, back);
-function startGame() { claimSave(); showPanel(null); progress.clearSave(); recorder.clear(); if (challenge) challenge.beaten = false; progress.resetGame(); game.newGame(); }
+// a game that is given up still counts for the record: the one on the table, or a saved one that will not be continued
+function recordAbandoned() {
+  const s = progress.saved;
+  if (!game.practice && (game.state === 'play' || game.state === 'ballEnd')) game.recordScore();
+  else if (s && s.table === table.id) game.recordScore(s);
+}
+function startGame() { recordAbandoned(); claimSave(); showPanel(null); progress.clearSave(); recorder.clear(); if (challenge) challenge.beaten = false; progress.resetGame(); game.newGame(); }
 tap($('btnStart'), startGame);
 tap($('btnAgain'), startGame);
 tap($('btnMenu'), () => { game.state = 'attract'; showPanel('startPanel'); });
@@ -480,8 +489,10 @@ function refreshResume() {
   $('btnStart').textContent = ok ? 'משחק חדש' : 'התחל משחק ▶';
   if (ok) b.innerHTML = `<span>המשך משחק ▶<small>כדור ${s.ballNo} · ${fmt(s.ballScore0 ?? s.score)} נקודות</small></span>`;
 }
-tap($('btnResumeSaved'), () => { const s = resumable(); if (!s) return; claimSave(); showPanel(null); recorder.clear(); game.restore(s); });
+tap($('btnResumeSaved'), () => { const s = resumable(); if (!s) return; claimSave(); showPanel(null); recorder.clear(); try { game.restore(s); } catch { game.newGame(); } });
 let saveT = 0;
+// the last ball was interrupted twice: this game cannot go on, but its score counts
+if (progress.saved?.table === table.id && !resumable()) game.recordScore(progress.saved);
 // another tab saved: keep this tab's "resume" button up to date
 window.addEventListener('storage', (e) => { if (e.key === 'pb-save-' + table.id && currentPanel() === 'startPanel') refreshResume(); });
 // a drained ball is consumed at once: reloading before the summary / game over
@@ -489,7 +500,7 @@ window.addEventListener('storage', (e) => { if (e.key === 'pb-save-' + table.id 
 game.onBallEnd = (sum) => {
   if (!ownsSave() || game.practice) return;
   if (sum.last) progress.clearSave();
-  else { progress.save({ ...game.snapshot(), ballNo: game.ballNo + 1, ballScore0: game.score }); saveT = performance.now(); }
+  else { progress.save(game.snapshot(true)); saveT = performance.now(); }
 };
 function autosave(now, force) {
   if (!ownsSave() || game.state !== 'play' || game.practice || game.tilted) return;
@@ -638,14 +649,14 @@ $('importFile').addEventListener('change', async (e) => {
 // --- game over ---------------------------------------------------------------------
 game.onGameOver = () => {
   if (ownsSave()) progress.clearSave();
-  progress.addHistory(game.score);
+  if (!game.tuned) progress.addHistory(game.score);
   $('overSpark').innerHTML = sparkline(progress.history);
   setTimeout(() => {
     $('finalScore').textContent = fmt(game.score);
     $('overBadge').textContent = game.newHigh ? '★ שיא חדש! ★' : '';
     $('overBadge').classList.toggle('show', !!game.newHigh);
     const prevBest = game.newHigh ? game.top?.[1]?.s : 0;   // after a record the useful number is the one that was beaten
-    $('overHi').textContent = !game.newHigh ? 'שיא אישי: ' + fmt(game.highScore) : prevBest ? 'השיא הקודם: ' + fmt(prevBest) : '';
+    $('overHi').textContent = game.tuned ? 'שוחק עם כיוונון שונה, לכן לא נרשם כשיא' : !game.newHigh ? 'שיא אישי: ' + fmt(game.highScore) : prevBest ? 'השיא הקודם: ' + fmt(prevBest) : '';
     $('overStats').innerHTML = (table.rules.summary?.(game) || []).map(([k, v]) => `<div>${esc(k)} <b>${esc(v)}</b></div>`).join('');
     $('topList').innerHTML = (game.top || []).map((e, i) => `<li class="${i + 1 === game.rank ? 'me' : ''}">${fmt(e.s)}</li>`).join('');
     renderOverNext();
@@ -657,10 +668,12 @@ game.onGameOver = () => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) { autosave(performance.now(), true); pause(); } });
 
 // --- HUD updates (DOM only touched when values change) -------------------------
+// nothing moves: the game is paused, or a menu covers a table that is not being played
+const still = () => !renderer.replay && (game.paused || game.state === 'attract' || game.state === 'over');
 let last = {}, dmdT = 0, shown = 0, popT = 0;   // shown: the score on the display, counting up to the real one
 function updateHud(now) {
   const g = game, t = g.time;
-  if (now - dmdT > 33) {          // the LED panel refreshes at ~30 fps max
+  if (now - dmdT > (still() ? 200 : 33)) {          // the LED panel refreshes at ~30 fps max
     dmdT = now;
     const gap = g.score - shown;
     if (gap < 0 || g.reduceFx || g.state !== 'play') shown = g.score;
@@ -693,7 +706,7 @@ function updateHud(now) {
   const ball = g.practice ? '🎯 ' + g.practice.hits + '/' + g.practice.tries : g.state === 'attract' ? 'Ball: -' : n > 1 ? 'Multiball ×' + n : 'Ball: ' + Math.max(1, g.ballNo) + '/' + (table.ballsPerGame || 3);
   if (ball !== last.ball) { $('ballText').textContent = ball; $('ballText').classList.toggle('hot', n > 1); last.ball = ball; }
   // LAUNCH button: visible while a ball waits in the shooter lane; fill = plunger power
-  const lb = g.state === 'play' && !g.paused && g.ballInLane();
+  const lb = !g.paused && g.canLaunch;
   if (lb !== last.lb) { $('launchBtn').classList.toggle('show', lb); input.launchActive = lb; last.lb = lb; }
   coachUpdate(lb);
   const pw = Math.round(g.plunger.pull * 100);
@@ -725,7 +738,7 @@ layout(); applyCam(false); refreshMenu(); renderChallenge();
 if (tableMissing) toast('השולחן מהקישור לא נמצא במכשיר הזה');
 
 // --- main loop -------------------------------------------------------------------
-let prev = performance.now();
+let prev = performance.now(), drawnAt = 0, drawnKey = null, drawnState = '';
 function frame(now) {
   const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
   // a slow frame (30 fps phones, battery saver) runs the game logic in ~1/60 s slices, so
@@ -742,7 +755,12 @@ function frame(now) {
       game.message(['CHALLENGE', 'BEATEN!'], 2.4, { blink: true, prio: 7, color: '#ff8ae6' });
     }
   }
-  renderer.draw(game.paused ? 0 : dt);
+  // saves battery: a paused table is redrawn twice a second, the one behind a menu 15 times; at once when the view changes
+  const state = game.state + game.paused, wait = !still() ? 0 : game.paused ? 500 : 60;
+  if (now - drawnAt >= wait || renderer.staticLayer !== drawnKey || state !== drawnState) {
+    renderer.draw(game.paused ? 0 : wait ? Math.min(0.1, (now - drawnAt) / 1000) : dt);
+    drawnAt = now; drawnKey = renderer.staticLayer; drawnState = state;
+  }
   updateHud(now);
   sfx.update(game.state === 'play' ? (game.balls.length > 1 ? 2 : 1) : game.state === 'ballEnd' ? 1 : 0);
   requestAnimationFrame(frame);

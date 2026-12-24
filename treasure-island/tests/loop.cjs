@@ -45,12 +45,12 @@ const PORT = process.env.PORT || '8845';
     const pop = await p.evaluate(() => { const { g, step, clear } = K; g.newGame(); g._hitPos = null; g._hitAt = undefined; g.addScore(1000); const a = g.popups.length; clear(); g.addBall(300, 700, 0, 0); g.world.time += 200; g._hitPos = { x: 1, y: 1 }; g._hitAt = g.world.time; g.newGame(); step(); g.addScore(1000); return [a, g.popups.length]; });
     ok('no score popup at a hit of the last game', pop[0] === 0 && pop[1] === 0, JSON.stringify(pop));
     const msg = await p.evaluate(() => { const { g, step } = K, seen = []; localStorage.setItem('pb-buried-treasure-island', JSON.stringify({ v: 200000, spot: 'pots' }));
-      g.newGame(); g.vars.buried = null; g.vars.dugBall = 1; g.ballNo = 1; const s = JSON.parse(JSON.stringify({ ...g.snapshot(), ballNo: 2, ballScore0: g.score }));
+      g.newGame(); g.vars.buried = null; g.vars.dugBall = 1; g.ballNo = 1; const s = JSON.parse(JSON.stringify(g.snapshot(true)));
       const m = g.message.bind(g); g.message = (l, ...r) => { seen.push(l.join(' ')); m(l, ...r); }; g.restore(s); for (let i = 0; i < 240; i++) step(); delete g.message; localStorage.removeItem('pb-buried-treasure-island'); return [g.vars.buried, seen.filter((x) => /BURIED/.test(x))]; });
     ok('resumed game: no message about a treasure that was already dug up', !msg[0] && !msg[1].length, JSON.stringify(msg));
     // everything else a new game starts from: compare with a fresh page's first game
     const diff = await p.evaluate(() => { const { g, step } = K, snap = () => { const o = {}; for (const [k, v] of Object.entries(g)) if (['number', 'boolean', 'string'].includes(typeof v)) o[k] = v; o.pull = g.plunger.pull; o.auto = g.plunger.auto; o.balls = g.balls.length; o.timers = g.timers.length; return o; };
-      g.newGame(); const a = snap(); g.addScore(5e6); g.nudge(1); g.nudge(1); g.hitStop(0.1); g.flash('#fff', 1); g.shake(20); g.plunger.auto = 0.2; for (let i = 0; i < 30; i++) step(); g.nudge(1); g.hitStop(0.1); g.newGame(); const c = snap(); return Object.keys(c).filter((k) => a[k] !== c[k] && !/^(shakeAmt|flash|_last)/.test(k)).map((k) => k + ': ' + a[k] + ' -> ' + c[k]); });
+      g.newGame(); const a = snap(); g.addScore(5e6); g.nudge(1); g.nudge(1); g.hitStop(0.1); g.flash('#fff', 1); g.shake(20); g.plunger.auto = 0.2; for (let i = 0; i < 30; i++) step(); g.nudge(1); g.hitStop(0.1); g.newGame(); const c = snap(); return Object.keys(c).filter((k) => a[k] !== c[k] && !/^(shakeAmt|flash|_last|gameId)/.test(k)).map((k) => k + ': ' + a[k] + ' -> ' + c[k]); });
     ok('nothing else is carried into a new game', !diff.length, diff.join(', '));
     await p.close();
   };

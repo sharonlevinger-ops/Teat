@@ -50,7 +50,7 @@ const { chromium, devices } = require('playwright'); const { spawn } = require('
   ok('saved game: continue is primary, new game secondary', await G(() => !document.querySelector('#btnResumeSaved').classList.contains('hidden') && document.querySelector('#btnStart').classList.contains('second'))); await shot('9saved');
   const over = async (sc) => { await G((s) => { const g = __pinball.game; g.score = s; g.vars.locks = 2; g.vars.map = { pots: 1, coins: 1, a: 1 }; g.vars.hold = 400000; }, sc); await drain(true); await p.waitForSelector('#overPanel.show', { timeout: 15000 }); await nap(700); };
   await p.click('#btnResumeSaved'); await nap(400); await over(5000000);
-  ok('record: said in Hebrew, no useless repeat', await G(() => document.querySelector('#overBadge').textContent.includes('שיא חדש') && document.querySelector('#overHi').textContent === ''));
+  ok('record: said in Hebrew, next to the best before it (the restarted game)', await G(() => document.querySelector('#overBadge').textContent.includes('שיא חדש') && document.querySelector('#overHi').textContent.includes('4,200,000') && JSON.parse(localStorage['pb-top-treasure-island']).length === 2), await G(() => document.querySelector('#overHi').textContent + ' | ' + localStorage['pb-top-treasure-island']));
   ok('play again in view under the score', await inView('#btnAgain')); await sizes('over'); await shot('10over');
   await p.click('#btnAgain'); await nap(500); ok('one tap: a new game runs', await G(() => __pinball.game.state === 'play' && __pinball.game.ballNo === 1));
   ok('hints are not shown again', await G(() => localStorage.getItem('pb-coach')) === '1' ? await coach() === '' : true);

@@ -8,6 +8,8 @@ import { store } from './store.js';
 import { DEBUG, FEEL } from './config.js';
 
 const fmt = (n) => n.toLocaleString('en-US');
+const MASH = { taps: 5, secs: 1 };   // this many presses of one flipper within this time = mashing
+const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 
 export class Game {
   constructor(table, { sfx, input, haptics }) {
@@ -55,6 +57,8 @@ export class Game {
 
   newGame(practice = null) {
     this.practice = practice;   // { target, hits, tries } while in practice mode
+    this.gameId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);   // one line in the score table per game
+    this.tuned = false; this.newHigh = false; this.rank = 0;   // tuned: played with changed "feel" values (set by applyTune)
     this.build();
     this.score = 0; this.ballNo = 0; this.state = 'play'; this.time = 0;
     this.timers = []; this.msg = null; this.msgQueue = []; this.popups = []; this.fx = [];
@@ -69,6 +73,7 @@ export class Game {
 
   startBall() {
     this.ballNo++;
+    this.ballBegin = this.progressState();   // a resumed ball starts again from exactly this
     this.ballScore0 = this.score;   // a resumed ball starts again from this score (resume is not a free retry)
     this.state = 'play';
     this.tilted = false; this.tilt = 0; this.mult = 1;
@@ -84,7 +89,7 @@ export class Game {
     const P = this.table.plunger;
     const b = new Ball((P.x0 + P.x1) / 2, P.restY - this.table.physics.ballRadius - 1, this.table.physics.ballRadius);
     this.world.addBall(b);
-    if (auto) this.plunger.auto = 0.45;
+    if (auto) { this.plunger.auto = 0.45; this.plunger.served = true; }
     return b;
   }
 
@@ -97,8 +102,15 @@ export class Game {
     this.addBall(s.x, s.y, s.vx || 0, s.vy || 60);
   }
 
+  // the player may launch: a ball waits in the lane, nothing serves it automatically and no other ball is in play
+  // (otherwise the LAUNCH button would take the right flipper's corner of the screen)
+  get canLaunch() {
+    const x0 = this.table.plunger.x0;
+    return this.state === 'play' && !this.plunger.served && this.ballInLane() && !this.balls.some((b) => !b.held && b.x < x0);
+  }
+
   // ---- save / resume ------------------------------------------------------------
-  snapshot() {
+  progressState() {
     const els = {};
     for (const [id, el] of Object.entries(this.el)) {
       const o = {};
@@ -106,18 +118,31 @@ export class Game {
       if ('down' in el) o.down = !!el.down;
       if (Object.keys(o).length) els[id] = o;
     }
-    return { v: 1, table: this.table.id, score: this.score, ballScore0: this.ballScore0 ?? this.score, ballNo: this.ballNo, resumed: this.resumedBall === this.ballNo, mult: this.mult, vars: JSON.parse(JSON.stringify(this.vars)), els, stats: this.stats, at: Date.now() };
+    return { vars: JSON.parse(JSON.stringify(this.vars)), els, stats: { ...this.stats } };
+  }
+  // in the middle of a ball: the progress (map, locks, lamps) is the one this ball began with, like its points.
+  // ended: the ball is over, so what it achieved is kept
+  snapshot(ended = false) {
+    return { v: 1, table: this.table.id, id: this.gameId, tuned: this.tuned, score: this.score, ballScore0: ended ? this.score : this.ballScore0 ?? this.score, ballNo: this.ballNo + (ended ? 1 : 0),
+      resumed: !ended && this.resumedBall === this.ballNo, ...((!ended && this.ballBegin) || this.progressState()), at: Date.now() };
   }
   // resume at the start of the saved ball (the ball goes back to the plunger)
   restore(s) {
     this.newGame();
     this.world.balls.slice().forEach((b) => this.world.removeBall(b));
     // back to the start of the saved ball: the points scored during that ball go with it
-    this.score = s.ballScore0 ?? s.score; this.ballNo = s.ballNo - 1; this.stats = s.stats || this.stats;
-    Object.assign(this.vars, s.vars);
+    this.score = Math.max(0, Number.isFinite(s.ballScore0) ? s.ballScore0 : s.score); this.ballNo = s.ballNo - 1;
+    if (isObj(s.stats)) for (const [k, n] of Object.entries(s.stats)) if (Number.isFinite(n)) this.stats[k] = n;
+    if (typeof s.id === 'string') this.gameId = s.id;
+    this.tuned ||= !!s.tuned;
+    // damaged saves: a value of another type than the game's own is ignored
+    for (const [k, x] of Object.entries(isObj(s.vars) ? s.vars : {})) {
+      const d = this.vars[k];
+      if (d === undefined || (d === null ? x === null || isObj(x) : typeof d === typeof x && Array.isArray(d) === Array.isArray(x) && x !== null)) this.vars[k] = x;
+    }
     this.table.rules.restore?.(this);
-    for (const [id, o] of Object.entries(s.els || {})) {
-      const el = this.el[id]; if (!el) continue;
+    for (const [id, o] of Object.entries(isObj(s.els) ? s.els : {})) {
+      const el = this.el[id]; if (!el || !isObj(o)) continue;
       if ('lit' in o) el.lit = o.lit;
       if ('down' in o) { el.down = o.down; (el.segs || [el]).forEach((sg) => (sg.active = !o.down)); }
     }
@@ -387,13 +412,14 @@ export class Game {
     const play = this.state === 'play' && !this.tilted;
     for (const f of this.flippers) {
       const want = play && (f.side === 'L' ? inp.left : inp.right);
-      if (want && !f.pressed) this.sfx.play('flip');
+      if (want && !f.pressed) { this.sfx.play('flip'); (f.taps ||= []).push(this.time); if (f.taps.length > MASH.taps) f.taps.shift(); }
       else if (!want && f.pressed) this.sfx.play('flipDown');
       f.pressed = want;
     }
 
     // plunger (manual or auto)
     const pl = this.plunger;
+    if (pl.served && !this.ballInLane()) pl.served = false;
     if (pl.auto > 0) {
       pl.auto -= dt; pl.pull = pl.full ? Math.min(1, pl.pull + dt * 4) : Math.min(0.92, pl.pull + dt * 2.6);
       if (pl.auto <= 0) { if (pl.full) pl.pull = 1; pl.full = false; this.firePlunger(); }
@@ -413,8 +439,10 @@ export class Game {
     // cone, close to the lip) is bent gently toward the opening's centre, so a
     // shot that is almost right goes in instead of clipping the side rail
     // (two mouths side by side: only the one the ball is aimed at best pulls it)
+    // no help while a flipper is hammered blindly: aiming has to pay more than mashing
+    const mash = this.flippers.some((f) => f.taps?.length >= MASH.taps && this.time - f.taps[0] < MASH.secs);
     for (const b of this.balls) {
-      if (!b.free) continue;
+      if (!b.free || mash) continue;
       const sp = Math.hypot(b.vx, b.vy); if (sp < 500) continue;
       const cur = Math.atan2(b.vy, b.vx); let best = null, off = 9;
       for (const r of this.builder.ramps) {
@@ -592,6 +620,7 @@ export class Game {
     const last = this.ballNo >= (this.table.ballsPerGame || 3);
     this.summary = { ball: this.ballNo, items, subtotal, mult, total, tilted: this.tilted, last, score: this.score };
     this.message(this.tilted ? ['TILT', 'NO BONUS'] : ['TOTAL BONUS', fmt(total)], 3, { prio: 8 });
+    if (last) this.recordScore();   // now, not on the game over screen: the page may be closed before it
     this._continued = false;
     this.onBallEnd?.(this.summary);   // shell: the drained ball is consumed in the save slot
     if (this.onBallSummary) this.onBallSummary(this.summary);
@@ -608,21 +637,32 @@ export class Game {
     this.state = 'over';
     if (!this.practice && FEEL.voice?.on) this.sfx.say?.('game-over', FEEL.voice.volume);
     this.tilted = false; this.msg = null;
-    const id = this.table.id;
-    this.newHigh = this.score > this.highScore && this.score > 0;
-    if (this.newHigh) { this.highScore = this.score; store.set('pb-hi-' + id, String(this.score)); }
-    // personal top-5 per table
+    this.recordScore();
+    this.sfx.play(this.newHigh ? 'highscore' : 'gameover');
+    this.onGameOver?.();
+  }
+
+  // personal best + top 5. May run more than once for a game (its last ball, then game over): one line per game id.
+  // s: a saved game that will not be played on; default = the game on the table
+  recordScore(s = { score: this.score, id: this.gameId, tuned: this.tuned }) {
+    const id = this.table.id, own = s.id === this.gameId;
+    // another tab may have set a higher record since this page was opened
+    const hi = Number(store.get('pb-hi-' + id)); if (hi > this.highScore && Number.isFinite(hi)) this.highScore = hi;
+    const counts = !s.tuned && !(own && this.practice) && s.score > 0;
+    if (counts && s.score > this.highScore) { this.highScore = s.score; store.set('pb-hi-' + id, String(s.score)); if (own) this.newHigh = true; }
     let top = [];
     try { top = JSON.parse(store.get('pb-top-' + id) || '[]'); } catch { top = []; }
     if (!Array.isArray(top)) top = [];
     top = top.filter((e) => e && Number.isFinite(e.s));
-    const entry = { s: this.score, d: Date.now() };
-    top.push(entry); top.sort((a, b) => b.s - a.s); top = top.slice(0, 5);
-    this.rank = top.indexOf(entry) + 1;
-    store.set('pb-top-' + id, JSON.stringify(top));
+    let entry = null;
+    if (counts) {
+      const old = s.id && top.find((e) => e.g === s.id);
+      if (old) { old.s = Math.max(old.s, s.score); entry = old; } else { entry = { s: s.score, d: Date.now(), g: s.id }; top.push(entry); }
+      top.sort((a, b) => b.s - a.s); top = top.slice(0, 5);
+      store.set('pb-top-' + id, JSON.stringify(top));
+    }
+    if (own) this.rank = top.indexOf(entry) + 1;
     this.top = top;
-    this.sfx.play(this.newHigh ? 'highscore' : 'gameover');
-    this.onGameOver?.();
   }
 }
 

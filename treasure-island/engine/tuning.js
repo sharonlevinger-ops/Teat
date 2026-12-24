@@ -22,9 +22,12 @@ export function saveTune(tableId, tune) { store.set(key(tableId), JSON.stringify
 // remember an object's designed value the first time we touch it
 const base = (o, prop) => { o._base ||= {}; if (!(prop in o._base)) o._base[prop] = o[prop]; return o._base[prop]; };
 
+export const isTuned = (tune) => TUNE_PARAMS.some((p) => Math.abs((tune[p.k] ?? 1) - 1) > 1e-6);
+
 // Apply to a built game (call after every Game.build and on each change).
 export function applyTune(game, tune) {
   const w = game.world;
+  if (isTuned(tune)) game.tuned = true;   // stays for the whole game: its score is not a record
   w.gravity = base(w, 'gravity') * tune.gravity;
   for (const f of game.flippers) {
     f.upSpeed = base(f, 'upSpeed') * tune.flipPower;

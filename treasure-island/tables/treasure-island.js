@@ -764,7 +764,9 @@ function drawStatic(ctx, g) {
   if (g.assets.playfield) ctx.drawImage(g.assets.playfield, 0, 0, W, H);
 }
 
+let minLabel = 0;   // smallest text, in table units: about 11 px on the screen
 function label(ctx, x, y, s, col, size = 16) {
+  size = Math.max(size, minLabel);
   ctx.font = `bold ${size}px Impact, "Arial Black", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,8,0,0.9)'; ctx.strokeText(s, x, y); ctx.fillStyle = col; ctx.fillText(s, x, y);
 }
@@ -773,6 +775,7 @@ function ring(ctx, x, y, r, rgb, a, w = 4) { ctx.strokeStyle = `rgba(${rgb},${a}
 function drawDynamic(ctx, g, t) {
   const v = g.vars, el = g.el, play = g.state === 'play' || g.state === 'ballEnd', calm = g.reduceFx;
   const slow = 0.45 + 0.35 * Math.sin(t * 4), fast = calm ? 0.6 + 0.25 * Math.sin(t * 4) : Math.sin(t * 12) > -0.2 ? 1 : 0.25;
+  minLabel = Math.min(25, 11 / (g.pxPerUnit || 1));
   const m = lootMult(v.hold);
   // treasure hunt: the table goes dark, the X's stay bright
   const h = v.hunt, hunt = huntLive(v);
@@ -895,7 +898,7 @@ function drawDynamic(ctx, g, t) {
   if (play && !hunt) {
     v.holdShow = (v.holdShow || 0) + (v.hold - (v.holdShow || 0)) * 0.18; if (Math.abs(v.hold - v.holdShow) < 60) v.holdShow = v.hold;
     const { x, y } = MAP_C, full = v.hold >= T.lootMax;
-    label(ctx, x, y - 24, 'LOOT', '#ffe9b0', 15);
+    label(ctx, x, y - 27, 'LOOT', '#ffe9b0', 15);
     label(ctx, x, y, fmt(Math.round(v.holdShow / 100) * 100), full && Math.sin(t * 10) > 0 ? '#fff' : m === 3 ? '#ff9a4a' : m === 2 ? '#ffd23c' : '#fff1c8', 25);
     label(ctx, x, y + 41, 'DEPOSIT x' + m, m > 1 ? '#ffd23c' : '#d8c090', 15);
   }

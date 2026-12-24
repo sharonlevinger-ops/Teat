@@ -2,9 +2,9 @@
 // Right half also pulls the plunger while a ball waits in the shooter lane.
 // Quick upward swipe = nudge (direction from the side of the screen).
 export class Input {
-  constructor(target, { onNudge, onFirstTouch, onPress } = {}) {
+  constructor(target, { onNudge, onFirstTouch, onPress, onPause } = {}) {
     this.left = false; this.right = false; this.plunger = false;
-    this.onNudge = onNudge; this.onFirstTouch = onFirstTouch; this.onPress = onPress;
+    this.onNudge = onNudge; this.onFirstTouch = onFirstTouch; this.onPress = onPress; this.onPause = onPause;
     this.touches = new Map();
     this.enabled = true;
     const opt = { passive: false };
@@ -66,12 +66,14 @@ export class Input {
     this.recompute();
   }
   key(e, down) {
-    const k = e.key;
+    // the physical key counts too, so a Hebrew keyboard layout works the same
+    const k = e.key, c = e.code;
+    if (k === 'Escape' || (c === 'KeyP' && !/^(INPUT|TEXTAREA)$/.test(e.target?.tagName))) { if (down && !e.repeat) this.onPause?.(); return; }
     if (!this.enabled && down) return;
-    if (['z', 'Z', 'ArrowLeft', 'Shift'].includes(k) && e.location !== 2) { if (down && !e.repeat) this.onPress?.('L'); this.left = down; e.preventDefault(); }
-    else if (['/', 'm', 'M', 'ArrowRight'].includes(k) || (k === 'Shift' && e.location === 2)) { if (down && !e.repeat) this.onPress?.('R'); this.right = down; e.preventDefault(); }
+    if ((c === 'KeyZ' || ['z', 'Z', 'ArrowLeft', 'Shift'].includes(k)) && e.location !== 2) { if (down && !e.repeat) this.onPress?.('L'); this.left = down; e.preventDefault(); }
+    else if (c === 'Slash' || c === 'KeyM' || ['/', 'm', 'M', 'ArrowRight'].includes(k) || (k === 'Shift' && e.location === 2)) { if (down && !e.repeat) this.onPress?.('R'); this.right = down; e.preventDefault(); }
     else if (k === ' ' || k === 'Enter' || k === 'ArrowDown') { this.plunger = down; e.preventDefault(); }
-    else if (down && (k === 'n' || k === 'N' || k === 'ArrowUp')) this.onNudge?.(0);
+    else if (down && !e.repeat && (c === 'KeyN' || k === 'n' || k === 'N' || k === 'ArrowUp')) this.onNudge?.(0);
     if (down) this.onFirstTouch?.();
   }
   // optional device shake → nudge (iOS asks permission)

@@ -43,7 +43,7 @@ export class Renderer {
       // 3d: draw the table pre-stretched vertically, then tilt it back with a CSS
       // perspective so the far end recedes and the whole screen is used.
       const theta = 24 * Math.PI / 180;
-      this.scale = vw / T.width * 0.98;
+      this.scale = Math.min(vw, vh * 0.85) / T.width * 0.98;   // wide screens: the table keeps its shape
       cw = T.width * this.scale;
       const p = cw * 1.9;
       const proj = (h) => h * Math.cos(theta) * p / (p + h * Math.sin(theta));
@@ -186,6 +186,7 @@ export class Renderer {
     ctx.drawImage(this.staticLayer, 0, V.y0 * sY, T.width * s, (V.y1 - V.y0) * sY);
     ctx.scale(s, sY);
     const t = g.time;
+    g.pxPerUnit = Math.min(s, sY);   // for texts that must stay readable
 
     T.art.drawDynamic(ctx, g, t);
 
