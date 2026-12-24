@@ -238,12 +238,13 @@ const rules = {
   update(g, dt = 0) {
     const v = g.vars;
     if (v.hunt) huntUpdate(g, dt);
-    // a cannon shot is turned back into play once it clears the side rail
+    // a cannon shot clears the rail and drops into the inlane next to it, which rolls it onto the flipper
+    // (a hard shot across the table came back between the flippers)
     for (const b of g.balls) {
       const k = b.kickTurn; if (!k) continue;
       if (b.vy > 0 || b.ride) { b.kickTurn = null; continue; }
       if (b.y < k.y) {
-        b.y = k.y; b.px = b.x; b.py = b.y; b.vx = k.dx * 1270; b.vy = -1270; b.kickTurn = null;
+        b.y = k.y; b.px = b.x; b.py = b.y; b.vx = k.dx * 130; b.vy = -160; b.kickTurn = null;
         g.sparks(b.x, b.y, GOLD, 14); g.sfx.play('save'); g.haptic('light');
       }
     }
@@ -832,6 +833,7 @@ function drawDynamic(ctx, g, t) {
   const cf = v.cannonFlash && g.time - v.cannonFlash.t < 0.5 ? 1 - (g.time - v.cannonFlash.t) / 0.5 : 0;
   for (const [side, x, y, lx, ly, on] of [['L', 24, 716, 65, 852, v.cannonL], ['R', 640, 716, 599, 851, v.cannonR]]) {
     if (cf && v.cannonFlash.side === side) { glow(ctx, x, y, 60, '255,170,70', cf); glow(ctx, x, y, 26, '255,250,220', cf); }
+    if (!on && play) { const op = ctx.globalCompositeOperation; ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(12,7,3,.68)'; ctx.beginPath(); ctx.arc(lx, ly, 13, 0, 7); ctx.fill(); ctx.globalCompositeOperation = op; }   // empty cannon: its painted lamp is out
     glow(ctx, lx, ly, 26, '255,200,90', on && play ? 0.5 + 0.25 * Math.sin(t * 5) : 0);
   }
   glow(ctx, 118, 838, 22, '255,230,170', el.inL.flash); glow(ctx, 549, 838, 22, '255,230,170', el.inR.flash);
