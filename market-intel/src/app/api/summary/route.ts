@@ -51,6 +51,8 @@ export async function GET(req: NextRequest) {
           resistance: p.technicals.resistance_levels[0] ?? null,
           change_7d_pct: pctChangeOver(closes, it.type === "crypto" ? 7 : 5),
           vol_daily_pct: dailyVolPct(p.technicals.volatility_annual_pct, it.type),
+          beta: p.behavior?.beta ?? null,
+          beta_ref: p.behavior?.ref ?? null,
           ok: true,
         });
       } else {

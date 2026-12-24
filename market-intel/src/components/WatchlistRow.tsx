@@ -7,6 +7,7 @@ import { useLiveQuote } from "@/hooks/useLiveMarket";
 import { getAssetMeta } from "@/lib/assets";
 import { relativeTimeHe } from "@/lib/format";
 import { sinceLabelHe, useTracking } from "@/lib/tracking";
+import { useMoveExplain } from "@/hooks/useMoveExplain";
 import { Delta, ScoreBadge, Sparkline, TickPrice } from "./ui";
 
 export function assetHref(e: Pick<WatchlistEntry, "ticker" | "asset_type" | "coingecko_id">): string {
@@ -32,6 +33,13 @@ export function WatchlistRow({
   const change = live?.change_24h_pct ?? summary?.change_24h_pct ?? null;
   const base = useTracking(entry.ticker, entry.asset_type);
   const sincePct = base && price !== null ? ((price - base.price) / base.price) * 100 : null;
+  const ex = useMoveExplain({
+    ticker: entry.ticker,
+    type: entry.asset_type,
+    change: live?.is_stale ? null : change,
+    usualPct: summary?.vol_daily_pct ?? null,
+    beta: summary?.beta ?? null,
+  });
   const showExtended = live?.extended_price !== null && live?.extended_price !== undefined && (live.session === "PRE" || live.session === "POST");
 
   return (
@@ -44,6 +52,7 @@ export function WatchlistRow({
             <span className="num text-xs text-muted">{entry.ticker}</span>
           </div>
           <div className="truncate text-xs text-muted">{summary?.tag_he ?? meta?.tag_he ?? "טוען…"}</div>
+          {ex?.unusual ? <div className="truncate text-[11px] text-amber-200">למה? {ex.summary}</div> : null}
           {/* From the day after the first price: on day one the change is always about 0. */}
           {base && sincePct !== null && Date.now() - base.at >= 86400_000 ? (
             <div className="truncate text-[11px] text-muted">
