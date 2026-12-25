@@ -762,7 +762,7 @@ function frame(now) {
     drawnAt = now; drawnKey = renderer.staticLayer; drawnState = state;
   }
   updateHud(now);
-  sfx.update(game.state === 'play' ? (game.balls.length > 1 ? 2 : 1) : game.state === 'ballEnd' ? 1 : 0);
+  sfx.update(game.state === 'play' ? (game.balls.length > 1 ? 2 : Math.max(1, game.table.musicLevel?.(game) || 0)) : game.state === 'ballEnd' ? 1 : 0);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

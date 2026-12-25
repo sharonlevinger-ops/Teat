@@ -10,8 +10,9 @@
 | אפיון | `docs/spec-golden-hoard.md` |
 | עיבוד התמונה לשולחן | `tools/art/make_art.py` |
 | קריינות (Piper) | `tools/make_voice.py` |
-| עוצמות האפקטים | `engine/config.js` (`FEEL`) |
+| אפקטים של הרגעים הגדולים | `tables/golden-hoard-feel.js` |
+| אפקטים של פליפרים, קערות וסלינגשוט | `engine/config.js` (`FEEL`) |
 
-**בדיקות:** `NODE_PATH=$(npm root -g) node tests/<שם>.cjs` – ‏`shots`, `rules`, `bot`, `loop`, `qa`, `ui`.
+**בדיקות:** `NODE_PATH=$(npm root -g) node tests/<שם>.cjs` – ‏`shots`, `rules`, `feel`, `jam`, `bot`, `loop`, `qa`, `ui`.
 
 **קרדיטים:** תמונת השולחן מבעל הפרויקט. קול: Piper ‏en_GB-northern_english_male-medium, מאומן על OpenSLR 83 ‏(CC BY-SA 4.0). גופן בציור: Cinzel ‏(OFL). מוזיקה וצלילים נוצרים בקוד.

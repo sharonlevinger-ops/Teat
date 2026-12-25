@@ -44,7 +44,7 @@ const PORT = process.env.PORT || '8847', SHOT = process.argv[2], URL_ = `http://
   };
   const input = async () => {
     const p = await open(); await start(p); const c = await p.context().newCDPSession(p), T = (type, touchPoints) => c.send('Input.dispatchTouchEvent', { type, touchPoints });
-    ok('LAUNCH is there when the player has to launch', await p.isVisible('#launchBtn.show'));
+    ok('LAUNCH is there when the player has to launch', await p.waitForSelector('#launchBtn.show', { timeout: 3000 }).then(() => true, () => false));
     await p.evaluate(() => { const g = __pinball.game; g.balls.slice().forEach((x) => g.world.removeBall(x)); g.vars.multiball = true; g.saveArmed = false; g.ballSaveUntil = g.time + 15; g.addBall(338, 300, 0, 0); g.addBall(338, 1080, 0, 900); window.__lane = 0; window.__la = 0; const f = () => { if (g.ballInLane()) window.__lane++; if (window.__lane > 1 && __pinball.input.launchActive) window.__la++; requestAnimationFrame(f); }; f(); });
     await p.waitForFunction(() => window.__lane > 3); await T('touchStart', [{ x: 345, y: 615 }]); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));   // two frames, however slow the machine is
     const r = await p.evaluate(() => [__pinball.input.right, __pinball.game.flippers.find((f) => f.side === 'R').pressed]); await T('touchEnd', []); await p.waitForTimeout(700); const la = await p.evaluate(() => [window.__lane, window.__la]);

@@ -551,7 +551,8 @@ export class Game {
     for (const k of ['bumper', 'sling', 'target', 'rollover', 'block', 'ramp']) for (const o of this.builder.kinds[k] || []) if (o.flash > 0) o.flash = Math.max(0, o.flash - dt * 4);
 
     // fx
-    for (const p of this.fx) { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96; }
+    const pk = Math.pow(0.96, dt * 60);   // same slowing at every frame rate
+    for (const p of this.fx) { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= pk; p.vy *= pk; }
     if (this.fx.length) this.fx = this.fx.filter((p) => p.age < p.life);
     for (const p of this.popups) p.age += dt;
     if (this.popups.length) this.popups = this.popups.filter((p) => p.age < p.life);

@@ -1,13 +1,13 @@
 // Offline support. Network-first so a new deploy is picked up as soon as the
 // phone is online; every successful same-origin GET is cached, and the cache
 // answers when the network is unavailable.
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CACHE = 'golden-hoard-' + VERSION;
 const CORE = ['./', './index.html', './main.js', './manifest.json', './css/pinball.css',
   './engine/artkit.js', './engine/assets.js', './engine/audio.js', './engine/builder.js', './engine/dmd.js', './engine/game.js',
   './engine/haptics.js', './engine/input.js', './engine/physics.js', './engine/renderer.js', './engine/store.js',
   './engine/version.js', './engine/recorder.js', './engine/tuning.js', './engine/progress.js', './engine/custom.js',
-  './tables/index.js', './tables/golden-hoard.js',
+  './tables/index.js', './tables/golden-hoard.js', './tables/golden-hoard-feel.js',
   './editor.html', './editor.js',
   './tables/golden-hoard/voice/ball-locked.mp3', './tables/golden-hoard/voice/ball-saved.mp3', './tables/golden-hoard/voice/combo-2.mp3', './tables/golden-hoard/voice/combo-3.mp3', './tables/golden-hoard/voice/combo-4.mp3', './tables/golden-hoard/voice/danger.mp3', './tables/golden-hoard/voice/firestorm.mp3', './tables/golden-hoard/voice/game-over.mp3', './tables/golden-hoard/voice/golden-hoard.mp3', './tables/golden-hoard/voice/grand.mp3', './tables/golden-hoard/voice/hoard-full.mp3', './tables/golden-hoard/voice/jackpot.mp3', './tables/golden-hoard/voice/kickback.mp3', './tables/golden-hoard/voice/lock-lit.mp3', './tables/golden-hoard/voice/multiball.mp3', './tables/golden-hoard/voice/multiplier.mp3', './tables/golden-hoard/voice/pit.mp3', './tables/golden-hoard/voice/runes.mp3', './tables/golden-hoard/voice/skill-shot.mp3', './tables/golden-hoard/voice/slain.mp3', './tables/golden-hoard/voice/slay-lit.mp3', './tables/golden-hoard/voice/sleeps.mp3', './tables/golden-hoard/voice/stirs.mp3', './tables/golden-hoard/voice/stolen.mp3', './tables/golden-hoard/voice/strike.mp3', './tables/golden-hoard/voice/super-jackpot.mp3', './tables/golden-hoard/voice/super-lit.mp3', './tables/golden-hoard/voice/tilt.mp3', './tables/golden-hoard/voice/wakes.mp3', './tables/golden-hoard/voice/welcome.mp3',
   './tables/golden-hoard/playfield.jpg', './tables/golden-hoard/hud-frame.jpg', './tables/golden-hoard/flipL.png', './tables/golden-hoard/flipR.png', './tables/golden-hoard/lamps.png'];

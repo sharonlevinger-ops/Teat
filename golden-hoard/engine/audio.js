@@ -14,6 +14,7 @@ export class Sfx {
     this.ctx = null; this.master = null; this.sfxBus = null; this.musicBus = null;
     this.noiseBuf = null; this.last = {};
     this._sfx = true; this._music = true; this._voice = true; this.paused = false;
+    this.duck = 0.45;   // the music's level while the announcer speaks
     this.voiceBus = null; this._clipRaw = {}; this._clipBuf = {}; this._voiceSrc = null;
     this.music = new Music(this);
   }
@@ -48,11 +49,11 @@ export class Sfx {
     const s = this.ctx.createBufferSource(); s.buffer = buf;
     const g = this.ctx.createGain(); g.gain.value = vol;
     s.connect(g); g.connect(this.voiceBus); s.start();
-    s.onended = () => { if (this._voiceSrc === s) this._voiceSrc = null; };
-    this._voiceSrc = s;
+    s.onended = () => { if (this._voiceSrc === s) { this._voiceSrc = null; this._applyGains(); } };
+    this._voiceSrc = s; this._applyGains();
     return true;
   }
-  stopVoice() { const s = this._voiceSrc; this._voiceSrc = null; if (s) { try { s.stop(); } catch (e) { /* already ended */ } } }
+  stopVoice() { const s = this._voiceSrc; this._voiceSrc = null; if (s) { try { s.stop(); } catch (e) { /* already ended */ } this._applyGains(); } }
 
   unlock() {
     if (!this.ctx) {
@@ -84,7 +85,7 @@ export class Sfx {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, k = now ? 0.001 : 0.08;
     this.sfxBus.gain.setTargetAtTime(this._sfx ? 1 : 0, t, k);
-    this.musicBus.gain.setTargetAtTime(this._music ? (this.paused ? 0.12 : 0.42) : 0, t, k);
+    this.musicBus.gain.setTargetAtTime(this._music ? (this.paused ? 0.12 : 0.42 * (this._voiceSrc ? this.duck : 1)) : 0, t, k);
     this.voiceBus.gain.setTargetAtTime(this._sfx && this._voice ? 1.1 : 0, t, k);
   }
   setPaused(p) { this.paused = p; this._applyGains(); if (p) this.loops(0, false); }
@@ -117,7 +118,7 @@ export class Sfx {
     const o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t);
     if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    g.gain.setValueAtTime(vol * (this._vol ?? 1), t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g); g.connect(bus); o.start(t); o.stop(t + dur + 0.02);
   }
   noise(dur, vol = 0.3, freq = 1800, q = 1, delay = 0, type = 'bandpass', bus = this.sfxBus) {
@@ -125,11 +126,13 @@ export class Sfx {
     const s = c.createBufferSource(); s.buffer = this.noiseBuf;
     s.playbackRate.value = 0.8 + Math.random() * 0.4;
     const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-    const g = c.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(vol * (this._vol ?? 1), t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     s.connect(f); f.connect(g); g.connect(bus); s.start(t, Math.random() * 1.2); s.stop(t + dur + 0.02);
   }
-  play(name, k = 1) {
+  // k = strength or pitch step (its meaning belongs to the sound), vol = loudness of this one play
+  play(name, k = 1, vol = 1) {
     if (!this._ok(name, name === 'spin' ? 0.05 : name === 'bonusTick' ? 0.06 : 0.03)) return;
+    this._vol = vol;
     const r = 0.94 + Math.random() * 0.12;   // slight pitch variation keeps repeats natural
     switch (name) {
       // mechanical: solenoid thunk + metal clack
@@ -166,6 +169,8 @@ export class Sfx {
       case 'combo': [440, 554, 659, 880].forEach((f, i) => this.tone('square', f, f * 1.01, 0.1, 0.13, i * 0.06)); break;
       // the dragon: a long growl that opens up and dies away
       case 'roar': this.tone('sawtooth', 70, 34, 1.3, 0.3); this.tone('sawtooth', 104 * r, 41, 1.15, 0.2, 0.05); this.tone('square', 47, 28, 1.2, 0.14); this.noise(1.3, 0.4, 420, 0.7, 0, 'lowpass'); this.noise(0.7, 0.16, 1500, 0.8, 0.12); break;
+      // the breath before the roar: low and growing
+      case 'rumble': for (let i = 0; i < 6; i++) { this.tone('sawtooth', 44 + i * 3, 38 + i * 3, 0.16, 0.08 + i * 0.03, i * 0.09); this.noise(0.14, 0.08 + i * 0.03, 240 + i * 30, 0.8, i * 0.09, 'lowpass'); } break;
       case 'fire': this.noise(0.45, 0.34, 900 * r, 0.6); this.noise(0.5, 0.25, 260, 0.7, 0, 'lowpass'); this.tone('sawtooth', 130, 50, 0.3, 0.1); break;
       // coins pouring
       case 'gold': for (let i = 0; i < 9; i++) this.tone('triangle', 1700 + Math.random() * 1700, 0, 0.09, 0.1, i * 0.045 + Math.random() * 0.03); this.noise(0.4, 0.1, 6000, 3); break;
@@ -186,6 +191,7 @@ export class Sfx {
       case 'ui': this.tone('triangle', 880, 1100, 0.05, 0.1); break;
       default: break;
     }
+    this._vol = 1;
   }
   update(level) { this.music.update(level); }
 }

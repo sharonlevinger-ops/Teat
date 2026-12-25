@@ -7,7 +7,7 @@
 // ============================================================================
 
 import { glow } from '../engine/artkit.js';
-import { FEEL } from '../engine/config.js';
+import { fx, MOTION } from './golden-hoard-feel.js';
 
 const W = 720, H = 1220;
 const CX = 338.5;                            // centre between the flippers
@@ -27,7 +27,7 @@ export const T = {
   hoard: { base: 250_000, max: 2_000_000, bumper: 5000, bumperTired: 1000, drop: 10_000, side: 10_000, shield: 20_000, shot: 25_000 },
   // DRAGON BATTLE: the third visit to the cave wakes the dragon
   wake: 3,
-  battle: { secs: 40, strikes: [500_000, 750_000, 1_000_000], lit: 2, slay: 3_000_000, slayMin: 15, save: 10, intro: 2, warn: 10, summary: 2 },
+  battle: { secs: 40, strikes: [500_000, 750_000, 1_000_000], lit: 2, slay: 3_000_000, slayMin: 15, save: 10, intro: 2, growl: 0.55, warn: 10, summary: 2 },
   // CASTLE: locks and SIEGE MULTIBALL
   locks: 3, lockPts: 250_000, charge: 1,     // charge: visits to a closed castle that light the next lock
   jackpot: 1_000_000, jackpotStep: 250_000, jackpotAdd: 100_000, jackpotMax: 3_000_000, superAfter: 3, superMult: 2,
@@ -121,8 +121,9 @@ function build(b) {
 
   // ---- inlane / outlane separators, guides onto the flippers ----
   const s = Math.sin(FLIP_REST), c = Math.cos(FLIP_REST), G = { style: 'none', e: 0.2, f: 0.005, metal: true };
-  b.wall([[76, 846], [76, 940], [FLIP_X.L + s * 13, FLIP_Y - c * 13]], G);
-  b.wall([[606, 840], [603, 940], [FLIP_X.R - s * 13, FLIP_Y - c * 13]], G);
+  // the cut corner keeps two balls from propping each other up between the wall and the slingshot
+  b.wall([[76, 846], [76, 918], [96, 954], [FLIP_X.L + s * 13, FLIP_Y - c * 13]], G);
+  b.wall([[606, 840], [603, 918], [583, 954], [FLIP_X.R - s * 13, FLIP_Y - c * 13]], G);
   b.post('postL', 76, 844, 5); b.post('postR', 606, 838, 5);
 
   const fl = { len: 101, r0: 13, r1: 8.5, rest: FLIP_REST, up: -0.46, upSpeed: 27, downSpeed: 19, e: 0.4, aim: [0.62, 1.7] };
@@ -228,7 +229,7 @@ const rules = {
       if (b.vy > 0 || b.ride) { b.kickTurn = null; continue; }
       if (b.y < k.y) {
         b.y = k.y; b.px = b.x; b.py = b.y; b.vx = k.dx * 125; b.vy = -170; b.kickTurn = null;
-        g.sparks(b.x, b.y, FLAME, 14); g.sfx.play('save'); g.haptic('light');
+        fx(g, 'kickSave', b);
       }
     }
     // flippers move the skill shot ring, then the lit shields
@@ -254,7 +255,7 @@ const rules = {
         const n = v.popT.length, tired = n > 7;   // a long rattle between the bowls pays less and is pushed down and out
         if (!g.tilted) {
           v.stats.bowls++; g.addScore(tired ? T.pts.bumperTired : T.pts.bumper); addHoard(g, tired ? T.hoard.bumperTired : T.hoard.bumper);
-          g.sparks(...FIRE[el.id], FLAME, g.reduceFx ? 3 : 7, 230);
+          fx(g, 'bowl', { x: FIRE[el.id][0], y: FIRE[el.id][1] });
         }
         const sp = Math.hypot(ball.vx, ball.vy) || 1, bias = tired ? 0.85 : n > 4 ? 0.6 : 0.3, k = tired ? 0.6 : n > 4 ? 0.8 : 1;
         let dx = ball.vx / sp, dy = ball.vy / sp;
@@ -360,18 +361,18 @@ const rules = {
   },
 };
 
-function goldBurst(g, x, y, n) { g.sparks(x, y, GOLD, n, 220); g.sparks(x, y, '#fff6c8', Math.ceil(n / 3), 160); }
+const CAVE_AT = { x: 416, y: 340 }, MOUTH_AT = { x: 404, y: 203 };
 
 // the launched ball waits behind the dragon for a moment, then comes out of the marked exit
 function outOfDen(g, b) {
   const v = g.vars, sk = v.skill, out = sk && sk.target ? sk.target : EXIT_IDS[Math.floor(Math.random() * 3)], E = EXITS[out];
   g.holdBall(b, { holdX: DEN.x, holdY: DEN.y, hidden: true }, 0.35, () => ({ x: E.x, y: E.y, vx: E.vx + (Math.random() - 0.5) * 40, vy: E.vy }), () => {
-    g.sparks(E.x, E.y, GREEN, 14); g.sfx.play('rollover');
+    fx(g, 'exit', E);
     if (!sk || v.skill !== sk) return;
     v.skill = null;
     if (sk.cursor === sk.target && !g.tilted) {
       const pts = g.addScore(T.skill, { x: E.x, y: E.y });
-      g.event('skillShot'); g.sfx.play('jackpot'); g.flash(GREEN, 0.3); g.lightshow('combo', 1.2); g.haptic('medium');
+      g.event('skillShot'); fx(g, 'skill');
       g.message(['SKILL SHOT', fmt(pts)], 2, { prio: 6, blink: true, color: GREEN });
     } else g.message(['MISSED', 'SKILL SHOT'], 1.2, { prio: 2 });
   });
@@ -380,14 +381,14 @@ function outOfDen(g, b) {
 function throwBack(g, b, id, secs, then) {
   const h = HOLES[id];
   g.holdBall(b, { holdX: h.x, holdY: h.y, hidden: true }, secs, h.out, (q) => {
-    g.sfx.play(id === 'cave' ? 'fire' : 'launch'); g.sparks(q.x, q.y, FLAME, 12, 280); g.haptic('light'); then?.(q);
+    fx(g, id === 'cave' ? 'caveEject' : 'eject', q); then?.(q);
   });
 }
 
 // ---- every completed shot comes through here ----
 function shotMade(g, id, b) {
   const v = g.vars, S = SHOTS[id], isHole = !!HOLES[id];
-  g.sfx.play('rampDone');
+  fx(g, 'shot');
   if (g.practice) { g.addScore(T.pts[id], b); if (isHole) throwBack(g, b, id, T.hold.quick); return; }
   v.stats.shots++; g.stat('shots');
   const pts = g.addScore(T.pts[id], b);
@@ -410,6 +411,7 @@ function shotMade(g, id, b) {
 // ---- THE HOARD and the sleeping dragon ----
 function addHoard(g, n) {
   const v = g.vars; if (g.tilted || g.practice) return;
+  if (n >= MOTION.hoardPop.from && v.hoard < T.hoard.max) v.popHoardT = g.time;
   v.hoard = Math.min(T.hoard.max, v.hoard + n);
   if (v.hoard >= T.hoard.max && !v.hoardFull) { v.hoardFull = true; g.message(['THE HOARD IS FULL', 'STEAL IT NOW'], 2.2, { prio: 5, blink: true, color: GOLD }); }
 }
@@ -419,7 +421,7 @@ function caveVisit(g) {
   if (++v.wake >= T.wake) return battleStart(g);
   const pts = g.addScore(takeHoard(g), { x: 420, y: 400 }, true);
   v.stats.steals++; g.stat('steals'); g.event('steal');
-  g.sfx.play('gold'); g.flash(GOLD, 0.35); g.lightshow('hoard', 1.6); g.haptic('medium'); goldBurst(g, 416, 350, 24);
+  v.stealT = g.time; fx(g, 'steal', CAVE_AT);
   g.message(['HOARD STOLEN', fmt(pts)], 2, { prio: 5, color: GOLD });
   g.after(2, () => { if (v.wake === T.wake - 1 && !v.battle && g.state === 'play') g.message(['THE DRAGON STIRS', 'ONE MORE WAKES IT'], 1.6, { prio: 2, color: FLAME }); });
   return T.hold.cave;
@@ -431,8 +433,12 @@ function battleStart(g) {
   v.wake = 0; v.battle = { hits: 0, left: B.secs, age: 0, won: 0, lit: [], end: 0 };
   battleLight(g, null);
   g.stat('battles'); g.event('battle');
-  g.sfx.play('roar'); g.shake(14); g.flash(FLAME, 0.6); g.lightshow('dragon', 2.4); g.haptic('heavy');
-  g.message(['THE DRAGON WAKES', 'STRIKE THE LIT SHOTS'], B.intro + 0.6, { blink: true, prio: 8, color: FLAME });
+  // a growl from the dark first, then the roar
+  fx(g, 'rumble', null);
+  g.after(B.growl, () => {
+    if (!v.battle || g.tilted) return;
+    fx(g, 'wake'); g.message(['THE DRAGON WAKES', 'STRIKE THE LIT SHOTS'], B.intro, { blink: true, prio: 8, color: FLAME });
+  });
   g.ballSaveUntil = Math.max(g.ballSaveUntil, g.time + B.intro + B.save);
   return B.intro;
 }
@@ -451,16 +457,15 @@ function battleShot(g, id) {
     const h = takeHoard(g), pts = g.addScore(B.slay + h, { x: 420, y: 400 }, true);
     q.won += pts; q.end = g.time; q.slain = true; q.lit = []; v.stats.steals++;
     g.stat('slays'); g.event('slay');
-    g.sfx.play('roar'); g.after(0.3, () => g.sfx.play('jackpot')); g.flash(GOLD, 0.8); g.shake(16); g.lightshow('dragon', 3); g.haptic('heavy');
-    for (let i = 0; i < 8; i++) g.after(i * 0.14, () => goldBurst(g, 330 + Math.random() * 170, 180 + Math.random() * 220, 12));
+    v.stealT = v.hurtT = g.time; fx(g, 'slay', MOUTH_AT);
     g.message(['DRAGON SLAIN', fmt(pts)], 2.8, { blink: true, prio: 9, color: GOLD });
     return true;
   }
   const pts = g.addScore(B.strikes[q.hits], at, true); q.won += pts; q.hits++;
-  g.event('strike'); g.sfx.play('strike', q.hits); g.flash(FLAME, 0.35); g.shake(8); g.haptic('medium'); g.sparks(...MOUTH, FLAME, 24, 320);
+  g.event('strike'); v.hurtT = g.time; fx(g, 'strike', MOUTH_AT, q.hits);
   if (q.hits >= B.strikes.length) {
     q.lit = ['cave']; q.left = Math.max(q.left, B.slayMin);
-    g.message(['SLAY THE DRAGON', 'SHOOT THE CAVE'], 2, { blink: true, prio: 7, color: GOLD });
+    fx(g, 'slayLit'); g.message(['SLAY THE DRAGON', 'SHOOT THE CAVE'], 2, { blink: true, prio: 7, color: GOLD });
   } else { battleLight(g, id); g.message(['STRIKE ' + q.hits, fmt(pts)], 1.5, { prio: 7, color: FLAME }); }
   return true;
 }
@@ -471,12 +476,12 @@ function battleUpdate(g, dt) {
   if (q.end) { if (g.time - q.end > B.summary) v.battle = null; return; }
   if (g.balls.some(onTable) && q.left > 0) {
     const was = Math.ceil(q.left); q.left = Math.max(0, q.left - dt);
-    if (Math.ceil(q.left) < was && was <= B.warn + 1 && q.left > 0) g.sfx.play('tick');
+    if (Math.ceil(q.left) < was && was <= B.warn + 1 && q.left > 0) fx(g, 'tick');
   }
   // time is up: a ball already riding to a lit shot may still finish
   if (q.left <= 0 && !g.balls.some((b) => b.ride && !b.ride.back && q.lit.includes(b.ride.ramp.id))) {
     q.end = g.time; q.lit = [];
-    g.sfx.play('timeUp'); g.message(['THE DRAGON SLEEPS', q.won ? fmt(q.won) : 'NO TREASURE'], 2, { prio: 6, color: FLAME });
+    fx(g, 'timeUp'); g.message(['THE DRAGON SLEEPS', q.won ? fmt(q.won) : 'NO TREASURE'], 2, { prio: 6, color: FLAME });
   }
 }
 
@@ -488,7 +493,7 @@ function eggHit(g, b) {
   g.addScore(T.pts.drop, b); addHoard(g, T.hoard.drop);
   if (!all) return;
   v.stats.eggs++; g.addScore(T.pts.egg, b); g.event('egg'); g.stat('eggs');
-  goldBurst(g, 154, 470, 16);
+  fx(g, 'egg', { x: 154, y: 470 });
   if (v.multiball) { addJackpot(g, b); return; }
   if (!v.lockLit) lightLock(g, "DRAGON'S EGG");
   else { addHoard(g, T.pit.hoard); g.message(["DRAGON'S EGG", 'HOARD +' + fmt(T.pit.hoard)], 1.6, { prio: 3, color: GOLD }); }
@@ -496,7 +501,7 @@ function eggHit(g, b) {
 function lightLock(g, why) {
   const v = g.vars; v.lockLit = true; v.charge = 0;
   if (v.battle || wizLive(v)) return;          // the lock waits quietly for the end of the fight
-  g.sfx.play('ready'); g.lightshow('siege', 1);
+  fx(g, 'lockLit');
   g.message([why, 'LOCK IS LIT'], 1.8, { prio: 4, color: ICE });
 }
 function castleVisit(g, b) {
@@ -506,10 +511,9 @@ function castleVisit(g, b) {
     return { hold: T.hold.castle, said: false };
   }
   v.charge = 0; v.locks++; v.lockLit = false;
-  g.sfx.play('lock'); g.shake(6); g.hitStop(0.06); g.haptic('medium');
+  fx(g, 'lock');
   g.addScore(T.lockPts, at); g.event('lock');
   if (v.locks >= T.locks) { v.locks = 0; siegeStart(g, b); return 'siege'; }
-  g.lightshow('siege', 1.3);
   g.message(['BALL ' + v.locks + ' LOCKED', T.locks - v.locks + ' TO SIEGE'], 1.8, { prio: 5, color: ICE });
   return { hold: T.hold.lock, said: true };
 }
@@ -518,13 +522,13 @@ function siegeStart(g, b) {
   v.multiball = true; v.jackpot = T.jackpot; v.jacks = 0; v.superLit = false; v.combo = { last: null, t: -99, n: 0 };
   lightRune(g, 'castle');
   g.stat('multiballs'); g.event('multiball');
-  g.sfx.play('multiball'); g.shake(16); g.flash(FLAME, 0.8); g.hitStop(0.12); g.haptic('heavy'); g.lightshow('siege', 3.2);
+  fx(g, 'siege');
   g.message(['SIEGE', 'MULTIBALL'], 2.6, { blink: true, prio: 8, color: FLAME });
   throwBack(g, b, 'castle', 1.8);
   for (let i = 0; i < 2; i++) g.scheduleBall(2.6 + i * 0.9, () => {
     if (!v.multiball) return;
     const o = HOLES[i ? 'pit' : 'cave'].out(); g.addBall(o.x, o.y, o.vx, o.vy);
-    g.sfx.play('fire'); g.sparks(o.x, o.y, FLAME, 16, 300); g.shake(5); g.haptic('light');
+    fx(g, 'siegeBall', o);
   });
   g.ballSaveUntil = g.time + T.mbSave;
 }
@@ -533,14 +537,14 @@ function siegeShot(g, id, b) {
   if (id === 'cave' && v.superLit) {
     const pts = g.addScore(v.jackpot * T.superMult, { x: 420, y: 400 }, true);
     v.superLit = false; v.jacks = 0; g.event('superJackpot'); g.event('jackpot'); g.stat('jackpots');
-    g.sfx.play('roar'); g.sfx.play('jackpot'); g.flash(GOLD, 0.7); g.shake(12); g.lightshow('dragon', 2.4); g.haptic('heavy'); goldBurst(g, 416, 300, 30);
+    v.hurtT = g.time; fx(g, 'superJackpot', CAVE_AT);
     g.message(['SUPER JACKPOT', fmt(pts)], 2.4, { blink: true, prio: 8, color: GOLD });
   } else if (id === 'tower' || id === 'lava') {
     const pts = g.addScore(v.jackpot, at, true); v.jackpot = Math.min(T.jackpotMax, v.jackpot + T.jackpotStep);
     v.jacks++; g.event('jackpot'); g.stat('jackpots');
-    g.sfx.play('jackpot'); g.shake(6); g.flash(GOLD, 0.4); g.lightshow('siege', 1.8); g.haptic('heavy');
+    fx(g, 'jackpot', at);
     g.message(['JACKPOT', fmt(pts)], 2, { blink: true, prio: 7, color: GOLD });
-    if (v.jacks >= T.superAfter && !v.superLit) { v.superLit = true; g.sfx.play('ready'); g.message(['SUPER JACKPOT', 'DRAGON CAVE'], 2, { prio: 6, color: GOLD }); }
+    if (v.jacks >= T.superAfter && !v.superLit) { v.superLit = true; fx(g, 'slayLit'); g.message(['SUPER JACKPOT', 'DRAGON CAVE'], 2, { prio: 6, color: GOLD }); }
   } else addJackpot(g, b);
 }
 function addJackpot(g, b) {
@@ -556,7 +560,7 @@ function mystery(g) {
   if (!v.kickL || !v.kickR) L.push('kick', 'kick');
   if (!v.wiz && runeCount(v) < 11) L.push('rune');
   const pool = L.filter((k) => k !== v.pitLast), k = pool[Math.floor(Math.random() * pool.length)], say = (t, c = GOLD) => g.message(['DUNGEON PIT', t], 1.8, { prio: 5, color: c });
-  v.pitLast = k; g.event('mystery'); g.sfx.play('mystery'); g.lightshow('runes', 1);
+  v.pitLast = k; g.event('mystery'); fx(g, 'mystery');
   if (k === 'hoard') { addHoard(g, T.pit.hoard); say('HOARD +' + fmt(T.pit.hoard)); }
   else if (k === 'points') say(fmt(g.addScore(T.pit.points, SHOTS.pit, true)));
   else if (k === 'save') { g.ballSaveUntil = Math.max(g.ballSaveUntil, g.time) + T.pit.save; say('BALL SAVE ' + T.pit.save + ' SECONDS', GREEN); }
@@ -575,10 +579,10 @@ function fireball(g, id, b, hold) {
   if (!go) return false;
   const step = c.n + 1; let pts = g.addScore(Math.min(T.comboMax, T.comboStep * c.n), { x: b.x, y: b.y + 30 }, true);
   g.stats.maxCombo = Math.max(g.stats.maxCombo || 0, step);
-  g.event('combo'); g.sfx.play('combo'); g.flash(FLAME, 0.25); g.lightshow('combo', 1.2); g.haptic('medium');
+  g.event('combo'); fx(g, step >= T.comboRush ? 'firestorm' : 'combo');
   g.popup(b.x, b.y - 40, 'FIREBALL x' + step, { color: FLAME, size: 24, life: 1.5 });
   if (step >= T.comboRush) {
-    pts += g.addScore(T.comboRushPts, b, true); g.event('firestorm'); g.sfx.play('jackpot'); g.shake(8); g.lightshow('dragon', 1.8); g.haptic('heavy');
+    pts += g.addScore(T.comboRushPts, b, true); g.event('firestorm'); 
     g.message(['FIRESTORM', fmt(pts)], 2.2, { blink: true, prio: 7, color: FLAME });
   } else g.message(['FIREBALL x' + step, fmt(pts)], 1.8, { prio: 5, color: FLAME });
   return true;
@@ -588,7 +592,7 @@ function fireball(g, id, b, hold) {
 function shield(g, i) {
   const v = g.vars;
   if (v.shields[i]) return;
-  v.shields[i] = true; g.sfx.play('targetLit'); addHoard(g, T.hoard.shield);
+  v.shields[i] = true; fx(g, 'shieldLit'); addHoard(g, T.hoard.shield);
   if (!v.shields.every(Boolean)) return;
   v.shields = [false, false, false]; v.shieldT = g.time; g.event('shields');
   const was = v.kickL && v.kickR; v.kickL = v.kickR = true;
@@ -598,17 +602,17 @@ function sideHit(g, el, b) {
   const v = g.vars; if (g.practice) return;
   g.addScore(el.lit ? T.pts.side : T.pts.sideNew, b); addHoard(g, T.hoard.side);
   if (el.lit) return;
-  el.lit = true; g.sfx.play('targetLit');
+  el.lit = true; fx(g, 'shieldLit');
   if (!SIDE_IDS.every((id) => g.el[id].lit)) return;
   SIDE_IDS.forEach((id) => (g.el[id].lit = false));
-  v.kickL = v.kickR = true; g.addScore(T.pts.sides, b); g.event('sides'); g.sfx.play('ready'); g.lightshow('mult', 1.2);
+  v.kickL = v.kickR = true; g.addScore(T.pts.sides, b); g.event('sides'); fx(g, 'sides');
   if (!v.multiball && !v.battle && !wizLive(v) && !v.lockLit) lightLock(g, 'KICKBACKS READY');
   else g.message(['KICKBACKS READY', '+' + fmt(T.pts.sides * g.mult)], 1.8, { prio: 4, color: FLAME });
 }
 function raiseMult(g, why) {
   if (g.mult >= T.maxMult) { const p = g.addScore(100000); if (why) g.message([why, fmt(p)], 1.8, { prio: 4 }); return; }
   g.mult++;
-  g.sfx.play('mult'); g.flash(GOLD, 0.3); g.lightshow('mult', 1.4);
+  fx(g, 'mult');
   if (why) g.message([why, 'MULTIPLIER ' + g.mult + 'X'], 2, { prio: 4, color: GOLD });
 }
 function kickback(g, b, side) {
@@ -616,19 +620,19 @@ function kickback(g, b, side) {
   g.event('kickback');
   b.x = L ? 54 : 624; b.y = 940; b.vx = 0; b.vy = -2100; b.kickTurn = { y: 824, dx: L ? 1 : -1 };
   g.vars.kickFlash = { side, t: g.time };
-  g.sfx.play('kickback'); g.shake(8); g.flash(FLAME, 0.2); g.hitStop(0.05); g.haptic('medium');
+  fx(g, 'kick');
   g.message(['DRAGON FIRE', 'BALL SAVED'], 1.5, { prio: 5, color: FLAME });
 }
 
 // ---- THE WHEEL OF RUNES ----
 function litRune(g, i) {
   const v = g.vars; v.runes[i] = true; v.runeT = g.time; v.runeI = i;
-  g.stat('runes'); g.event('rune'); g.sparks(...RUNES[i], RUNE, 12, 180);
+  g.stat('runes'); g.event('rune'); fx(g, 'rune', { x: RUNES[i][0], y: RUNES[i][1] });
   g.popup(RUNES[i][0], RUNES[i][1] - 24, 'RUNE ' + runeCount(v) + '/12', { color: RUNE, size: 16, life: 1.3 });
   if (runeCount(v) < 12) return;
   v.wheels++;
   const pts = g.addScore(T.runePts, WHEEL, true);
-  g.event('runesDone'); g.sfx.play('jackpot'); g.flash(RUNE, 0.6); g.shake(10); g.lightshow('runes', 3); g.haptic('heavy');
+  g.event('runesDone'); fx(g, 'runes');
   g.message(['THE RUNES AWAKEN', fmt(pts)], T.wiz.intro, { blink: true, prio: 8, color: RUNE });
   v.wiz = newWiz();
 }
@@ -650,22 +654,21 @@ function wizShot(g, id) {
   if (z.phase !== 'on' || z.got[id]) return;
   z.got[id] = true;
   const n = Object.keys(z.got).length, grand = n === SHOT_IDS.length, pts = g.addScore(T.wiz.shot + (grand ? T.wiz.grand : 0), at, true);
-  z.won += pts; g.event('wizShot'); goldBurst(g, at.x, at.y, 26);
+  z.won += pts; g.event('wizShot');
   if (grand) {
     g.stat('grands'); g.event('grand');
-    g.sfx.play('roar'); g.sfx.play('jackpot'); g.flash(GOLD, 0.9); g.shake(18); g.lightshow('dragon', 3.4); g.haptic('heavy');
-    for (let i = 0; i < 12; i++) g.after(i * 0.15, () => goldBurst(g, 80 + Math.random() * 500, 200 + Math.random() * 650, 14));
+    fx(g, 'grand', at);
     g.message(['THE GOLDEN HOARD', fmt(pts)], 3, { blink: true, prio: 9, color: GOLD });
-    wizEnd(g); return;
+    wizEnd(g, true); return;
   }
-  g.sfx.play('strike', n); g.sfx.play('gold'); g.flash(GOLD, 0.3); g.haptic('medium');
+  fx(g, 'treasure', at, n);
   g.message(['TREASURE ' + n + '/6', fmt(pts)], 1.2, { prio: 7, color: GOLD });
   if (z.left <= 0) wizEnd(g);
 }
-function wizEnd(g) {
+function wizEnd(g, quiet) {
   const z = g.vars.wiz; z.phase = 'end'; z.age = 0;
   g.ballSaveUntil = Math.max(g.ballSaveUntil, g.time + T.wiz.saveAfter);
-  g.sfx.play('timeUp'); g.haptic('light');
+  if (!quiet) fx(g, 'timeUp');
   g.message(['THE GOLDEN HOARD', 'TOTAL ' + fmt(z.won)], T.wiz.summary, { prio: 7, color: GOLD });
 }
 function wizUpdate(g, dt) {
@@ -674,7 +677,7 @@ function wizUpdate(g, dt) {
     if (v.multiball || v.battle) z.at = g.time + Z.afterMb;
     else if (!g.tilted && table && g.time >= z.at) {
       z.phase = 'intro'; z.age = 0; v.runes = {}; v.combo = { last: null, t: -99, n: 0 };
-      g.stat('wizards'); g.event('goldenHoard'); g.sfx.play('roar'); g.flash(GOLD, 0.7); g.haptic('heavy'); g.lightshow('hoard', 2);
+      g.stat('wizards'); g.event('goldenHoard'); fx(g, 'hoardOpen');
       g.message(['THE GOLDEN HOARD', 'ALL SHOTS ARE LIT'], Z.intro, { blink: true, prio: 8, color: GOLD });
     }
     return;
@@ -686,7 +689,7 @@ function wizUpdate(g, dt) {
   if (z.phase === 'intro') { if (z.age >= Z.intro) { z.phase = 'on'; g.message([Z.secs + ' SECONDS'], 1.2, { prio: 7, color: RED }); } return; }
   if (table && z.left > 0) {
     const was = Math.ceil(z.left); z.left = Math.max(0, z.left - dt);
-    if (Math.ceil(z.left) < was && was <= Z.warn + 1 && z.left > 0) g.sfx.play('tick');
+    if (Math.ceil(z.left) < was && was <= Z.warn + 1 && z.left > 0) fx(g, 'tick');
   }
   if (z.left <= 0 && !g.balls.some((b) => b.ride && !b.ride.back && SHOTS[b.ride.ramp.id] && !z.got[b.ride.ramp.id])) wizEnd(g);
 }
@@ -773,6 +776,8 @@ function drawDynamic(ctx, g, t) {
       glow(ctx, MOUTH[0] - 6 - p * 26, MOUTH[1] + p * 64, 10 + p * 26, p < 0.35 ? '255,230,140' : '255,110,30', k * (1 - p) * 0.75);
     }
   }
+  const DH = MOTION.dragonHurt, hurt = DH.on ? Math.max(0, 1 - Math.abs(g.time - (v.hurtT ?? -9)) / DH.secs) : 0;
+  if (hurt > 0) { for (const [x, y] of EYES) glow(ctx, x, y, 26, '255,60,30', hurt); glow(ctx, ...MOUTH, 50 + 50 * (1 - hurt), '255,170,70', hurt); }
   glow(ctx, 675, 145, 44, '255,170,40', v.multiball || fight || wiz ? 0.35 + 0.35 * Math.sin(t * 8) : 0.08);
   for (const [id, [x, y]] of Object.entries(FIRE)) { const f = el[id].flash; if (f > 0.03) { glow(ctx, x, y + 14, 74, '255,180,70', f); ring(ctx, BOWLS[id][0], BOWLS[id][1], 38 + (1 - f) * 18, '255,190,90', f, 3); } }
   for (const id of ['slingL', 'slingR']) {
@@ -839,13 +844,22 @@ function drawDynamic(ctx, g, t) {
     else {
       v.hoardShow = (v.hoardShow ?? v.hoard) + (v.hoard - (v.hoardShow ?? v.hoard)) * 0.18; if (Math.abs(v.hoard - v.hoardShow) < 60) v.hoardShow = v.hoard;
       label(ctx, x, y - 22, 'HOARD', '#ffe9b0', 15);
-      label(ctx, x, y + 4, fmt(Math.round(v.hoardShow / 100) * 100), v.hoardFull && Math.sin(t * 10) > 0 ? '#fff' : v.hoard >= 1_000_000 ? '#ff9a4a' : v.hoard >= 500_000 ? GOLD : BONE, 24);
+      const HP = MOTION.hoardPop, hp = HP.on && !calm ? Math.max(0, 1 - Math.abs(g.time - (v.popHoardT ?? -9)) / HP.secs) : 0;
+      label(ctx, x, y + 4, fmt(Math.round(v.hoardShow / 100) * 100), v.hoardFull && Math.sin(t * 10) > 0 ? '#fff' : v.hoard >= 1_000_000 ? '#ff9a4a' : v.hoard >= 500_000 ? GOLD : BONE, 24 * (1 + HP.size * hp));
     }
   }
   // combo clock round the fireball
   if (play && comboOn && !q) {
     const left = Math.min(1, 1 - (g.time - v.combo.t) / T.comboWindow);
     if (left > 0) { ring(ctx, 256, 716, 24, '0,0,0', 0.55, 8); ctx.strokeStyle = left < 0.3 && Math.sin(t * 16) > 0 ? '#fff' : '#ffb04a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(256, 716, 24, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
+  }
+  // stolen coins on their way from the wheel to the cave
+  const CF = MOTION.coinFlight, ct = g.time - (v.stealT ?? -9);
+  if (CF.on && play && ct >= 0 && ct < CF.secs * 1.5) for (let i = 0; i < (calm ? 5 : CF.coins); i++) {
+    const p = ct / CF.secs - i / CF.coins * 0.5; if (p <= 0 || p >= 1) continue;
+    const e = p * p * (3 - 2 * p), x = WHEEL.x + (416 - WHEEL.x) * e + Math.sin(p * Math.PI) * ((i % 5) - 2) * 22, y = WHEEL.y + (350 - WHEEL.y) * e, w = Math.abs(Math.cos(t * 9 + i));
+    ctx.fillStyle = '#7a4a10'; ctx.beginPath(); ctx.ellipse(x, y + 1.5, 7 * w + 2, 8, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = i % 3 ? '#ffcf4a' : '#fff0b0'; ctx.beginPath(); ctx.ellipse(x, y, 6 * w + 1.5, 7, 0, 0, 7); ctx.fill();
   }
   // skill shot: green marker = where the ball comes out, red ring = the player's pick
   const sk = v.skill;
@@ -1009,6 +1023,8 @@ export default {
     { id: 's3', text: '{s} נקודות במשחק אחד', score: 3_000_000 },
     { id: 's8', text: '{s} נקודות במשחק אחד', score: 8_000_000 },
   ],
+  // 2 = the fast score with drums
+  musicLevel: (g) => (MOTION.battleMusic.on && (wizLive(g.vars) || (g.vars.battle && !g.vars.battle.end)) ? 2 : 0),
   build,
   rules,
   art: { drawStatic, drawDynamic, drawFlippers },
