@@ -13,6 +13,8 @@
 | אפקטים של הרגעים הגדולים | `tables/golden-hoard-feel.js` |
 | אפקטים של פליפרים, קערות וסלינגשוט | `engine/config.js` (`FEEL`) |
 
+**צירוף ל-Pinball Arcade:** `python3 -I tools/add_to_arcade.py arcade.html game.html out.html 1.5.0`
+
 **בדיקות:** `NODE_PATH=$(npm root -g) node tests/<שם>.cjs` – ‏`shots`, `rules`, `feel`, `jam`, `hud`, `goals`, `bot`, `loop`, `qa`, `ui`.
 
 **קרדיטים:** תמונת השולחן מבעל הפרויקט. קול: Piper ‏en_GB-northern_english_male-medium, מאומן על OpenSLR 83 ‏(CC BY-SA 4.0). גופן בציור: Cinzel ‏(OFL). מוזיקה וצלילים נוצרים בקוד.
