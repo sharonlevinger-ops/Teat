@@ -11,6 +11,9 @@ const fmt = (n) => n.toLocaleString('en-US');
 const MASH = { taps: 5, secs: 1 };   // this many presses of one flipper within this time = mashing
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 
+const POP_RISE = 55;   // popups rise this fast (table units per second)
+const popupsMeet = (a, b) => Math.abs(a.x - b.x) < a.hw + b.hw && Math.abs((a.y - a.age * POP_RISE) - (b.y - b.age * POP_RISE)) < (a.size + b.size) * 0.5;
+
 export class Game {
   constructor(table, { sfx, input, haptics }) {
     this.table = table; this.sfx = sfx; this.input = input; this.haptics = haptics;
@@ -244,9 +247,25 @@ export class Game {
   }
   // floating text rising from a point on the table
   popup(x, y, text, opts = {}) {
+    const small = opts.pts && opts.pts < 100_000;
+    // small hits close together become one growing number
+    const near = small && this.popups.find((p) => p.small && p.age < 0.5 && Math.hypot(p.x - x, p.y - p.age * POP_RISE - y) < 70);
+    if (near) {
+      near.pts += opts.pts; near.text = '+' + fmt(near.pts); near.life = Math.min(2, near.age + 0.8);
+      this.fitPopup(near); return;
+    }
     if (this.popups.length > 14) this.popups.shift();
-    this.popups.push({ x, y, text, color: opts.color || '#fff3c4', size: opts.size || 17, age: 0, life: opts.life || 1.0 });
+    const p = { x, y, text, color: opts.color || '#fff3c4', size: Math.max(opts.size || 17, Math.min(25, 11 / (this.pxPerUnit || 1))), age: 0, life: opts.life || 1.0, pts: opts.pts, small };
+    this.fitPopup(p);
+    // all popups rise at the same speed: a free line now stays free
+    for (const k of [0, 1, -1, 2, -2, 3, -3, 4]) {
+      p.y = y + k * p.size * 1.15;
+      if (!this.popups.some((q) => popupsMeet(p, q))) break;
+    }
+    this.popups.push(p);
   }
+  // half the width of the text, and a place inside the table
+  fitPopup(p) { p.hw = p.text.length * p.size * 0.31 + 4; p.x = Math.max(p.hw + 24, Math.min(this.table.width - p.hw - 24, p.x)); }
   stat(name, n = 1) { this.stats[name] = (this.stats[name] || 0) + n; }
 
   // add points (x multiplier). `at` (ball or {x,y}) shows a popup there; when
@@ -259,7 +278,7 @@ export class Game {
     const pos = at === undefined ? (this.world.time - (this._hitAt ?? -1) < 0.02 ? this._hitPos : null) : at;
     if (pos && pts > 0) {
       const big = pts >= 1_000_000, mid = pts >= 100_000;
-      this.popup(pos.x, pos.y - 18, '+' + fmt(pts), { color: big ? '#ffd23c' : mid ? '#ffe9a0' : '#ffffff', size: big ? 26 : mid ? 20 : 15, life: big ? 1.6 : 1 });
+      this.popup(pos.x, pos.y - 18, '+' + fmt(pts), { pts, color: big ? '#ffd23c' : mid ? '#ffe9a0' : '#ffffff', size: big ? 26 : mid ? 20 : 15, life: big ? 1.6 : 1 });
     }
     return pts;
   }

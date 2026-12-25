@@ -21,7 +21,7 @@ export const T = {
   maxMult: 5,
   pts: { bumper: 3000, bumperTired: 500, sling: 1010, drop: 10_000, egg: 100_000, side: 5000, sideNew: 25_000, sides: 200_000, inlane: 5000, outlane: 25_000,
     orbit: 75_000, tower: 100_000, lava: 100_000, cave: 100_000, castle: 50_000, pit: 50_000 },
-  skill: 500_000,
+  skill: 500_000, skillHold: 1.1,            // skillHold: how long the ball stays behind the dragon while the ring can still be moved (s)
   ballSave: 15, mbSave: 15,                  // seconds
   // THE HOARD: grows with every hit, is stolen in the cave
   hoard: { base: 250_000, max: 2_000_000, bumper: 5000, bumperTired: 1000, drop: 10_000, side: 10_000, shield: 20_000, shot: 25_000 },
@@ -366,7 +366,7 @@ const CAVE_AT = { x: 416, y: 340 }, MOUTH_AT = { x: 404, y: 203 };
 // the launched ball waits behind the dragon for a moment, then comes out of the marked exit
 function outOfDen(g, b) {
   const v = g.vars, sk = v.skill, out = sk && sk.target ? sk.target : EXIT_IDS[Math.floor(Math.random() * 3)], E = EXITS[out];
-  g.holdBall(b, { holdX: DEN.x, holdY: DEN.y, hidden: true }, 0.35, () => ({ x: E.x, y: E.y, vx: E.vx + (Math.random() - 0.5) * 40, vy: E.vy }), () => {
+  g.holdBall(b, { holdX: DEN.x, holdY: DEN.y, hidden: true }, sk ? T.skillHold : 0.35, () => ({ x: E.x, y: E.y, vx: E.vx + (Math.random() - 0.5) * 40, vy: E.vy }), () => {
     fx(g, 'exit', E);
     if (!sk || v.skill !== sk) return;
     v.skill = null;
@@ -724,10 +724,14 @@ function drawStatic(ctx, g) {
 }
 
 let minLabel = 0;   // smallest text, in table units: about 11 px on the screen
+let rising = [];    // the popups of this frame: a label behind one steps back, so only one text is read at a time
 function label(ctx, x, y, s, col, size = 16) {
   size = Math.max(size, minLabel);
+  const hw = String(s).length * size * 0.31, back = rising.some((p) => p.age < p.life * 0.75 && Math.abs(p.x - x) < p.hw + hw && Math.abs(p.y - p.age * 55 - y) < (p.size + size) * 0.45);
+  ctx.globalAlpha = back ? 0.2 : 1;
   ctx.font = `bold ${size}px Impact, "Arial Black", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,8,0,0.9)'; ctx.strokeText(s, x, y); ctx.fillStyle = col; ctx.fillText(s, x, y);
+  ctx.globalAlpha = 1;
 }
 function ring(ctx, x, y, r, rgb, a, w = 4) { ctx.strokeStyle = `rgba(${rgb},${a})`; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, Math.max(1, r), 0, 7); ctx.stroke(); }
 // the picture's own lit lamp, put back over the dimmed one (cells: 12 runes, then 3 shields)
@@ -739,6 +743,7 @@ function lamp(ctx, g, i, x, y, a) {
 function drawDynamic(ctx, g, t) {
   const v = g.vars, el = g.el, play = g.state === 'play' || g.state === 'ballEnd', calm = g.reduceFx;
   const slow = 0.45 + 0.35 * Math.sin(t * 4), fast = calm ? 0.6 + 0.25 * Math.sin(t * 4) : Math.sin(t * 12) > -0.2 ? 1 : 0.25;
+  rising = g.popups;
   minLabel = Math.min(25, 11 / (g.pxPerUnit || 1));
   const z = v.wiz, wiz = wizLive(v), q = v.battle, fight = !!q && !q.end;
   // the golden hoard and the battle darken the table; the lit shots stay bright
@@ -958,7 +963,7 @@ export default {
   rulesSheet: [
     ['המטמון (Hoard)', 'המספר שבמרכז הגלגל. הוא מתחיל ב-250,000 וגדל בכל פגיעה, עד 2,000,000. כניסה למערת הדרקון (באמצע, למעלה) גונבת אותו לניקוד והוא מתחיל מחדש. הוא נשמר בין כדורים.'],
     ['קרב הדרקון (Dragon Battle)', 'שתי הכניסות הראשונות למערה גונבות את המטמון. השלישית מעירה את הדרקון: 40 שניות, פגעו 3 פעמים במטרות שמסומנות STRIKE ‏(500,000 / 750,000 / 1,000,000), ואז היכנסו למערה: SLAY = ‏3,000,000 ועוד כל המטמון.'],
-    ['נעילות ו-Siege Multiball', 'כשעל הטירה כתוב LOCK, כדור שנכנס אליה ננעל (הנעילה הראשונה כבר דולקת). כדי להדליק נעילה נוספת: הפילו את 3 המגנים שמתחת לביצת הדרקון, עלו ברמפת המגדל או היכנסו לטירה הסגורה. 3 נעילות = מולטיבול של 3 כדורים.'],
+    ['נעילות ו-Siege Multiball', 'כשעל הטירה כתוב LOCK, כדור שנכנס אליה ננעל (הנעילה הראשונה כבר דולקת). כדי להדליק נעילה נוספת: הפילו את 3 המגנים שמתחת לביצת הדרקון, עלו ברמפת המגדל, היכנסו לטירה הסגורה, פגעו בכל 4 מטרות הצד או קבלו אותה בבור הצינוק. 3 נעילות = מולטיבול של 3 כדורים.'],
     ['Jackpot', 'במולטיבול, רמפת המגדל ורמפת הלבה = JACKPOT, מ-1,000,000 ועולה בכל פעם. אחרי 3 ג׳קפוטים נדלק SUPER JACKPOT במערה (כפול 2).'],
     ['קומבו כדור האש (Fireball)', 'המגדל, הלבה, המערה והמסלול ההיקפי: כל מטרה אחרת בתוך 9 שניות מהקודמת מוסיפה 250,000, ואז 500,000 וכן הלאה. הכי הרבה 1,000,000 לצעד. מ-x5 ‏= FIRESTORM, עוד 500,000 בכל פעם.'],
     ['גלגל הרונות', '12 רונות בשני סיבובים. בכל סיבוב פוגעים פעם אחת בכל אחת מ-6 המטרות: ' + SHOT_IDS.map((id) => SHOTS[id].he).join(' · ') + '. החץ של מטרה שמחכה לה רונה מהבהב בסגול. כל 12 = ‏3,000,000 ונפתח THE GOLDEN HOARD.'],
