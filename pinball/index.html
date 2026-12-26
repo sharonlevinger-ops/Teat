@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="app-version" content="1.6.0">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pinball">
+<meta name="theme-color" content="#05060d">
+<meta name="format-detection" content="telephone=no">
+<title>Pinball</title>
+<meta name="claude:search" content="A vertical touch pinball game for iPhone with swappable tables. Time Garden: a cosmic enchanted garden with a tree of life, a golden pocket watch time lock, planet bumpers, moon-phase inserts, butterfly-wing slingshots and two crossing wire orbits. Tap left or right to flip, hold the LAUNCH button to charge the plunger, swipe up to nudge. Multiball, combos, multiplier, kickback and ball save, LED score display, end-of-ball bonus and local high scores with 2D, 3D and follow cameras.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/pinball.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <canvas id="hudFrame"></canvas>
+    <div id="disp" dir="ltr">
+      <button id="btnPause" class="hudBtn" aria-label="השהיה">
+        <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+      </button>
+      <div id="dmdWrap"><canvas id="dmd"></canvas></div>
+      <button id="btnCam" class="hudBtn" aria-label="מצלמה">
+        <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" fill="none" stroke-width="2"/><circle cx="12" cy="13" r="3.5" fill="none" stroke-width="2"/></svg>
+        <span id="camLabel">3D</span>
+      </button>
+      <div id="subRow" dir="ltr">
+        <span id="multText">Survival Multiplier: 1X</span>
+        <span id="tiltMeter" title="Tilt"><i></i></span>
+        <span id="ballText">Ball: 1</span>
+      </div>
+    </div>
+  </header>
+  <main id="stage"><canvas id="pf"></canvas><div id="camToast"></div>
+    <div id="launchBtn" aria-label="LAUNCH"><i></i><span>LAUNCH</span></div>
+    <div id="explain"><b></b><span></span></div>
+    <div id="markHint">הקישו על המקום בשולחן שבו יש בעיה<button id="btnMarkCancel">ביטול</button></div>
+    <div id="replayBar">▶ REPLAY · הקישו לסיום</div></main>
+</div>
+
+<div id="overlay" class="show">
+  <div class="panel" id="startPanel">
+    <div class="logo" id="brandLogo"><span></span></div>
+    <div class="tag" id="brandTag"></div>
+    <div class="hi" id="hiText"></div>
+    <div id="challengeCard" class="card hidden"><button id="btnChX" class="x" aria-label="סגור">✕</button><b id="chTitle"></b><span id="chSub"></span></div>
+    <button class="big hidden" id="btnResumeSaved"></button>
+    <button class="big" id="btnStart">התחל משחק ▶</button>
+    <button id="dailyCard" class="card" data-open="progressPanel"></button>
+    <div class="row2"><button data-open="practicePanel">🎯 אימון</button><button data-open="progressPanel">🏅 התקדמות</button></div>
+    <div class="row2"><button data-open="tablesPanel">🎰 שולחנות</button><button data-open="rulesPanel">📜 חוקים</button></div>
+    <button class="ghost" data-open="settingsPanel">⚙︎ הגדרות</button>
+    <details id="helpBox" class="help"><summary>איך משחקים</summary><ul id="helpList"></ul></details>
+    <div id="installHint" class="hidden"><span>למסך מלא בלי סרגלי דפדפן: שיתוף ⬆︎ ← "הוספה למסך הבית", ופתחו מהאייקון.</span><button id="btnInstallX" aria-label="סגור">✕</button></div>
+  </div>
+
+  <div class="panel" id="pausePanel">
+    <div class="logo small">הפסקה</div>
+    <div class="pscore" id="pauseScore"></div>
+    <button class="big" id="btnResume">המשך משחק ▶</button>
+    <button id="btnRestart">↻ התחל מחדש</button>
+    <button id="btnEndPractice" class="hidden">סיום אימון</button>
+    <div class="row2"><button data-open="tablesPanel">🎰 שולחנות</button><button data-open="rulesPanel">📜 חוקים</button></div>
+    <button class="ghost" data-open="settingsPanel">⚙︎ הגדרות</button>
+    <div class="row2 creator tools"><button id="btnReport">🐞 סמן בעיה</button><button data-open="tunePanel">🎚 כיוונון</button></div>
+  </div>
+
+  <div class="panel" id="settingsPanel">
+    <div class="logo small">הגדרות</div>
+    <div class="toggles">
+      <button class="tg" id="tgMusic"><span>🎵 מוזיקה</span><b></b></button>
+      <button class="tg" id="tgSfx"><span>🔊 אפקטים קוליים</span><b></b></button>
+      <button class="tg" id="tgVoice"><span>🗣 קריין</span><b></b></button>
+      <button class="tg" id="tgHaptics"><span>📳 רטט</span><b></b></button>
+      <button class="tg" id="tgFx"><span>🌙 אפקטים מופחתים (פחות הבזקים)</span><b></b></button>
+      <button class="tg" id="tgShake"><span>🤳 ניעור בטלפון = Nudge</span><b></b></button>
+      <button class="tg" id="tgCam"><span>🎥 מצלמה</span><b id="camName"></b></button>
+      <button class="tg" id="tgCreator"><span>🛠 מצב יוצר (דיווח, כיוונון, עורך)</span><b></b></button>
+    </div>
+    <button id="btnExplainReset">💡 הצג הסברים שוב</button>
+    <div class="row2 creator tools"><button data-open="tunePanel">🎚 כיוונון תחושה</button><button id="btnEditor">🛠 עורך שולחנות</button></div>
+    <div class="note">באייפון: מתג השקט בצד המכשיר משתיק את צלילי הדפדפן.</div>
+    <div class="note" dir="ltr" id="versionText"></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="tablesPanel">
+    <div class="logo small">שולחנות</div>
+    <div class="scroll" id="tablesScroll">
+      <div id="tableList"></div>
+      <h4 class="sect">השולחנות שלי</h4>
+      <div id="myTableList"></div>
+    </div>
+    <div class="row2"><button id="btnNewTable">➕ שולחן חדש</button><label class="btn file">📂 ייבוא קובץ<input type="file" id="importFile" accept=".json,application/json"></label></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="rulesPanel">
+    <div class="logo small">חוקי השולחן</div>
+    <div id="rulesList" class="scroll"></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="bonusPanel">
+    <div class="logo small" id="bonusTitle">BALL 1</div>
+    <div id="bonusRows" dir="ltr"></div>
+    <div id="bonusMult" dir="ltr"></div>
+    <div id="bonusTotal" dir="ltr"></div>
+    <button class="big" id="btnBonusGo">המשך ▶</button>
+    <div class="row2"><button id="btnReplay">⏪ הילוך חוזר</button><button id="btnClip">🎬 קליפ לשיתוף</button></div>
+  </div>
+
+  <div class="panel" id="overPanel">
+    <div class="logo small">סוף המשחק</div>
+    <div class="final" id="finalScore"></div>
+    <div class="badge" id="overBadge"></div>
+    <div class="hi" id="overHi"></div>
+    <button class="big" id="btnAgain">שחק שוב ▶</button>
+    <div class="row2"><button id="btnChallenge">⚔️ אתגר חבר</button><button id="btnClipOver">🎬 קליפ לשיתוף</button></div>
+    <div id="overNext"></div>
+    <div class="sheet" id="overDetails">
+      <h4 class="sect">סיכום המשחק</h4>
+      <div id="overStats"></div>
+      <h4 class="sect">השיאים שלך</h4>
+      <ol id="topList" dir="ltr"></ol>
+      <div class="spark" id="overSpark"></div>
+    </div>
+    <div class="row2"><button data-open="practicePanel">🎯 אימון</button><button data-open="progressPanel">🏅 התקדמות</button></div>
+    <div class="row2"><button data-open="tablesPanel">🎰 שולחנות</button><button id="btnMenu" class="ghost">תפריט</button></div>
+  </div>
+
+  <div class="panel" id="practicePanel">
+    <div class="logo small">אימון</div>
+    <div class="note">בחרו יעד. הכדור יורד שוב ושוב לפליפר המתאים, בלי הגבלת כדורים. פגיעות ונסיונות נספרים בתצוגה.</div>
+    <div id="practiceList" class="scroll"></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="progressPanel">
+    <div class="logo small">התקדמות</div>
+    <div class="scroll">
+      <h4 class="sect">אתגר היום <span id="streakText"></span></h4>
+      <div id="dailyBox" class="card"></div>
+      <h4 class="sect">משימות <span id="missionLevel"></span> <span id="missionCount" dir="ltr"></span></h4>
+      <ul id="missionList"></ul>
+      <h4 class="sect">היסטוריית ניקוד</h4>
+      <div class="spark" id="progSpark"></div>
+      <div class="note" id="progStats"></div>
+    </div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="tunePanel">
+    <div class="logo small">כיוונון</div>
+    <div class="note">משנה את התחושה של השולחן הזה בזמן אמת. הסימון ▾ על כל פס = הערך שתוכנן (1.00). נשמר במכשיר.</div>
+    <div id="tuneList" class="scroll"></div>
+    <div class="row2"><button id="btnTuneReset">איפוס</button><button id="btnTuneCopy">📋 העתק ערכים</button></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="reportPanel">
+    <div class="logo small">דיווח בעיה</div>
+    <div class="note" id="reportNote"></div>
+    <textarea id="reportText" class="scroll" readonly dir="ltr"></textarea>
+    <div class="row2"><button id="btnReportCopy">📋 העתק</button><button id="btnReportShare">⬆︎ שתף</button></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="challengePanel">
+    <div class="logo small">אתגר חבר</div>
+    <div class="note" id="chNote"></div>
+    <label class="field"><span>השם שלך</span><input id="chName" maxlength="16" autocomplete="nickname" placeholder="שם"></label>
+    <button class="big" id="btnChShare">⬆︎ שלח אתגר</button>
+    <button id="btnChCopy">📋 העתק קישור</button>
+    <div class="note">הציון עובר בקישור עצמו (בלי שרת), כך שזה אתגר על בסיס אמון.</div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="clipPanel">
+    <div class="logo small">קליפ</div>
+    <video id="clipVideo" playsinline muted loop autoplay></video>
+    <div class="row2"><button id="btnClipShare">⬆︎ שתף</button><button id="btnClipSave">⤓ שמור</button></div>
+    <button class="back" id="btnClipBack">חזרה</button>
+  </div>
+</div>
+<div id="rotate">סובבו את המכשיר לאורך 📱</div>
+<div id="srStatus" class="sr" role="status" aria-live="polite"></div>
+<div id="crash" class="hidden" role="alertdialog" aria-labelledby="crashTitle"><div><b id="crashTitle">משהו השתבש</b><p>המשחק נתקל בשגיאה. הנתונים שלך שמורים במכשיר.</p><button id="btnCrashReload">טען מחדש</button></div></div>
+<script>
+  // Safety net: an uncaught error from the game's own code shows a reload screen instead of a frozen page.
+  (() => {
+    const own = (f) => !f || f.startsWith(location.origin) || f.startsWith('blob:') || f === location.href;
+    const show = () => { const c = document.getElementById('crash'); if (c) c.classList.remove('hidden'); };
+    window.addEventListener('error', (e) => {
+      if (e.target && e.target !== window) return;                    // a failed image/resource, not a crash
+      if (/ResizeObserver loop/.test(e.message || '')) return;          // harmless browser notice
+      if (own(e.filename)) show();
+    }, true);
+    document.getElementById('btnCrashReload').addEventListener('click', () => location.reload());
+  })();
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
