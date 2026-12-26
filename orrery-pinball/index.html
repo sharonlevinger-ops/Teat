@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Orrery Pinball</title>
+<meta name="claude:search" content="A vertical 3D touch pinball game for iPhone. The table is a brass orrery on teal enamel: three planets orbit a glowing sun and act as moving bumpers, and a moon travels until it covers the sun and starts Total Eclipse multiball. Two ramps, two orbits, drop targets, a spinner, an observatory with five timed missions, combos, synthesized music and local high scores. Hebrew menus.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Orrery">
+<meta name="theme-color" content="#04161a"><meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@700;900&family=Marcellus&family=Marcellus+SC&display=swap">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body class="inmenu">
+<canvas id="stage" aria-label="שולחן פינבול"></canvas><div id="field"></div><div id="pops" aria-hidden="true"></div><div id="flash"></div><div id="safe"></div>
+<div id="hud">
+  <div id="rack"><button id="btnPause" aria-label="השהיה"></button><div id="drums" role="img" aria-label="ניקוד"></div><div id="meta"><b id="multN">×1</b><span id="ballN">1/3</span></div></div>
+  <div id="status"><span id="stA"></span><span id="stB"></span><i id="bar"></i><i id="tiltM"></i></div>
+</div>
+<div id="big" role="status"><div id="bigT"></div><div id="bigS"></div></div><div id="count"></div>
+<div id="bonus"><h3>בונוס סוף כדור</h3><div id="bonusS"></div><div id="bonusV"></div></div>
+<div id="hint"><p>צד שמאל<br>פליפר שמאלי</p><p>צד ימין<br>פליפר ימני</p><p>החלקה מהירה מנערת את השולחן</p></div>
+<button id="launch"><span>שיגור</span></button>
+
+<section class="panel" id="menu"><h1>Orrery<small>ליל הליקוי</small></h1><p id="best"></p><button class="go" id="go">התחל משחק</button><div class="row"><button id="toRules">חוקים</button><button id="toTop">שיאים</button><button id="toSet">הגדרות</button></div><p id="ver"></p></section>
+<section class="panel" id="pause" hidden><h2>השהיה</h2><button class="go" id="resume">המשך לשחק</button><div class="row"><button id="pRules">חוקים</button><button id="pSet">הגדרות</button></div><div class="row"><button id="quit">יציאה לתפריט</button></div><div id="confirm" hidden><p>המשחק הנוכחי יימחק.</p><button id="quitYes">כן, לצאת</button></div></section>
+<section class="panel" id="over" hidden><h2>סוף המשחק</h2><div id="overS"></div><p id="overB"></p><button class="go" id="again">שחק שוב</button><div id="stats"></div><h3>השיאים שלך</h3><ol id="top"></ol><button class="back" id="home" style="min-height:52px">תפריט</button></section>
+<section class="panel" id="scores" hidden><h2>שיאים</h2><ol id="top2"></ol><button class="back">חזרה</button></section>
+<section class="panel" id="settings" hidden><h2>הגדרות</h2><button class="tg" id="set-sfx">צלילים</button><button class="tg" id="set-music">מוזיקה</button><button class="tg" id="set-calm">אפקטים מופחתים</button><button class="back">חזרה</button></section>
+<section class="panel" id="rules" hidden><h2>חוקי השולחן</h2><dl>
+<div><dt><h3>כוכבי הלכת</h3></dt><dd>שלושה כוכבים מקיפים את השמש ומעיפים את הכדור. הם זזים כל הזמן, ומאיצים בזמן ליקוי.</dd></div>
+<div><dt><h3>הליקוי</h3></dt><dd>הפילו את ארבע מטרות LUNA והירח יתקרב לשמש. כל 4 פגיעות בשמש מפילות מטרה במקומכם. אחרי 2 השלמות הירח מכסה את השמש (ובליקויים הבאים, 3). פגיעה בשמש פותחת מולטיבול של 3 כדורים.</dd></div>
+<div><dt><h3>ג׳קפוט</h3></dt><dd>בזמן ליקוי כל רמפה היא ג׳קפוט, מ־500,000 ועולה. אחרי 3 נדלק סופר ג׳קפוט בשמש: 2,500,000. השלמת LUNA מגדילה את הג׳קפוט.</dd></div>
+<div><dt><h3>המצפה</h3></dt><dd>הפתח מימין, מתחת לטלסקופ, מתחיל תצפית עם שעון. פגיעה בשמש מחליפה את התצפית הבאה. כוכב חמה: מסלולים. נוגה: רמפות. מאדים: מטרות. צדק: כוכבי לכת. שבתאי: סיבובי טבעת. תצפית שווה לפחות מיליון. אחרי תצפית, 2 מטרות פותחות את המצפה שוב.</dd></div>
+<div><dt><h3>יישור הכוכבים</h3></dt><dd>השלימו את חמש התצפיות והיכנסו למצפה: 60 שניות, 6 יעדים, מיליון לכל אחד ו־10 מיליון על כולם. כדורים שנופלים חוזרים. אחריו מתחיל סבב קשה יותר.</dd></div>
+<div><dt><h3>קומבו</h3></dt><dd>רמפות ומסלולים ברצף, עד 5 שניות ביניהם. כל שלב מוסיף 50,000. חמישה ברצף נותנים כדור נוסף, פעם אחת במשחק. גם התצפית השלישית.</dd></div>
+<div><dt><h3>מכפיל ושיגור מדויק</h3></dt><dd>שלושת המסלולים למעלה מעלים את המכפיל, עד ×5. הפליפרים מזיזים את האורות. אם הכדור המשוגר נכנס למסלול המהבהב: 500,000.</dd></div>
+<div><dt><h3>הצלה</h3></dt><dd>כדור שנופל ב־14 השניות הראשונות חוזר. ההחזרה במסלול השמאלי פועלת פעם אחת לכדור, ושתי המטרות הקטנות ליד הרמפות טוענות אותה שוב. ניעור מציל כדורים, אבל יותר מדי ניעורים נועלים את השולחן.</dd></div>
+</dl><button class="back">חזרה</button></section>
+<div id="turn">סובבו את המכשיר לאורך</div><div id="load">מכוונים את השמיים</div>
+<script src="lib/three.min.js"></script><script src="src/config.js"></script><script src="src/physics.js"></script><script src="src/table.js"></script><script src="src/game.js"></script><script src="src/art.js"></script><script src="src/render.js"></script><script src="src/audio.js"></script><script src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+:root{--ivory:#f3e6c9;--brass:#dcae58;--red:#e2452b;--teal:#0f4a54;--deep:#04161a;color-scheme:dark}
+html,body{height:100%;overflow:hidden;background:var(--deep);color:var(--ivory);font:17px/1.45 Assistant,-apple-system,sans-serif;position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;background:none;touch-action:manipulation;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+[hidden]{display:none!important}
+#stage,#field,#flash,#pops{position:absolute;inset:0;width:100%;height:100%}
+#field{touch-action:none}#flash,#pops,#big,#count,#hint,#bonus{pointer-events:none}
+#safe{position:absolute;padding-bottom:env(safe-area-inset-bottom,0px)}
+#hud{position:absolute;inset:0 0 auto;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 0;direction:ltr;transition:opacity .3s}
+#rack{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;gap:8px;max-width:520px;margin:auto}
+#btnPause{width:48px;height:48px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#f7d78f,#b9812f 60%,#7c5222);box-shadow:inset 0 0 0 3px #6e471b55,0 3px 8px #0009;display:grid;place-items:center}
+#btnPause::before{content:"";width:14px;height:17px;border:solid #2a1606;border-width:0 5px}
+#drums{display:flex;justify-content:center;height:46px;padding:4px 6px;border-radius:8px;background:linear-gradient(#b98338,#f4d48c 45%,#9c6a2a);box-shadow:0 3px 10px #000a,inset 0 1px 0 #fff6}
+#drums i{flex:0 1 30px;min-width:0;overflow:hidden;background:#0a1d20;border-radius:2px;margin:0 1px;position:relative;font-style:normal}
+#drums i.sep{margin-left:6px}
+#drums i::after{content:"";position:absolute;inset:0;background:linear-gradient(#000b,#0000 32%,#fff2 48%,#0000 66%,#000b)}
+#drums b{display:block;white-space:pre;font:400 28px/38px Marcellus,Georgia,serif;text-align:center;color:#1a1208;background:var(--ivory);transition:transform .22s cubic-bezier(.3,.9,.4,1.15)}
+#meta{display:grid;justify-items:center;line-height:1.05;font:15px Marcellus,Georgia,serif}#meta b{font-weight:400;font-size:19px;color:var(--brass)}
+#status{direction:rtl;position:relative;max-width:520px;margin:6px auto 0;padding:0 4px 6px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;min-height:29px;white-space:nowrap}
+#stA{font:700 18px/1.2 "Frank Ruhl Libre",serif}#stB{font-size:15px;color:#cfe5e2;overflow:hidden;text-overflow:ellipsis}
+#status::after,#bar,#tiltM{content:"";position:absolute;inset:auto 0 0;height:2px;background:#dcae5840}#bar{background:var(--brass);transform-origin:right}#tiltM{background:var(--red);transform-origin:left}
+#launch{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);width:92px;height:92px;border-radius:50%;opacity:0;visibility:hidden;transform:scale(.8);transition:.2s;touch-action:none;background:conic-gradient(var(--ivory) calc(var(--p,0)*1turn),#5b3a16 0);box-shadow:0 6px 18px #000b;display:grid;place-items:center}
+#launch.show{opacity:1;visibility:visible;transform:none}
+#launch span{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 36% 28%,#ff8d68,#e2452b 52%,#94210f);font:700 20px "Frank Ruhl Libre",serif;color:#fff;box-shadow:inset 0 -4px 9px #0005}
+#launch:active span{transform:scale(.94)}
+#big{position:absolute;inset:auto 0 30%;text-align:center;opacity:0;text-shadow:0 2px 0 #04161a,0 0 22px #04161a,0 0 40px #04161a}
+#bigT{font:900 clamp(38px,12vw,60px)/1 "Frank Ruhl Libre",serif}#bigS{font:600 19px/1.3 Assistant,sans-serif;margin-top:6px}
+#big.show{animation:big .28s cubic-bezier(.2,1.5,.4,1) forwards}#big.gold #bigT{color:#ffd884}#big.hot #bigT{color:#ff8061}#big.cool #bigT{color:#d8f1ff}
+@keyframes big{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+#pops span{position:absolute;opacity:0;font:20px Marcellus,Georgia,serif;transform:translate(-50%,-50%);text-shadow:0 1px 4px #000,0 0 10px #000;direction:ltr}#pops .upld{color:#ffd884;font-size:26px}
+#pops .up{animation:pop .95s ease-out}@keyframes pop{0%{opacity:0;transform:translate(-50%,-20%) scale(.6)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-170%)}}
+#flash{background:radial-gradient(#fff,#ffb08a);opacity:0}#flash.go{animation:fl .5s ease-out}@keyframes fl{0%{opacity:.6}100%{opacity:0}}
+#count{position:absolute;inset:0;display:grid;place-items:center;font:100px Marcellus,serif;text-shadow:0 0 30px #000}
+#bonus{position:absolute;inset:auto 24px 34%;text-align:center;padding:16px;border-radius:14px;background:#04161ae0;box-shadow:inset 0 0 0 2px var(--brass);opacity:0;transform:translateY(12px);transition:.25s}#bonus.show{opacity:1;transform:none}
+#bonus h3{font:700 22px "Frank Ruhl Libre",serif}#bonusV{font:34px/1.2 Marcellus,serif;color:#ffd884;direction:ltr}
+#hint{position:absolute;inset:auto 0 calc(env(safe-area-inset-bottom,0px) + 128px);display:grid;grid-template-columns:1fr 1fr;direction:ltr;gap:10px;padding:0 14px;opacity:0;transition:.3s}#hint.show{opacity:1}
+#hint p{direction:rtl;text-align:center;padding:16px 8px;border-radius:12px;background:#04161acc;box-shadow:inset 0 0 0 2px #dcae5899;font-weight:600}#hint p:last-child{grid-column:1/-1;padding:10px}
+.panel{position:absolute;inset:0;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding:calc(env(safe-area-inset-top,0px) + 22px) max(22px,calc(50vw - 210px)) calc(env(safe-area-inset-bottom,0px) + 22px);display:flex;flex-direction:column;gap:12px;background:#04161aee}
+#menu{background:linear-gradient(#04161a 13%,#04161a22 24%,#04161a22 48%,#04161af2 74%);justify-content:flex-end;overflow:hidden}
+#menu h1{position:absolute;inset:calc(env(safe-area-inset-top,0px) + 2.2vh) 0 auto;text-align:center;font:400 clamp(58px,18.5vw,92px)/.95 "Marcellus SC",Marcellus,Georgia,serif;color:var(--ivory);text-shadow:0 3px 0 #7c5222,0 8px 30px #000}
+#menu h1 small{display:block;font:700 23px/1.4 "Frank Ruhl Libre",serif;color:#ffd884;text-shadow:0 1px 8px #000}
+#best{text-align:center;font-size:17px}
+.go{min-height:64px;border-radius:14px;background:linear-gradient(#f0603f,#c5301a);box-shadow:inset 0 1px 0 #fff6,0 8px 22px #0009;font:700 25px "Frank Ruhl Libre",serif;color:#fff}
+.go:active,.row button:active,.back:active{transform:scale(.98)}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}.row button,.back,#quitYes{min-height:52px;border-radius:12px;background:#0f4a54;box-shadow:inset 0 0 0 1.5px #dcae58aa;font-weight:600}
+.panel h2{font:900 36px/1.05 "Frank Ruhl Libre",serif}.panel h3{font:700 20px/1.25 "Frank Ruhl Libre",serif;color:#ffd884}.panel dl{display:grid;gap:14px}.panel dd{margin:2px 0 0;color:#e4ede8}
+.back{margin-top:auto;flex:none;width:100%}#ver{text-align:center;font-size:13px;color:#a9c4c1}
+#overS{font:clamp(44px,14vw,66px)/1 Marcellus,Georgia,serif;direction:ltr;text-align:right}#overB{font-weight:600}#overB.new{color:#ffd884;font:700 26px "Frank Ruhl Libre",serif}
+#stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;padding:12px 0;border-block:1.5px solid #dcae5866;font-size:15px}#stats b{display:block;font:400 27px/1.1 Marcellus,serif}
+ol{list-style:none;padding:0}ol li{display:grid;grid-template-columns:28px 1fr auto;padding:7px 0;border-bottom:1px solid #ffffff1c;align-items:baseline}ol b{font:400 21px Marcellus,serif}ol time{font-size:15px;color:#b9d0cc}ol .me b{color:#ffd884}ol .none{display:block}
+.tg{display:flex;justify-content:space-between;align-items:center;min-height:60px;text-align:start;border-bottom:1px solid #ffffff22;width:100%;flex:none}.tg::after{content:"כבוי";padding:6px 16px;border-radius:20px;background:#ffffff1c}.tg[aria-pressed=true]::after{content:"פעיל";background:var(--brass);color:#1a1208;font-weight:700}
+#confirm{text-align:center;display:grid;gap:8px}#quitYes{background:#8f2413}
+body.inmenu #hud{opacity:0;pointer-events:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;padding:30px;text-align:center;background:var(--deep);font:700 24px "Frank Ruhl Libre",serif;z-index:9}
+#turn{display:none}@media(orientation:landscape) and (max-height:480px){#turn{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:var(--deep);font:700 24px "Frank Ruhl Libre",serif}}
+@media(prefers-reduced-motion:reduce){#big.show,#pops .up{animation-duration:.01s;animation-fill-mode:forwards}#pops .up{animation:none;opacity:0}#flash.go{animation:none}}
