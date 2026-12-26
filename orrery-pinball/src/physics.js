@@ -3,7 +3,7 @@ class Ball {
   constructor() { this.spin = 0; this.reset(0, 0); }
   reset(x, y) {
     this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.z = 0; this.r = CFG.physics.ballR;
-    this.launched = false; this.ride = null; this.s = 0; this.sv = 0; this.held = 0;
+    this.launched = false; this.ride = null; this.s = 0; this.sv = 0; this.held = 0; this.well = 0;
     this.still = 0; this.trap = 0; this.dead = false; return this;
   }
   get speed() { return Math.hypot(this.vx, this.vy); }

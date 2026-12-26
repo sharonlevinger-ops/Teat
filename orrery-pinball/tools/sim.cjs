@@ -35,7 +35,7 @@ if (mode === 'shots') {
         if (wait[i] > 0) { wait[i] -= 1 / 60; if (wait[i] <= 0) { g.flip(f.side, true); hold[i] = .16; } return; }
         if (blind[i] > 0) { blind[i] -= 1 / 60; return; }
         for (const b of g.balls) {
-          if (b.ride || b.held || b.y < 930 || b.y > 1075 || b.vy < -50) continue;
+          if (b.ride || b.held > 0 || b.y < 930 || b.y > 1075 || b.vy < -50) continue;
           const lead = .035, w = probe.w, q = probe.b; q.reset(b.x, b.y); q.vx = b.vx; q.vy = b.vy; w.balls = [q]; w.acc = 0;
           w.flippers.forEach((F, k) => { F.angle = g.world.flippers[k].angle; F.pressed = g.world.flippers[k].pressed; });
           for (let k = 0; k < lead * 500; k++) w.step(.002); w.flippers[i].pressed = true; for (let k = 0; k < 35; k++) w.step(.002);

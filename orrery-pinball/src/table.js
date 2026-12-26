@@ -59,5 +59,7 @@ function buildTable(world) {
   // Ramps: ridden as paths with height.
   const L = [[125, 500, 0], [124, 430, 22], [122, 330, 58], [118, 240, 84], [134, 168, 96], [112, 112, 98], [70, 128, 94], [46, 200, 86], [44, 320, 76], [44, 520, 62], [44, 660, 50], [58, 760, 36], [82, 830, 16]];
   T.ramps = [{ id: 'rampL', x0: 100, x1: 150, y: 488, path: new Path(L) }, { id: 'rampR', x0: MIR(150), x1: MIR(100), y: 488, path: new Path(L.map(([x, y, z]) => [MIR(x), y, z])) }];
+  // Wormhole: opens behind the fallen LUNA bank and carries the ball through a glass tube to the top lanes.
+  T.worm = { id: 'worm', min: CFG.worm.min, path: new Path([[38, 672, 0], [16, 646, 34], [4, 560, 54], [4, 420, 58], [6, 300, 60], [26, 180, 62], [84, 84, 62], [170, 32, 58], [246, 26, 44], [280, 62, 16]]) };
   return T;
 }

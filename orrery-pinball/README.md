@@ -4,7 +4,7 @@
 
 - `src/config.js` – כל המספרים שאפשר לכוון (כבידה, פליפרים, ניקוד, זמנים)
 - `src/physics.js`, `src/table.js`, `src/game.js` – פיזיקה, גאומטריית השולחן, חוקים (בלי DOM)
-- `src/art.js`, `src/render.js`, `src/audio.js`, `src/main.js` – ציור, תצוגה, סאונד, ממשק
+- `src/art.js`, `src/art2.js`, `src/render.js`, `src/audio.js`, `src/main.js` – ציור, תצוגה, סאונד, ממשק
 
 ```
 node build.cjs                              # קובץ יחיד: dist/index.html

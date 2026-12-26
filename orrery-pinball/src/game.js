@@ -15,12 +15,12 @@ class Game {
     this.emit = emit; this.rnd = rnd; this.world = new World(); this.T = buildTable(this.world);
     this.world.onHit = (o, b, imp, nx, ny) => this.hit(o, b, imp, nx, ny); this.world.onStep = h => this.tick(h);
     this.state = 'MENU'; this.pool = [new Ball(), new Ball(), new Ball(), new Ball()];
-    this.angle = 0; this.orrSpeed = CFG.orrery.speed; this.spinner = { a: 0, v: 0, n: 0 }; this.newState();
+    this.angle = 0; this.orrSpeed = CFG.orrery.speed; this.spinner = { a: 0, v: 0, n: 0 }; this.disc = { a: 0, w: CFG.disc.idle }; this.newState();
   }
   newState() {
     Object.assign(this, {
       score: 0, ball: 1, extra: 0, extraUsed: false, mult: 1, done: [], round: 0, sel: 0, mission: null, missionOn: true, relight: 0,
-      luna: [0, 0, 0, 0], lunaT: 0, phase: 0, sunN: 0, eclipses: 0, eclipseReady: false, multi: null, wiz: null, kick: true, stand: [0, 0], lanes: [0, 0, 0], skill: null,
+      luna: [0, 0, 0, 0], lunaT: 0, phase: 0, sunN: 0, eclipses: 0, eclipseReady: false, multi: null, wiz: null, kick: true, stand: [0, 0], lanes: [0, 0, 0], skill: null, well: false, wellN: 0,
       save: 0, saveArmed: false, combo: 0, comboT: 0, comboLast: '', tilt: 0, tilted: false, charge: 0, charging: false, queue: 0, queueT: 0,
       bonusT: 0, time: 0, stats: { shots: 0, planets: 0, ramps: 0, orbits: 0, jackpots: 0, combo: 0, missions: 0, eclipses: 0, wiz: 0 }, b: { shots: 0 }, cool: {}, grace: 0,
     });
@@ -73,17 +73,24 @@ class Game {
     this.T.planets.forEach((p, i) => { const a = this.angle + i * Math.PI * 2 / 3; p.x = O.x + O.orbitR * Math.cos(a); p.y = O.y + O.orbitR * Math.sin(a); p.vx = -O.orbitR * Math.sin(a) * this.orrSpeed; p.vy = O.orbitR * Math.cos(a) * this.orrSpeed; });
     const S = this.spinner; if (S.v) { S.a += S.v * h; S.v *= 1 - CFG.spinner.damp * h; S.n += Math.abs(S.v) * h / Math.PI; while (S.n >= 1) { S.n--; this.spin(); } if (Math.abs(S.v) < 1.5) S.v = 0; }
     if (this.chain >= 0 && this.time - this.chainT > CFG.sling.chain) { this.chain = -1; for (const s of this.T.slingSegs) s.kick = CFG.sling.kick; }
+    const D = CFG.disc, base = this.multi || this.wiz ? D.multi : D.idle; this.disc.w += (base - this.disc.w) * D.damp * h; this.disc.a += this.disc.w * h;
     if (this.state !== 'PLAYING') return;
     for (let i = w.balls.length - 1; i >= 0; i--) this.track(w.balls[i], h);
   }
   track(b, h) {
     if (b.auto > 0) { b.auto -= h; if (b.auto <= 0) { b.auto = 0; this.launch(b, .75 + this.rnd() * .25); } }
+    if (b.well > 0) return this.wellStep(b, h);
     if (b.held > 0) { b.held -= h; if (b.held <= 0) { b.held = 0; b.vx = CFG.scoop.vx + (this.rnd() - .5) * 40; b.vy = CFG.scoop.vy; b.x = 506; this.emit('eject', { b }); } return; }
     if (b.ride) return this.rideStep(b, h);
     const x = b.x, y = b.y, py = b.py ?? y; b.py = y;
     if (b.launched && x < 500 && y > 118) b.launched = false;
     if (y > CFG.table.drainY) return this.drain(b);
     const up = b.vy < 0, cross = Y => up ? py > Y && y <= Y : py < Y && y >= Y;
+    // turning dial: drags the ball with it; the gravity well catches it when lit
+    const D = CFG.disc, W = CFG.well, dx = x - D.x, dy = y - D.y, dd = Math.hypot(dx, dy);
+    if (dd < D.r) { const g = D.grip * h * Math.min(1, Math.abs(this.disc.w) / 3); b.vx += (-this.disc.w * dy - b.vx) * g; b.vy += (this.disc.w * dx - b.vy) * g;
+      if (this.well && dd < W.r && b.speed < W.maxV) { this.well = false; b.well = W.secs; b.wr = dd; b.wa = Math.atan2(dy, dx); b.held = 9; this.emit('wellIn', { x, y }); return; } }
+    if (this.lunaT > 0 && this.luna.every(Boolean) && Math.hypot(x - CFG.worm.x, y - CFG.worm.y) < CFG.worm.r) { b.ride = this.T.worm; b.s = 1; b.sv = CFG.worm.speed; b.made = true; this.raiseLuna(); this.award('worm', CFG.score.worm, { x, y }); return; }
     // ramp mouths
     for (const r of this.T.ramps) if (up && x > r.x0 && x < r.x1 && y < r.y && y > r.y - 12) { b.ride = r; b.s = 12; b.sv = b.speed; b.made = false; this.emit('rampIn', { b }); return; }
     // orbits
@@ -105,10 +112,15 @@ class Game {
     b.trap = !inLane && !atFlip && Math.hypot(x - (b.ax ?? x), y - (b.ay ?? y)) < 70 ? b.trap + h : 0; if (!b.trap) { b.ax = x; b.ay = y; }
     if (b.still > K.secs || b.trap > K.hopeless) { b.still = b.trap = 0; b.vx += (this.rnd() - .5) * 500; b.vy -= 350; this.emit('unstick', { x, y }); }
   }
+  wellStep(b, h) {
+    const W = CFG.well, D = CFG.disc; b.well -= h; const k = Math.max(0, b.well / W.secs), r = b.wr * k ** .8; b.wa += (3 + (1 - k) * 22) * h; b.x = D.x + Math.cos(b.wa) * r; b.y = D.y + Math.sin(b.wa) * r; b.py = b.y;
+    if (b.well > 0) return; b.well = b.held = 0; b.vx = (this.rnd() - .5) * 90; b.vy = -W.v; this.award('wellOut', CFG.score.well, { x: b.x, y: b.y });
+  }
+  lightWell() { if (!this.well) { this.well = true; this.wellN = 0; this.emit('wellLit'); } }
   rideStep(b, h) {
     const R = CFG.ramp, p = b.ride.path, q = p.at(b.s);
     b.sv -= (q.slope * R.climb + R.friction * Math.sign(b.sv)) * h;
-    if (b.made && b.sv < R.crawl) b.sv = R.crawl; if (b.made && b.sv > 900) b.sv = 900;
+    const min = b.ride.min || R.crawl; if (b.made && b.sv < min) b.sv = min; if (b.made && b.sv > 900) b.sv = 900;
     b.s += b.sv * h;
     if (!b.made && b.s > p.len * .3) { b.made = true; this.shot(b.ride.id, b); }
     if (b.s <= 0) { b.x = p.p[0][0]; b.y = 500; b.vx = (this.rnd() - .5) * 60; b.vy = Math.min(700, Math.abs(b.sv)); b.ride = null; b.z = 0; b.py = b.y; return; }
@@ -160,7 +172,7 @@ class Game {
   lunaHit(i, at) {
     if (this.luna[i]) return; this.luna[i] = 1; this.T.luna[i].active = false; this.add(CFG.score.target); this.emit('drop', { ...at, i }); this.progress('mars'); this.light();
     if (!this.luna.every(Boolean)) return;
-    this.lunaT = CFG.rules.lunaReset; const v = this.add(CFG.score.luna);
+    this.lunaT = CFG.rules.lunaReset; this.emit('wormOpen'); const v = this.add(CFG.score.luna);
     if (!this.multi && !this.wiz && !this.eclipseReady) { this.phase++; if (this.phase >= this.phaseNeed) { this.eclipseReady = true; this.emit('eclipseReady', { v }); } else this.emit('moon', { v, left: this.phaseNeed - this.phase }); }
     else if (this.multi) { this.multi.value += CFG.score.jackpotStep; this.emit('jackpotUp', { v: this.multi.value }); }
     else this.emit('lunaDone', { v });
@@ -184,6 +196,7 @@ class Game {
   shot(id, b, at) {
     if (this.tilted || this.cool[id] > 0) return; if (id !== 'sun') this.cool[id] = .8;
     const S = CFG.score, R = CFG.rules, p = b ? { x: b.x, y: b.y } : { x: at.x, y: at.y };
+    if (id !== 'sun') this.disc.w = Math.min(CFG.disc.max, this.disc.w + CFG.disc.add);
     this.stats.shots++; this.b.shots++; let v = 0;
     if (id.startsWith('orbit')) { v = this.add(S.orbit); this.stats.orbits++; } else if (id.startsWith('ramp')) { v = this.add(S.ramp); this.stats.ramps++; }
     if (id !== 'sun') {
@@ -198,12 +211,12 @@ class Game {
     this.progress(id.startsWith('orbit') ? 'mercury' : id.startsWith('ramp') ? 'venus' : ''); this.wizShot(id, p);
   }
   extraBall() { this.extraUsed = true; this.extra++; this.emit('extraBall'); }
-  spin() { if (this.state !== 'PLAYING' || this.tilted) return; this.add(CFG.score.spin); this.emit('spin'); this.progress('saturn'); }
+  spin() { if (this.state !== 'PLAYING' || this.tilted) return; this.add(CFG.score.spin); this.emit('spin'); this.progress('saturn'); this.disc.w = Math.min(CFG.disc.max, this.disc.w + .12); if (!this.well && ++this.wellN >= CFG.well.spins) this.lightWell(); }
   lane(i) {
     if (this.tilted) return; const S = CFG.score;
     if (this.skill?.live) { if (this.skill.lane === i) this.award('skill', S.skill); this.skill = null; }
     this.add(S.lane); this.lanes[i] = 1; this.emit('lane', { i });
-    if (this.lanes.every(Boolean)) { this.lanes = [0, 0, 0]; if (this.mult < CFG.rules.maxMult) this.mult++; this.award('lanes', S.lanesDone, { mult: this.mult }); }
+    if (this.lanes.every(Boolean)) { this.lanes = [0, 0, 0]; if (this.mult < CFG.rules.maxMult) this.mult++; this.award('lanes', S.lanesDone, { mult: this.mult }); this.lightWell(); }
   }
   scoop(b) {
     if (this.tilted) return; this.add(CFG.score.scoop); this.emit('scoop', { b }); this.wizShot('scoop', b);
