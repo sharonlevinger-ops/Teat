@@ -98,7 +98,7 @@ async function testResumeOnce(ctx) {
   await p.evaluate((k) => localStorage.setItem('pb-save-' + k, JSON.stringify(window.__pinball.game.snapshot())), KEY);
   await p.reload(); await p.waitForFunction(() => window.__pinball); await p.waitForTimeout(300);
   const txt = await p.evaluate(() => document.getElementById('btnResumeSaved').textContent);
-  check('resume: the same ball can be resumed only once (second time -> next ball)', /Ball 2/.test(txt), txt);
+  check('resume: the same ball can be resumed only once (second time -> next ball)', /כדור 2 /.test(txt), txt);
   await p.close();
 }
 

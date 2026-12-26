@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="google" content="notranslate">
-<meta name="app-version" content="1.6.0">
+<meta name="app-version" content="1.7.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -41,6 +41,7 @@
   <main id="stage"><canvas id="pf"></canvas><div id="camToast"></div>
     <div id="launchBtn" aria-label="LAUNCH"><i></i><span>LAUNCH</span></div>
     <div id="explain"><b></b><span></span></div>
+    <div id="resumeCount" aria-hidden="true"></div>
     <div id="markHint">הקישו על המקום בשולחן שבו יש בעיה<button id="btnMarkCancel">ביטול</button></div>
     <div id="replayBar">▶ REPLAY · הקישו לסיום</div></main>
 </div>
@@ -64,6 +65,7 @@
   <div class="panel" id="pausePanel">
     <div class="logo small">הפסקה</div>
     <div class="pscore" id="pauseScore"></div>
+    <div class="hi" id="pauseInfo"></div>
     <button class="big" id="btnResume">המשך משחק ▶</button>
     <button id="btnRestart">↻ התחל מחדש</button>
     <button id="btnEndPractice" class="hidden">סיום אימון</button>

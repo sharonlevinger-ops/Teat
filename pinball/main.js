@@ -134,12 +134,16 @@ function cycleCam() { camIdx = (camIdx + 1) % CAMS.length; applyCam(true); }
 
 // --- panels (with a back stack) ---------------------------------------------------
 let stack = [];
+let restartArmed = 0;                                            // pause menu: "restart" waits for a second tap
+let resumeT = 0;                                                 // countdown before the ball moves again after a pause
 const currentPanel = () => document.querySelector('.panel.show')?.id || null;
 function showPanel(id, { push = false, light = false } = {}) {
   if (push) stack.push(currentPanel()); else stack = [];
   for (const p of document.querySelectorAll('.panel')) { p.classList.toggle('show', p.id === id); p.setAttribute('aria-hidden', String(p.id !== id)); }
   $('overlay').classList.toggle('show', !!id);
   $('overlay').classList.toggle('light', light);
+  // these two open by themselves while the thumbs are still on the flippers: ignore taps for a moment
+  if (id === 'bonusPanel' || id === 'overPanel') { const p = $(id); p.classList.add('arming'); setTimeout(() => p.classList.remove('arming'), 450); }
   input.enabled = !id;
   input.reset();
   setZoomable(!!id);
@@ -173,7 +177,8 @@ function refreshMenu() {
   $('hiText').textContent = game.highScore ? 'שיא אישי: ' + fmt(game.highScore) : '';
   $('pauseScore').textContent = fmt(game.score);
   $('btnEndPractice').classList.toggle('hidden', !game.practice);
-  $('btnRestart').textContent = game.practice ? '↻ התחל אימון מחדש' : '↻ התחל מחדש';
+  $('pauseInfo').textContent = game.practice ? '' : 'כדור ' + Math.max(1, game.ballNo) + ' מתוך ' + (table.ballsPerGame || 3) + (game.highScore ? ' · שיא אישי: ' + fmt(game.highScore) : '');
+  disarmRestart();
   refreshResume();
   renderDaily();
   renderMyTables();
@@ -191,13 +196,33 @@ tap($('btnStart'), startGame);
 tap($('btnAgain'), startGame);
 tap($('btnMenu'), () => { game.state = 'attract'; showPanel('startPanel'); });
 function pause() {
+  if (resumeT) { stopCount(); showPanel('pausePanel'); return; }   // paused again during the countdown
   if (game.state !== 'play' || game.paused) return;
   game.paused = true; sfx.setPaused(true); showPanel('pausePanel');
 }
-function resume() { game.paused = false; sfx.setPaused(false); showPanel(null); }
+function stopCount() { clearTimeout(resumeT); resumeT = 0; $('resumeCount').classList.remove('show'); }
+function unpause() { stopCount(); game.paused = false; sfx.setPaused(false); }
+// back into a moving ball: a short 3-2-1 first, so the thumbs are in place. A ball that waits for LAUNCH needs none.
+function resume() {
+  showPanel(null);
+  if (game.ballInLane() || !game.balls.length) { unpause(); return; }
+  const el = $('resumeCount'); let n = 3;
+  const beat = () => {
+    if (!n) { unpause(); return; }
+    el.textContent = n--; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    resumeT = setTimeout(beat, 400);
+  };
+  beat();
+}
+function disarmRestart() { clearTimeout(restartArmed); restartArmed = 0; $('btnRestart').classList.remove('confirm'); $('btnRestart').textContent = game.practice ? '↻ התחל אימון מחדש' : '↻ התחל מחדש'; }
 tap($('btnPause'), pause);
 tap($('btnResume'), resume);
 tap($('btnRestart'), () => {
+  if (!game.practice && game.score > 0 && !restartArmed) {   // one slip of the thumb must not erase a good game
+    $('btnRestart').textContent = 'המשחק יימחק. לחצו שוב לאישור'; $('btnRestart').classList.add('confirm');
+    restartArmed = setTimeout(disarmRestart, 3500);
+    return;
+  }
   game.paused = false; sfx.setPaused(false);
   if (game.practice) { const tg = game.practice.target; showPanel(null); recorder.clear(); game.newGame({ target: tg, hits: 0, tries: 0 }); }
   else startGame();
@@ -440,7 +465,10 @@ function refreshResume() {
   const s = resumable(), b = $('btnResumeSaved');
   const ok = s && s.table === table.id && s.ballNo >= 1;
   b.classList.toggle('hidden', !ok);
-  if (ok) b.textContent = `▶ המשך משחק · Ball ${s.ballNo} · ${fmt(s.score)}`;
+  // a saved game is the main action; a new one stays available as the quieter button
+  $('btnStart').classList.toggle('second', !!ok);
+  $('btnStart').textContent = ok ? 'משחק חדש' : 'התחל משחק ▶';
+  if (ok) b.innerHTML = `<span>המשך משחק ▶<small>כדור ${s.ballNo} · ${fmt(s.score)} נקודות</small></span>`;
 }
 tap($('btnResumeSaved'), () => { const s = resumable(); if (!s) return; claimSave(); showPanel(null); recorder.clear(); game.restore(s); });
 let saveT = 0;
@@ -599,9 +627,10 @@ game.onGameOver = () => {
   $('overSpark').innerHTML = sparkline(progress.history);
   setTimeout(() => {
     $('finalScore').textContent = fmt(game.score);
-    $('overBadge').textContent = game.newHigh ? '★ NEW HIGH SCORE ★' : '';
+    $('overBadge').textContent = game.newHigh ? '★ שיא חדש! ★' : '';
     $('overBadge').classList.toggle('show', !!game.newHigh);
-    $('overHi').textContent = 'שיא אישי: ' + fmt(game.highScore);
+    const prevBest = game.newHigh ? game.top?.[1]?.s : 0;   // after a record the useful number is the one that was beaten
+    $('overHi').textContent = !game.newHigh ? 'שיא אישי: ' + fmt(game.highScore) : prevBest ? 'השיא הקודם: ' + fmt(prevBest) : '';
     $('overStats').innerHTML = (table.rules.summary?.(game) || []).map(([k, v]) => `<div>${esc(k)} <b>${esc(v)}</b></div>`).join('');
     $('topList').innerHTML = (game.top || []).map((e, i) => `<li class="${i + 1 === game.rank ? 'me' : ''}">${fmt(e.s)}</li>`).join('');
     renderOverNext();

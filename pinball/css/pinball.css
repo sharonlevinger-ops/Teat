@@ -237,3 +237,13 @@ body:not(.creator) .creator { display: none !important; }
 #crash b { display: block; font-size: 20px; margin-bottom: 6px; }
 #crash p { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 #crash button { width: 100%; min-height: 50px; border: 0; border-radius: 12px; font: 800 17px -apple-system, Arial, sans-serif; color: #06121a; background: linear-gradient(#b4fff5, #3ac8d8); }
+
+/* ---- v1.7.0: menu details shared with Golden Hoard and Haunted Manor ---- */
+.panel button.big.second { min-height: var(--tap); font-size: 15px; font-weight: 700; color: var(--ink); background: var(--surface-2); border-color: var(--line); box-shadow: none; margin: 4px 0 10px; }
+#btnResumeSaved small { display: block; font-size: 13px; font-weight: 700; margin-top: 2px; }
+.panel button.confirm { color: #fff; background: #8f2a1c; border: 2px solid #ffb09a; }
+.panel.arming { pointer-events: none; }
+#pauseInfo { color: var(--muted); font-weight: 600; }
+#resumeCount { position: absolute; left: 0; right: 0; top: 34%; text-align: center; pointer-events: none; opacity: 0; z-index: 4; font: 900 92px/1 Impact, "Arial Black", sans-serif; color: var(--accent); text-shadow: 0 3px 0 #3a2a6a, 0 0 22px #000, 0 0 6px #000; }
+#resumeCount.show { opacity: 1; animation: count .4s ease-out; }
+@keyframes count { from { transform: scale(1.5); opacity: 0; } 40% { transform: none; opacity: 1; } }

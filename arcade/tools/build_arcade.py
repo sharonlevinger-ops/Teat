@@ -35,7 +35,7 @@ def shim(assets, prefix, exits):
 
 
 # "other games" button: in the game's own menus (start, pause, game over), right after an existing button
-EXIT_DN = [['[data-act="menu"]', '◂ OTHER GAMES', 'btn'], ['[data-act="start"]', '◂ OTHER GAMES', 'btn']]
+EXIT_DN = [[f'[data-act="{a}"]', '🕹 בחירת משחק אחר', ''] for a in ('start', 'restart', 'again')]
 EXIT_TG = [['#btnStart', '🕹 בחירת משחק אחר', ''], ['#btnRestart', '🕹 בחירת משחק אחר', ''], ['#btnAgain', '🕹 בחירת משחק אחר', '']]
 
 
@@ -134,21 +134,26 @@ def embed(s):
     return json.dumps(s).replace('<', '\\u003c')
 
 
-with tempfile.TemporaryDirectory(prefix='arcade-') as tmp:
-    games = {}
-    games['garden'] = time_garden(tmp)
-    games['dragon'], nd = game_html('dragon-castle', 'arcade.dc:', tmp, EXIT_DN)
-    games['neon'], nn = game_html('neon-grid', 'arcade.ng:', tmp, EXIT_DN)
-    games['skyline'] = neon_skyline(tmp)
-    tg_ver = re.search(r'<meta name="app-version" content="([^"]+)"', games['garden'])
-    launcher = open(os.path.join(ARCADE, 'launcher.html'), encoding='utf-8').read()
-    cards = {n: 'data:image/jpeg;base64,' + b64(os.path.join(ARCADE, 'cards', n + '.jpg')) for n in ('dragon', 'garden', 'neon', 'skyline')}
-    for n, uri in cards.items():
-        launcher = launcher.replace(f'cards/{n}.jpg', uri)
-    payload = ''.join(f'<script type="application/json" id="game-{n}">{embed(h)}</script>\n' for n, h in games.items())
-    if launcher.count('<!--GAMES-->') != 1:
-        sys.exit('launcher: missing <!--GAMES--> marker')
-    launcher = launcher.replace('<!--GAMES-->', payload).replace('{{VERSION}}', VERSION)
-    open(out, 'w', encoding='utf-8').write(launcher)
-    print(f'{out}  {os.path.getsize(out) // 1024} KB  (Time Garden {tg_ver.group(1) if tg_ver else "?"}, '
-          f'Dragon {nd} assets, Neon {nn} assets)')
+def main():
+    with tempfile.TemporaryDirectory(prefix='arcade-') as tmp:
+        games = {}
+        games['garden'] = time_garden(tmp)
+        games['dragon'], nd = game_html('dragon-castle', 'arcade.dc:', tmp, EXIT_DN)
+        games['neon'], nn = game_html('neon-grid', 'arcade.ng:', tmp, EXIT_DN)
+        games['skyline'] = neon_skyline(tmp)
+        tg_ver = re.search(r'<meta name="app-version" content="([^"]+)"', games['garden'])
+        launcher = open(os.path.join(ARCADE, 'launcher.html'), encoding='utf-8').read()
+        cards = {n: 'data:image/jpeg;base64,' + b64(os.path.join(ARCADE, 'cards', n + '.jpg')) for n in ('dragon', 'garden', 'neon', 'skyline')}
+        for n, uri in cards.items():
+            launcher = launcher.replace(f'cards/{n}.jpg', uri)
+        payload = ''.join(f'<script type="application/json" id="game-{n}">{embed(h)}</script>\n' for n, h in games.items())
+        if launcher.count('<!--GAMES-->') != 1:
+            sys.exit('launcher: missing <!--GAMES--> marker')
+        launcher = launcher.replace('<!--GAMES-->', payload).replace('{{VERSION}}', VERSION)
+        open(out, 'w', encoding='utf-8').write(launcher)
+        print(f'{out}  {os.path.getsize(out) // 1024} KB  (Time Garden {tg_ver.group(1) if tg_ver else "?"}, '
+              f'Dragon {nd} assets, Neon {nn} assets)')
+
+
+if __name__ == '__main__':
+    main()

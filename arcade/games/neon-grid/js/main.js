@@ -18,6 +18,15 @@ const UI = {
 };
 if (table.theme.ui?.title) UI.titleHtml = `${table.theme.ui.title[0]}<span>${table.theme.ui.joiner ?? ''}</span>${table.theme.ui.title[1]}`;
 
+const VERSION = '1.3.0';
+// what the menus say for this table
+const MENU = {
+  title: ['NEON', 'GRID'], tag: 'HACK THE CITY · PINBALL', welcome: UI.welcome,
+  how: ['צד שמאל של המסך = פליפר שמאלי · צד ימין = פליפר ימני', 'LAUNCH בפינה הימנית התחתונה: החזיקו לטעינה ושחררו לשיגור',
+    'החלקה מהירה כלפי מעלה = Nudge (ניעור). יותר מדי = TILT', 'השורה שמעל השולחן אומרת מה המטרה הבאה'],
+  stats: [['הפלות AI', 'crashed'], ['Jackpots', 'jackpots'], ['רמפות', 'ramps'], ['מכפיל שיא', 'multMax'], ['קומבו שיא', 'comboMax'], ['באמפרים', 'bumpers']],
+};
+
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('table'), wrap = $('tablewrap');
 const hud = { score: $('hud-score'), mult: $('hud-mult'), ball: $('hud-ball'), scoreLbl: $('hud-score-lbl') };
@@ -109,13 +118,6 @@ function addTop(m, n, sc) {
   storage.set(topKey(m), JSON.stringify(l.slice(0, 5)));
   return l.indexOf(e);
 }
-function topHtml(m, marks = []) {
-  const l = topList(m);
-  const title = `${m === 'tournament' ? 'TOURNAMENT · ' : ''}HIGH SCORES`;
-  if (!l.length) return `<div class="hs">${title}<b class="hs-empty">PLAY TO SET ONE</b></div>`;
-  return `<div class="top"><div class="top-lbl">${title}</div>${l.map((e, i) => `<div class="${marks.includes(i) ? 'new' : ''}"><i>${i + 1}</i><span>${e.n}</span><b>${fmt(e.s)}</b></div>`).join('')}</div>`;
-}
-
 const dailyStoreKey = () => `pinball.daily.${table.id}.${todayKey()}`;
 const dailyDone = () => { try { return JSON.parse(storage.get(dailyStoreKey()) || '[]'); } catch (e) { return []; } };
 let dailyCheckT = 0;
@@ -138,14 +140,6 @@ function checkDaily(dt) {
     }
   }
 }
-function dailyHtml() {
-  const list = todaysChallenges();
-  if (!list.length) return '';
-  const done = dailyDone();
-  return `<div class="daily" dir="rtl" lang="he"><div class="daily-lbl" dir="ltr" lang="en">DAILY CHALLENGES · ${done.filter((id) => list.some((c) => c.id === id)).length}/${list.length}${streakDays() ? ` · 🔥 ${streakDays()}-DAY STREAK` : ''}</div>
-    ${list.map((c) => `<div class="ch${done.includes(c.id) ? ' done' : ''}"><i>${done.includes(c.id) ? '✓' : '○'}</i>${c.text}</div>`).join('')}</div>`;
-}
-
 // ---------- layout ----------
 function resize() {
   const r = stage.getBoundingClientRect();
@@ -400,7 +394,7 @@ function openOverlay(html) {
   overlay.classList.remove('hidden');
   input.enabled = false;
   input.releaseAll();
-  overlay.querySelectorAll('[data-act]').forEach((b) => { b.type = 'button'; tapButton(b, once(() => actions[b.dataset.act]())); });
+  overlay.querySelectorAll('[data-act]').forEach((b) => { b.addEventListener('click', (e) => { e.stopPropagation(); sfx.unlock(); actions[b.dataset.act](); }); });
 }
 function closeOverlay() {
   overlay.classList.add('hidden'); input.enabled = true;
@@ -419,112 +413,212 @@ const help = UI.help ? `<div class="help" dir="rtl" lang="he">${UI.help}</div>` 
     <div><b>קומבו</b> — זריקות רצופות תוך 4 שניות, הפרס גדל בריבוע (עד 90,000).<b> רצף יומי</b> — כל יום עם אתגר יומי שהושלם. <b>Extra Ball</b> נדלק בטירה אחרי ניצחון על הדרקון או 5 לולאות</div>
   </div>`;
 
+// ---------- menus (same structure as Neon Skyline / Golden Hoard / Haunted Manor) ----------
+// Base screens (start, pause, game over) are redrawn by `base`; sub-screens (settings, rules,
+// high scores, players, progress) return to it with the back button.
+let base = () => showStart();
+let restartArmed = null, armT = 0; // restart / main menu wait for a second tap when there is a score to lose
+let resumeT = 0;                   // 3-2-1 countdown before the ball moves again after a pause
+const countEl = document.createElement('div');
+countEl.id = 'resumeCount'; countEl.setAttribute('aria-hidden', 'true');
+stage.appendChild(countEl);
+
+function menuHtml(cls, title, body, back = false) {
+  return `<div class="menu scroll ${cls}" role="document">${title}${body}${back ? '<button type="button" class="back" data-act="back">חזרה</button>' : ''}</div>`;
+}
+const head = (t) => `<h2 class="mhead">${t}</h2>`;
+const bigBtn = (act, label) => `<button type="button" class="big" data-act="${act}">${label}</button>`;
+const mBtn = (act, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}">${label}</button>`;
+const row2 = (...b) => `<div class="row2">${b.join('')}</div>`;
+const modeName = (m) => (m === 'tournament' ? 'טורניר' : 'רגיל');
+const bestOf = (m) => Math.max(topList(m)[0]?.s || 0, Number(storage.get(`pinball.hs.${table.id}${m === 'tournament' ? '.t' : ''}`)) || 0);
+
+function openMenu(html) {
+  disarm();
+  openOverlay(html);
+  // menus that open by themselves while the thumbs are on the flippers ignore taps for a moment
+  if (overlay.querySelector('.menu.auto')) { overlay.classList.add('arming'); setTimeout(() => overlay.classList.remove('arming'), 450); }
+}
+function disarm() {
+  clearTimeout(armT);
+  if (restartArmed) { restartArmed.b.textContent = restartArmed.label; restartArmed.b.classList.remove('confirm'); }
+  restartArmed = null;
+}
+/** true when the action may go on; otherwise the button asks for a second tap */
+function confirmed(act) {
+  const again = restartArmed?.act === act;
+  disarm();
+  if (again || game.state !== 'playing' || !game.players.some((p) => p.score > 0)) return true;
+  const b = overlay.querySelector(`[data-act=${act}]`);
+  restartArmed = { act, b, label: b.textContent };
+  b.textContent = act === 'menu' ? 'לחצו שוב לאישור' : 'המשחק יימחק. לחצו שוב לאישור'; b.classList.add('confirm');
+  armT = setTimeout(disarm, 3500);
+  return false;
+}
+function newGame(welcome) {
+  stopCount(); disarm(); closeOverlay(); stopAnnouncements(); clearMessages(); sfx.unlock(); sfx.setMusicPaused(false);
+  game.start(playerCount, { mode });
+  if (welcome) setTimeout(() => say(MENU.welcome), 300);
+}
+function stopCount() { clearTimeout(resumeT); resumeT = 0; countEl.classList.remove('show'); }
+function unpause() { stopCount(); game.paused = false; sfx.setMusicPaused(false); }
+// back into a moving ball: a short 3-2-1 first. A ball that waits for LAUNCH needs none.
+function resume() {
+  disarm(); closeOverlay();
+  if (!game.balls.length || (game.plungerBall && game.balls.length === 1)) { unpause(); return; }
+  let n = 3;
+  const beat = () => {
+    if (!n) { unpause(); return; }
+    countEl.textContent = n--; countEl.classList.remove('show'); void countEl.offsetWidth; countEl.classList.add('show');
+    resumeT = setTimeout(beat, 400);
+  };
+  beat();
+}
+
 const actions = {
-  start: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.unlock(); sfx.setMusicPaused(false); game.start(playerCount, { mode }); setTimeout(() => say(UI.welcome), 300); },
+  start: () => newGame(true),
+  again: () => newGame(false),
+  restart: () => { if (confirmed('restart')) newGame(false); },
+  menu: () => { if (!confirmed('menu')) return; stopAnnouncements(); clearMessages(); showStart(); },
+  resume, back: () => base(),
+  settings: () => showSettings(), rules: () => showRules(), scores: () => showScores(), players: () => showPlayers(), progress: () => showProgress(),
   p1: () => setPlayers(1), p2: () => setPlayers(2), p3: () => setPlayers(3), p4: () => setPlayers(4),
-  resume: () => { closeOverlay(); game.paused = false; sfx.setMusicPaused(false); },
-  restart: () => { closeOverlay(); stopAnnouncements(); clearMessages(); sfx.setMusicPaused(false); game.start(playerCount, { mode }); },
   casual: () => setMode('casual'), tournament: () => setMode('tournament'),
-  coach: () => { coachOn = !coachOn; storage.set(coachKey, coachOn ? 'on' : 'off'); setToggle('coach', 'TUTORIAL', coachOn); },
-  menu: () => { stopAnnouncements(); clearMessages(); showStart(); },
-  rules: () => {
-    const box = overlay.querySelector('#pause-rules'), btn = overlay.querySelector('[data-act=rules]');
-    if (!box || !btn) return;
-    box.hidden = !box.hidden;
-    btn.setAttribute('aria-expanded', String(!box.hidden));
-    btn.textContent = box.hidden ? 'RULES' : 'HIDE RULES';
-    if (!box.hidden) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  },
+  coach: () => { coachOn = !coachOn; storage.set(coachKey, coachOn ? 'on' : 'off'); if (!coachOn) coachShow(null); refreshToggles(); },
   sound: () => {
     sfx.setEnabled(!sfx.enabled); storage.set('pinball.sound', sfx.enabled ? 'on' : 'off');
     if (!sfx.enabled) window.speechSynthesis?.cancel();
-    setToggle('sound', 'SOUND', sfx.enabled);
-    setToggle('music', 'MUSIC', sfx.musicEnabled); setToggle('voice', 'VOICE', voiceOn); // shown muted with sound off
+    refreshToggles();
   },
-  music: () => {
-    sfx.musicEnabled = !sfx.musicEnabled; storage.set('pinball.music', sfx.musicEnabled ? 'on' : 'off');
-    setToggle('music', 'MUSIC', sfx.musicEnabled);
-  },
+  music: () => { sfx.musicEnabled = !sfx.musicEnabled; storage.set('pinball.music', sfx.musicEnabled ? 'on' : 'off'); refreshToggles(); },
   voice: () => {
     voiceOn = !voiceOn; storage.set('pinball.voice', voiceOn ? 'on' : 'off');
     if (!voiceOn) { sfx.stopVoice(); window.speechSynthesis?.cancel(); }
-    setToggle('voice', 'VOICE', voiceOn);
+    refreshToggles();
     say(voiceOn ? 'Voice on' : '');
   },
+  camera: () => { camIndex = (camIndex + 1) % CAMERA_MODES.length; applyCamera(); refreshToggles(); },
 };
 
-// toggle buttons: label + state; .off when off, .muted when it can't be heard because SOUND is off
-function setToggle(act, label, on) {
-  const b = overlay.querySelector(`[data-act=${act}]`);
-  if (!b) return;
-  b.textContent = `${label}: ${on ? 'ON' : 'OFF'}`;
-  b.classList.toggle('off', !on);
-  b.classList.toggle('muted', (act === 'music' || act === 'voice') && !sfx.enabled);
-  b.setAttribute('aria-pressed', String(on));
+// ---- settings: real switches. Music and the announcer are dimmed while all sound is off ----
+const CAMERA_HE = { flat: 'קלאסי', tilt: '3D', follow: 'מעקב' };
+const TOGGLES = [
+  ['sound', '🔊 כל הצלילים', () => sfx.enabled], ['music', '🎵 מוזיקה', () => sfx.musicEnabled], ['voice', '🗣 קריין', () => voiceOn],
+  ['coach', '💡 הדרכה בתחילת משחק', () => coachOn],
+];
+function refreshToggles() {
+  for (const [act, , on] of TOGGLES) {
+    const b = overlay.querySelector(`.tg[data-act=${act}]`); if (!b) return;
+    b.classList.toggle('on', on()); b.setAttribute('aria-checked', String(on()));
+    b.classList.toggle('muted', (act === 'music' || act === 'voice') && !sfx.enabled);
+  }
+  overlay.querySelector('#camName').textContent = CAMERA_HE[CAMERA_MODES[camIndex]];
 }
-const toggleHtml = (act, label, on) =>
-  `<button type="button" class="btn${on ? '' : ' off'}${(act === 'music' || act === 'voice') && !sfx.enabled ? ' muted' : ''}" data-act="${act}" aria-pressed="${on}">${label}: ${on ? 'ON' : 'OFF'}</button>`;
+function showSettings() {
+  openMenu(menuHtml('', head('הגדרות'), `
+    <div class="toggles">
+      ${TOGGLES.map(([act, label]) => `<button type="button" class="tg" role="switch" data-act="${act}"><span>${label}</span><b></b></button>`).join('')}
+      <button type="button" class="tg" data-act="camera"><span>🎥 מצלמה</span><b id="camName"></b></button>
+    </div>
+    <div class="note">באייפון: מתג השקט בצד המכשיר משתיק את צלילי הדפדפן.</div>
+    <div class="note ver" dir="ltr">${MENU.title.join(' ')} Pinball · v${VERSION}</div>`, true));
+  refreshToggles();
+}
+function showRules() { openMenu(menuHtml('', head('חוקי השולחן'), help, true)); }
 
+// ---- players and mode ----
 let playerCount = Math.min(4, Math.max(1, Number(storage.get('pinball.players')) || 1));
-function setPlayers(n) {
-  playerCount = n; storage.set('pinball.players', String(n));
-  overlay.querySelectorAll('.chip').forEach((c) => { const on = c.dataset.act === 'p' + n; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
-}
 // Game mode: casual, or tournament (8 s ball save, kickbacks re-lit only by the top lanes, own high scores)
 let mode = storage.get('pinball.mode') === 'tournament' ? 'tournament' : 'casual';
-function setMode(m) {
-  mode = m; storage.set('pinball.mode', m);
-  overlay.querySelectorAll('.chip.mode').forEach((c) => { const on = c.dataset.act === m; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
-  const top = overlay.querySelector('.top, .hs'); if (top) top.outerHTML = topHtml(m);
+function setPlayers(n) { playerCount = n; storage.set('pinball.players', String(n)); markChips(); }
+function setMode(m) { mode = m; storage.set('pinball.mode', m); markChips(); }
+function markChips() {
+  overlay.querySelectorAll('.chip').forEach((c) => {
+    const on = c.dataset.act === 'p' + playerCount || c.dataset.act === mode;
+    c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on));
+  });
 }
-const modeChips = () => `
-  <div class="players-lbl">MODE</div>
-  <div class="chips two">${['casual', 'tournament'].map((m) => `<button type="button" class="chip mode${m === mode ? ' on' : ''}" data-act="${m}" aria-pressed="${m === mode}">${m.toUpperCase()}</button>`).join('')}</div>`;
+function showPlayers() {
+  openMenu(menuHtml('', head('שחקנים ומצב'), `
+    <h4 class="sect">כמה שחקנים</h4>
+    <div class="chips">${[1, 2, 3, 4].map((n) => `<button type="button" class="chip" data-act="p${n}" aria-label="${n} שחקנים">${n}</button>`).join('')}</div>
+    <div class="note">עד 4 שחקנים על אותו אייפון, מתחלפים בכל כדור.</div>
+    <h4 class="sect">מצב משחק</h4>
+    <div class="chips two">${['casual', 'tournament'].map((m) => `<button type="button" class="chip" data-act="${m}">${modeName(m)}</button>`).join('')}</div>
+    <div class="note">טורניר: Ball save של 8 שניות בלבד, וטבלת שיאים נפרדת.</div>`, true));
+  markChips();
+}
 
-const playerChips = () => `
-  <div class="players-lbl">PASS &amp; PLAY</div>
-  <div class="chips">${[1, 2, 3, 4].map((n) => `<button type="button" class="chip${n === playerCount ? ' on' : ''}" data-act="p${n}" aria-pressed="${n === playerCount}">${n}P</button>`).join('')}</div>`;
+// ---- high scores ----
+function topHtml(m, marks = []) {
+  const l = topList(m);
+  if (!l.length) return '<div class="note empty">עוד אין שיאים. שחקו כדי לקבוע את הראשון.</div>';
+  return `<div class="top" dir="ltr">${l.map((e, i) => `<div class="${marks.includes(i) ? 'new' : ''}"><i>${i + 1}</i><span>${e.n}</span><b>${fmt(e.s)}</b></div>`).join('')}</div>`;
+}
+function showScores() {
+  openMenu(menuHtml('', head('שיאים'), ['casual', 'tournament'].map((m) => `<h4 class="sect">משחק ${modeName(m)}</h4>${topHtml(m)}`).join(''), true));
+}
 
+// ---- daily challenges ----
+const dailyLeft = () => { const done = dailyDone(), list = todaysChallenges(); return { done, list, n: list.filter((c) => done.includes(c.id)).length, next: list.find((c) => !done.includes(c.id)) }; };
+function dailyCard() {
+  const d = dailyLeft();
+  if (!d.list.length) return '';
+  return `<button type="button" class="dcard" data-act="progress"><b>🗓 אתגרי היום · <bdi>${d.n}/${d.list.length}</bdi>${streakDays() ? ` · 🔥 רצף ${streakDays()} ימים` : ''}</b><span>${d.next ? d.next.text : 'כל האתגרים הושלמו ✓'}</span></button>`;
+}
+function dailyList() {
+  const d = dailyLeft();
+  return `<ul class="missions">${d.list.map((c) => { const ok = d.done.includes(c.id); return `<li class="${ok ? 'done' : ''}"><i>${ok ? '✓' : ''}</i><span>${c.text}</span></li>`; }).join('')}</ul>`;
+}
+function showProgress() {
+  const d = dailyLeft(), n = streakDays();
+  openMenu(menuHtml('', head('התקדמות'), `
+    <h4 class="sect">אתגרי היום <span><bdi>${d.n}/${d.list.length}</bdi></span></h4>${dailyList()}
+    <h4 class="sect">רצף יומי</h4><div class="note">${n ? `🔥 ${n} ימים ברצף` : 'השלימו אתגר אחד ביום כדי להתחיל רצף.'}</div>
+    <h4 class="sect">שיא אישי</h4>
+    <div class="sheet stats">${['casual', 'tournament'].map((m) => `<div>${modeName(m)} <b>${bestOf(m) ? fmt(bestOf(m)) : '—'}</b></div>`).join('')}</div>`, true));
+}
+
+// ---- start / pause / game over ----
 function showStart() {
-  openOverlay(`
-    <div class="card scroll">
-      <h1>${UI.titleHtml}</h1>
-      <div class="sub">${UI.sub}</div>
-      ${topHtml(mode)}
-      ${playerChips()}
-      ${modeChips()}
-      <button type="button" class="big-btn" data-act="start">PLAY</button>
-      <div class="toggles one">${toggleHtml('coach', 'TUTORIAL', coachOn)}</div>
-      ${dailyHtml()}
-      ${help}
-    </div>`);
+  base = showStart;
+  const best = bestOf(mode);
+  const setup = playerCount > 1 || mode !== 'casual' ? [playerCount > 1 ? `${playerCount} שחקנים` : 'שחקן 1', ...(mode !== 'casual' ? [modeName(mode)] : [])].join(' · ') : 'שחקנים';
+  openMenu(menuHtml('start', `<h1 class="mlogo" dir="ltr">${MENU.title[0]}<span>${MENU.title[1]}</span></h1><div class="mtag" dir="ltr">${MENU.tag}</div>`, `
+    ${best ? `<div class="hi">שיא אישי: ${fmt(best)}</div>` : ''}
+    ${bigBtn('start', 'התחל משחק ▶')}
+    ${dailyCard()}
+    ${row2(mBtn('players', '👥 ' + setup), mBtn('progress', '🏅 התקדמות'))}
+    ${row2(mBtn('scores', '🏆 שיאים'), mBtn('rules', '📜 חוקים'))}
+    ${mBtn('settings', '⚙︎ הגדרות', 'ghost')}
+    <details class="how"><summary>איך משחקים</summary><ul>${MENU.how.map((h) => `<li>${h}</li>`).join('')}</ul></details>`));
 }
 function pause() {
+  stopCount();
   game.paused = true; sfx.setMusicPaused(true);
-  openOverlay(`
-    <div class="card scroll">
-      <h2>PAUSED</h2>
-      <div class="hs">${game.tournament ? 'TOURNAMENT · ' : ''}HIGH SCORE<b>${fmt(Math.max(game.highScore, topList(game.mode)[0]?.s || 0))}</b></div>
-      <button type="button" class="big-btn" data-act="resume">RESUME</button>
-      <button type="button" class="btn" data-act="restart">RESTART</button>
-      <button type="button" class="btn" data-act="menu">MAIN MENU</button>
-      <div class="toggles">
-        ${toggleHtml('sound', 'SOUND', sfx.enabled)}
-        ${toggleHtml('music', 'MUSIC', sfx.musicEnabled)}
-        ${toggleHtml('voice', 'VOICE', voiceOn)}
-      </div>
-      ${dailyHtml()}
-      <button type="button" class="btn rules-btn" data-act="rules" aria-expanded="false" aria-controls="pause-rules">RULES</button>
-      <div id="pause-rules" class="rules-box" hidden>${help}</div>
-    </div>`);
+  showPause();
+}
+function showPause() {
+  base = showPause;
+  const best = Math.max(game.highScore, bestOf(game.mode));
+  const info = [...(game.playerCount > 1 ? [`שחקן ${game.current + 1}`] : []), `כדור ${Math.min(game.ballNumber, game.totalBalls)} מתוך ${game.totalBalls}`,
+    ...(game.tournament ? ['טורניר'] : []), ...(best ? [`שיא אישי: ${fmt(best)}`] : [])];
+  openMenu(menuHtml('', head('הפסקה'), `
+    <div class="pscore">${fmt(game.score)}</div>
+    <div class="hi info">${info.join(' · ')}</div>
+    ${bigBtn('resume', 'המשך משחק ▶')}
+    ${mBtn('restart', '↻ התחל מחדש')}
+    ${row2(mBtn('scores', '🏆 שיאים'), mBtn('rules', '📜 חוקים'))}
+    ${row2(mBtn('settings', '⚙︎ הגדרות', 'ghost'), mBtn('menu', 'תפריט ראשי', 'ghost'))}`));
 }
 // Game over: every player whose score makes the top 5 enters initials (best score first), then the table.
 function showGameOver(d) {
   const m = d.mode || 'casual', marks = [];
+  const prevBest = topList(m)[0]?.s || 0;
   const queue = d.scores.map((sc, i) => ({ sc, i })).sort((a, b) => b.sc - a.sc);
   const next = () => {
     const q = queue.shift();
-    if (!q) return showFinal(d, m, marks);
+    if (!q) return showFinal(d, m, marks, prevBest);
     if (!qualifies(m, q.sc)) return next();
     promptInitials(q, d.scores.length > 1, (name) => {
       const at = addTop(m, name, q.sc);
@@ -544,40 +638,43 @@ function promptInitials(q, multi, done) {
     el?.blur();
     done(name);
   };
-  openOverlay(`
-    <div class="card">
-      <h2>NEW HIGH SCORE!</h2>
-      ${multi ? `<div class="players-lbl">PLAYER ${q.i + 1}</div>` : ''}
-      <div class="final">${fmt(q.sc)}</div>
-      <div class="players-lbl">ENTER YOUR INITIALS</div>
-      <input id="initials" class="initials" maxlength="3" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
-        enterkeyhint="done" aria-label="Initials" placeholder="AAA" value="${cleanName(storage.get('pinball.initials'))}">
-      <button type="button" class="big-btn" data-act="saveInitials">SAVE</button>
-    </div>`);
+  openMenu(menuHtml('auto', head('נכנסת לטבלת השיאים!'), `
+    ${multi ? `<div class="hi">שחקן ${q.i + 1}</div>` : ''}
+    <div class="final">${fmt(q.sc)}</div>
+    <label class="note mid" for="initials">ראשי תיבות (עד 3 אותיות באנגלית)</label>
+    <input id="initials" class="initials" dir="ltr" maxlength="3" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
+      enterkeyhint="done" placeholder="AAA" value="${cleanName(storage.get('pinball.initials'))}">
+    ${bigBtn('saveInitials', 'שמור')}`));
   const el = overlay.querySelector('#initials');
   el.addEventListener('input', () => { const v = cleanName(el.value); if (v !== el.value) el.value = v; });
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); actions.saveInitials(); } });
 }
-function showFinal(d, m, marks) {
-  openOverlay(`
-    <div class="card scroll">
-      <h2>GAME OVER</h2>
+function showFinal(d, m, marks, prevBest) {
+  const show = () => {
+    base = show;
+    const st = d.scores.length === 1 ? game.rules?.stats : null, best = bestOf(m);
+    openMenu(menuHtml(marks.length ? '' : 'auto', head('סוף המשחק'), `
       ${d.scores.length > 1
-        ? `<div class="scores">${d.scores.map((sc, i) => `<div class="${sc === d.score ? 'win' : ''}"><span>PLAYER ${i + 1}</span><b>${fmt(sc)}</b></div>`).join('')}</div>`
+        ? `<div class="scores">${d.scores.map((sc, i) => `<div class="${sc === d.score ? 'win' : ''}"><span>שחקן ${i + 1}</span><b>${fmt(sc)}</b></div>`).join('')}</div>`
         : `<div class="final">${fmt(d.score)}</div>`}
-      ${d.isNew ? '<div class="newhs">NEW HIGH SCORE!</div>' : ''}
-      ${topHtml(m, marks)}
-      <button type="button" class="big-btn" data-act="restart">PLAY AGAIN</button>
-      <button type="button" class="btn" data-act="menu">MAIN MENU</button>
-      ${dailyHtml()}
-    </div>`);
+      ${d.isNew ? '<div class="badge">★ שיא חדש! ★</div>' : ''}
+      ${d.isNew ? (prevBest ? `<div class="hi">השיא הקודם: ${fmt(prevBest)}</div>` : '') : best ? `<div class="hi">שיא אישי: ${fmt(best)}</div>` : ''}
+      ${bigBtn('again', 'שחק שוב ▶')}
+      ${dailyCard()}
+      <div class="sheet">
+        ${st ? `<h4 class="sect">סיכום המשחק</h4><div class="stats">${MENU.stats.map(([label, k]) => `<div>${label} <b>${fmt(st[k] ?? 0)}</b></div>`).join('')}</div>` : ''}
+        <h4 class="sect">השיאים שלך${m === 'tournament' ? ' · טורניר' : ''}</h4>${topHtml(m, marks)}
+      </div>
+      ${row2(mBtn('progress', '🏅 התקדמות'), mBtn('menu', 'תפריט ראשי', 'ghost'))}`));
+  };
+  show();
 }
 
 const landscape = matchMedia('(orientation: landscape) and (max-height: 500px)');
-const onOrient = () => { if (landscape.matches && game.state === 'playing' && !game.paused) pause(); };
+const onOrient = () => { if (landscape.matches && game.state === 'playing' && (!game.paused || resumeT)) pause(); };
 landscape.addEventListener ? landscape.addEventListener('change', onOrient) : landscape.addListener(onOrient);
 
-document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'playing' && !game.paused) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'playing' && (!game.paused || resumeT)) pause(); });
 
 // ---------- loop ----------
 let last = performance.now();
