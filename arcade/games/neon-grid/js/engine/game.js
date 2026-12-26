@@ -3,6 +3,7 @@
 import { PhysicsWorld } from './physics.js';
 import { smoothPath, buildPath, samplePath } from './geometry.js';
 import { storage } from './storage.js';
+import { resumePoint, mergeRules } from './save.js';
 
 const SIM_DT = 1 / 240;
 const SUBSTEPS = 3;
@@ -151,6 +152,33 @@ export class Game {
     this.paused = false;
     this.newBall();
     this.emit('start');
+  }
+
+  /** Continue a saved game (js/engine/save.js). The ball starts at the plunger. */
+  restore(save) {
+    const s = resumePoint(save, this.table.balls ?? 3);
+    if (!s) return false;
+    const R = this.table.rules;
+    this.mode = s.mode === 'tournament' ? 'tournament' : 'casual';
+    this.highScore = Number(this.store.get(this.hsKey) || 0);
+    this.totalBalls = this.table.balls ?? 3;
+    this._timers = []; this._gen++;
+    this.time = s.time; // the rules keep absolute times
+    this.players = s.players.map((p, i) => ({ id: i + 1, score: p.score, ball: p.ball, extraBalls: p.extraBalls, kicks: p.kicks, rules: mergeRules(R?.init ? R.init(this) : {}, p.rules) }));
+    this.current = s.current;
+    this.state = 'playing'; this.paused = false;
+    for (const b of this.dropBanks) this._resetBank(b);
+    for (const p of this.players) R?.restore?.(this, p.rules);
+    this.emit('resumed');
+    this.newBall();
+    this.resumedSerial = this.ballSerial;
+    this.multiplier = Math.max(1, Math.min(this.table.maxMultiplier ?? 6, Number(s.mult) || 1));
+    if (Array.isArray(s.kicks)) { this.kickbacks.forEach((k, i) => { k.lit = !!s.kicks[i]; }); this._saveKicks(); }
+    this.dropBanks.forEach((b, i) => {
+      const down = s.drops?.[i];
+      if (Array.isArray(down) && !down.every(Boolean)) b.targets.forEach((t, j) => { t.down = !!down[j]; t.seg.active = !t.down; });
+    });
+    return true;
   }
 
   resetBall() {

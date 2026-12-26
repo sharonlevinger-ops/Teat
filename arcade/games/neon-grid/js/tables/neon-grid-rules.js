@@ -32,6 +32,14 @@ export const rules = {
     stats: newStats(), ball: newBallStats(),
   }),
 
+  /** A game continued from a save starts at the plunger, so whatever was running is brought to rest. */
+  restore(g, s) {
+    if (s.mb) { s.mb = false; s.stage = 'boss'; s.bossHP = s.bossMax; } // as if the multiball had ended
+    s.pendingMB = false; s.superLit = false; s.addLit = false;
+    if (s.stage === 'wizard') { s.stage = 'hack'; s.hacks = 0; s.wizardUntil = 0; }
+    if (s.stage === 'victory') s.wizardPending = true;                  // opens on the next launch
+  },
+
   onEvent(g, type, d, s) {
     if (g.tilted && type === 'ramp' && d.id === 'core') { coreTilted(g, s, d.ball); return; }
     if (g.tilted && TILT_IGNORES.has(type)) return;

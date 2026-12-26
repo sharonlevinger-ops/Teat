@@ -4,6 +4,8 @@ import { offsetPolyline } from './geometry.js';
 
 const FONT = '"Cinzel", "Cinzel Fallback", "Times New Roman", serif';
 
+import { FEEL } from './feel.js';
+
 export class Renderer {
   constructor(canvas, game) {
     this.canvas = canvas;
@@ -13,6 +15,8 @@ export class Renderer {
     this.mode = 'flat'; // flat | tilt | follow
     this.cam = { x: this.T.width / 2, y: this.T.height / 2 };
     this.shake = 0;
+    this.reduceFx = false; // "reduced effects" setting: no shake, softer flashes, slower blinking
+    this.debug = null;     // developer overlay (debug.js)
     this.t = 0;
   }
 
@@ -203,6 +207,7 @@ export class Renderer {
       ox = (this.cssW - V.w * s) / 2 - V.x * s;
       oy = (this.cssH - V.h * s) / 2 - V.y * s;
     }
+    if (this.reduceFx) this.shake = 0;
     if (shake && this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 3);
       ox += (Math.random() - 0.5) * 14 * this.shake;
@@ -213,7 +218,7 @@ export class Renderer {
 
   render(dt) {
     if (!this.layers || !this.V || !this.cssW) return; // resize() hasn't built the layers yet
-    this.t += dt;
+    this.t += this.reduceFx ? dt * FEEL.reduced.blink : dt;
     const ctx = this.ctx, g = this.game, T = this.T, th = T.theme;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = th.background;
@@ -243,12 +248,13 @@ export class Renderer {
     if (this.layers.over) ctx.drawImage(this.layers.over, 0, 0, T.width, T.height);
     this._drawRampFlash(ctx);
     for (const x of g.balls) if ((x.mode === 'ramp' || x.mode === 'held') && !x.hidden && !x.under) this._drawBall(ctx, x.x, x.y, Math.max(0.35, 1 + 0.26 * (x.z || 0)), Math.max(0, x.z || 0), true); // z < 0: sinking into a hole
+    this.debug?.draw(ctx);
   }
 
   _glow(ctx, x, y, r, color, alpha = 1) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha)) * (this.reduceFx ? FEEL.reduced.glow : 1);
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
@@ -375,7 +381,7 @@ export class Renderer {
       const p = s.def.points, i = s.def.kickEdge;
       const a = p[i], b = p[(i + 1) % p.length];
       if (this.hide.has('slings')) {
-        if (s.flash > 0) { ctx.save(); ctx.globalAlpha = s.flash / 0.12; ctx.shadowColor = th.flash?.[0] ?? '#ffd27a'; ctx.shadowBlur = 18; ctx.lineCap = 'round'; this._stroke(ctx, [a, b], 5, th.flash?.[1] ?? '#fff3d0'); ctx.restore(); }
+        if (s.flash > 0) { ctx.save(); ctx.globalAlpha = s.flash / 0.12 * (this.reduceFx ? FEEL.reduced.glow : 1); ctx.shadowColor = th.flash?.[0] ?? '#ffd27a'; ctx.shadowBlur = 18; ctx.lineCap = 'round'; this._stroke(ctx, [a, b], 5, th.flash?.[1] ?? '#fff3d0'); ctx.restore(); }
         continue;
       }
       ctx.save();

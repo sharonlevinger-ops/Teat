@@ -26,6 +26,8 @@ html, body {
 #tiltMeter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6aff3a, #ffd23a 60%, #ff3a2a); transition: width .1s; }
 #tiltMeter.warn { animation: blink .25s steps(2) infinite; }
 .hudBtn { width: 34px; height: 34px; border: 0; border-radius: 8px; background: rgba(127,242,224,.08); box-shadow: inset 0 0 0 1px rgba(127,242,224,.35); color: var(--led); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; }
+.hudBtn { position: relative; }
+.hudBtn::before { content: ''; position: absolute; inset: -5px; } /* 44px touch area around the 34px button */
 .hudBtn svg { width: 18px; height: 18px; fill: var(--led); stroke: var(--led); filter: drop-shadow(0 0 3px rgba(127,242,224,.8)); }
 #btnCam svg { fill: none; }
 #camLabel { font: 700 7px/1 Arial; margin-top: 1px; }

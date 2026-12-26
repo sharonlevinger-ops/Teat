@@ -20,8 +20,12 @@ python3 arcade/tools/build_arcade.py "Pinball Arcade v1.4.0.html"
 עדכון של הארקייד שכבר באוויר (שכולל גם משחקים שנבנים במקום אחר, Golden Hoard ו-Haunted Manor), בלי לגעת במשחקים האחרים:
 
 ```
-python3 arcade/tools/update_games.py LIVE.html OUT.html 1.7.0
+python3 arcade/tools/update_games.py LIVE.html OUT.html 1.8.0
 ```
+
+## v1.8.0 — לפי "ספריית פרומפטים – משחקים"
+- **Dragon Castle ו-Neon Grid (v1.4.0):** רטט, אפקטים מופחתים ועצירה קצרה במכות גדולות (כל הערכים ב-`js/engine/feel.js`), מצב בדיקה (`DEBUG` באותו קובץ, כבוי: D/S/F/G), ושמירת משחק באמצע (`js/engine/save.js`). כדור שכבר המשיכו פעם אחת לא חוזר שוב.
+- כפתורי ההשהיה והמצלמה: שטח מגע של 44px לפחות ב-Dragon Castle וב-Time Garden (v1.7.1).
 
 ## v1.7.0
 - **Dragon Castle ו-Neon Grid (v1.3.0):** כניסה ותפריטים בעברית באותו מבנה של Neon Skyline, Golden Hoard ו-Haunted Manor (פתיחה, הפסקה, הגדרות, חוקים, שיאים, התקדמות, סוף משחק). העיצוב ב-`css/menu.css`, הצבעים של כל שולחן במשתנים בראש הקובץ. השולחן, המנוע ומפתחות השמירה לא השתנו.

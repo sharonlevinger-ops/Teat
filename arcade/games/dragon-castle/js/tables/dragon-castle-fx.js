@@ -1,12 +1,16 @@
 // Light effects drawn over the Dragon & Castle artwork every frame.
 // Positions are pixels of assets/dragon-castle.jpg.
 
+import { art } from '../engine/feel.js';
+
 function glow(ctx, x, y, r, color) {
   const g = ctx.createRadialGradient(x, y, 0, x, y, r);
   g.addColorStop(0, color);
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
+  const a = ctx.globalAlpha; ctx.globalAlpha = a * art.level;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = a;
 }
 
 // ---- Castle drawbridge -------------------------------------------------------------------

@@ -36,6 +36,15 @@ export const rules = {
     stats: newStats(), ball: newBallStats(),
   }),
 
+  /** A game continued from a save starts at the plunger, so whatever was running is brought to rest. */
+  restore(g, s) {
+    if (s.pendingMB) { s.pendingMB = false; s.mb = false; s.locks = 2; }          // the multiball is ready to start again
+    else if (s.mb) { s.mb = false; s.stage = 'dragon'; s.dragonHP = s.dragonMax; s.bridgeUp = false; } // as if it had ended
+    s.superLit = false; s.addLit = false;
+    if (s.stage === 'wizard') { s.stage = 'gates'; s.gates = 0; s.wizardUntil = 0; }
+    if (s.stage === 'victory') s.wizardPending = true;                              // opens on the next launch
+  },
+
   onEvent(g, type, d, s) {
     // TILT: the ball is dead until it drains. Shots still happen physically, but nothing advances
     // (no locks, multiball, extra ball, dragon damage, skill shot, combos, lanes).

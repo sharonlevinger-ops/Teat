@@ -6,11 +6,13 @@ const trails = new WeakMap();      // ball -> recent positions
 const CORE_LEDS = [[494, 520], [495, 533], [496, 546]];
 const TOWER = [316, 236, 424, 436];  // the mainframe tower (x1, y1, x2, y2)
 
+import { art } from '../engine/feel.js';
+
 function glow(ctx, x, y, r, color, a) {
   if (a <= 0) return;
   const g = ctx.createRadialGradient(x, y, 0, x, y, r);
   g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.globalAlpha = Math.min(1, a);
+  ctx.globalAlpha = Math.min(1, a) * art.level;
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
 }

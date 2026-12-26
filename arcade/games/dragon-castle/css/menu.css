@@ -104,3 +104,6 @@ h4.sect span { margin-inline-start: auto; color: var(--m-gold); font-size: 13px;
   .menu .final { font-size: 38px; }
 }
 @media (prefers-reduced-motion: reduce) { .menu, #resumeCount.show { animation: none; } }
+.menu button.big small { display: block; margin-top: 2px; font: 700 13px var(--m-font); }
+/* "reduced effects" setting */
+body.calm .menu, body.calm #resumeCount.show, body.calm #btn-launch.ready, body.calm #quest, body.calm #coach, body.calm .panel.mult.pop .val, body.calm .q-combo.on { animation: none !important; }

@@ -4,13 +4,17 @@ import { Renderer } from './engine/renderer.js';
 import { Input } from './engine/input.js';
 import { Sfx } from './engine/audio.js';
 import { storage } from './engine/storage.js';
+import { Haptics } from './engine/haptics.js';
+import { FEEL, DEBUG, art } from './engine/feel.js';
+import { createDebug } from './engine/debug.js';
+import { readSave, writeSave, clearSave, resumePoint } from './engine/save.js';
 import dragonCastle from './tables/dragon-castle.js';
 import dragonCastleClassic from './tables/dragon-castle-classic.js';
 
 const TABLES = { [dragonCastle.id]: dragonCastle, [dragonCastleClassic.id]: dragonCastleClassic };
 const table = TABLES[new URLSearchParams(location.search).get('table')] || dragonCastle;
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 // what the menus say for this table
 const MENU = {
   title: ['DRAGON', 'CASTLE'], tag: 'MEDIEVAL FANTASY · PINBALL', welcome: 'Welcome to Dragon and Castle!',
@@ -31,6 +35,13 @@ const renderer = new Renderer(canvas, game);
 const sfx = new Sfx();
 sfx.setEnabled(storage.get('pinball.sound') !== 'off');
 sfx.musicEnabled = storage.get('pinball.music') !== 'off';
+const haptics = new Haptics();
+haptics.enabled = storage.get('pinball.haptics') !== 'off';
+const debug = DEBUG ? createDebug(game) : null;
+renderer.debug = debug;
+// reduced effects: the saved choice, else the system's "reduce motion" setting
+function setReduceFx(on) { renderer.reduceFx = on; art.level = on ? FEEL.reduced.art : 1; document.body.classList.toggle('calm', on); }
+{ const v = storage.get('pinball.reducefx'); setReduceFx(v === null ? matchMedia('(prefers-reduced-motion: reduce)').matches : v === 'on'); }
 let voiceOn = storage.get('pinball.voice') !== 'off';
 
 // ---------- voice callouts (speech synthesis) ----------
@@ -152,7 +163,7 @@ function placeButtons() {
     if (!A[key]) continue;
     const [x, y, r] = A[key];
     const [sx, sy, s] = renderer.toScreen(x, y);
-    const d = Math.max(36, r * 2 * s);
+    const d = Math.max(44, r * 2 * s);
     Object.assign(els[key].style, { left: sx - d / 2 + 'px', top: sy - d / 2 + 'px', right: 'auto', width: d + 'px', height: d + 'px' });
     els[key].classList.add('anchored');
   }
@@ -336,6 +347,7 @@ game.on((type, d) => {
     case 'extraBall': sfx.play('big'); break;
     case 'shootAgain': showMessage('SHOOT AGAIN!', true, 2); say('Shoot again!'); break;
     case 'start': hideBonus(); sfx.startMusic(); coachShow(coachOn ? 'launch' : null); break;
+    case 'resumed': hideBonus(); sfx.startMusic(); coachShow(null); break;
     case 'nudge': renderer.shake = 1; sfx.play('nudge'); break;
     case 'tiltWarning': showMessage('DANGER!', true, 1); say('Danger!'); break;
     case 'tilt': showMessage('TILT', true, 3); sfx.play('tilt'); renderer.shake = 1.5; say('Tilt!'); break;
@@ -344,6 +356,18 @@ game.on((type, d) => {
     case 'newBall': if (game.state === 'playing') showMessage((d.players > 1 ? `PLAYER ${d.player} · ` : '') + 'BALL ' + d.ball, d.players > 1, 1.6); break;
     case 'gameOver': coachShow(null); setTimeout(() => showGameOver(d), 600); say('Game over'); break;
   }
+});
+
+// ---------- feel: vibration and hit-stop (values in engine/feel.js) ----------
+let freeze = 0; // seconds the table stays frozen after a big hit
+function feel(name) {
+  if (FEEL.haptic[name]) haptics.pulse(FEEL.haptic[name]);
+  if (FEEL.hitStop.on && FEEL.hitStop[name]) freeze = Math.max(freeze, FEEL.hitStop[name]);
+}
+game.on((type, d) => {
+  if (type === 'score') { if (/JACKPOT|SLAIN|CRASHED/.test(d.label || '')) feel(/SUPER|SLAIN|CRASHED/.test(d.label) ? 'super' : 'jackpot'); }
+  else if (type === 'message') { if (/MULTIBALL!$/.test(d.text)) feel('multiball'); }
+  else feel(type);
 });
 
 // ---------- first-game tutorial (coach marks; touches pass through to the table) ----------
@@ -402,7 +426,7 @@ const help = `
 // Base screens (start, pause, game over) are redrawn by `base`; sub-screens (settings, rules,
 // high scores, players, progress) return to it with the back button.
 let base = () => showStart();
-let restartArmed = null, armT = 0; // restart / main menu wait for a second tap when there is a score to lose
+let restartArmed = null, armT = 0; // restart waits for a second tap when there is a score to lose
 let resumeT = 0;                   // 3-2-1 countdown before the ball moves again after a pause
 const countEl = document.createElement('div');
 countEl.id = 'resumeCount'; countEl.setAttribute('aria-hidden', 'true');
@@ -436,11 +460,50 @@ function confirmed(act) {
   if (again || game.state !== 'playing' || !game.players.some((p) => p.score > 0)) return true;
   const b = overlay.querySelector(`[data-act=${act}]`);
   restartArmed = { act, b, label: b.textContent };
-  b.textContent = act === 'menu' ? 'לחצו שוב לאישור' : 'המשחק יימחק. לחצו שוב לאישור'; b.classList.add('confirm');
+  b.textContent = 'המשחק יימחק. לחצו שוב לאישור'; b.classList.add('confirm');
   armT = setTimeout(disarm, 3500);
   return false;
 }
+// ---- the game in progress is saved (every 2 s, on pause, on leaving), and offered on the start screen ----
+let saveT = 0;
+function autosave(force) {
+  if (game.state !== 'playing' || !game.players.some((p) => p.score > 0)) return;
+  const now = performance.now();
+  if (!force && now - saveT < 2000) return;
+  saveT = now; writeSave(game);
+}
+game.on((type) => {
+  if (type === 'drain' || type === 'tilt' || type === 'newBall') saveT = -1e9; // a used ball is saved at once
+  else if (type === 'start' || type === 'gameOver') clearSave(table);
+});
+window.addEventListener('pagehide', () => autosave(true));
+// left after the last ball: nothing to continue, but the score still counts
+{
+  const s = readSave(table);
+  if (s && !resumePoint(s, table.balls ?? 3)) {
+    for (const p of s.players) if (qualifies(s.mode, p.score)) addTop(s.mode, s.players.length === 1 ? cleanName(storage.get('pinball.initials')) || '---' : '---', p.score);
+    const k = `pinball.hs.${table.id}${s.mode === 'tournament' ? '.t' : ''}`, best = Math.max(...s.players.map((p) => p.score));
+    if (best > (Number(storage.get(k)) || 0)) storage.set(k, String(best));
+    clearSave(table);
+  }
+}
+/** What "continue" would open: the paused game behind the menu, or the saved one. */
+function resumable() {
+  if (game.state === 'playing') return { live: true, players: game.players, current: game.current };
+  const s = readSave(table);
+  return s && resumePoint(s, table.balls ?? 3);
+}
+function resumeSaved() {
+  if (game.state === 'playing') { resume(); return; }
+  const s = readSave(table);
+  stopCount(); disarm(); closeOverlay(); stopAnnouncements(); clearMessages(); sfx.unlock(); sfx.setMusicPaused(false);
+  freeze = 0;
+  if (!s || !game.restore(s)) { showStart(); return; }
+  autosave(true);
+}
+
 function newGame(welcome) {
+  freeze = 0;
   stopCount(); disarm(); closeOverlay(); stopAnnouncements(); clearMessages(); sfx.unlock(); sfx.setMusicPaused(false);
   game.start(playerCount, { mode });
   if (welcome) setTimeout(() => say(MENU.welcome), 300);
@@ -464,8 +527,8 @@ const actions = {
   start: () => newGame(true),
   again: () => newGame(false),
   restart: () => { if (confirmed('restart')) newGame(false); },
-  menu: () => { if (!confirmed('menu')) return; stopAnnouncements(); clearMessages(); showStart(); },
-  resume, back: () => base(),
+  menu: () => { autosave(true); stopAnnouncements(); clearMessages(); showStart(); }, // the game stays open behind the menu
+  resumeSaved, resume, back: () => base(),
   settings: () => showSettings(), rules: () => showRules(), scores: () => showScores(), players: () => showPlayers(), progress: () => showProgress(),
   p1: () => setPlayers(1), p2: () => setPlayers(2), p3: () => setPlayers(3), p4: () => setPlayers(4),
   casual: () => setMode('casual'), tournament: () => setMode('tournament'),
@@ -482,6 +545,8 @@ const actions = {
     refreshToggles();
     say(voiceOn ? 'Voice on' : '');
   },
+  haptics: () => { haptics.enabled = !haptics.enabled; storage.set('pinball.haptics', haptics.enabled ? 'on' : 'off'); haptics.pulse('medium'); refreshToggles(); },
+  calm: () => { setReduceFx(!renderer.reduceFx); storage.set('pinball.reducefx', renderer.reduceFx ? 'on' : 'off'); refreshToggles(); },
   camera: () => { camIndex = (camIndex + 1) % CAMERA_MODES.length; applyCamera(); refreshToggles(); },
 };
 
@@ -489,6 +554,7 @@ const actions = {
 const CAMERA_HE = { flat: 'קלאסי', tilt: '3D', follow: 'מעקב' };
 const TOGGLES = [
   ['sound', '🔊 כל הצלילים', () => sfx.enabled], ['music', '🎵 מוזיקה', () => sfx.musicEnabled], ['voice', '🗣 קריין', () => voiceOn],
+  ['haptics', '📳 רטט', () => haptics.enabled], ['calm', '🌙 אפקטים מופחתים (פחות הבזקים)', () => renderer.reduceFx],
   ['coach', '💡 הדרכה בתחילת משחק', () => coachOn],
 ];
 function refreshToggles() {
@@ -567,11 +633,12 @@ function showProgress() {
 // ---- start / pause / game over ----
 function showStart() {
   base = showStart;
+  const saved = resumable(), sp = saved?.players[saved.current], savedP = saved?.players.length > 1 ? `שחקן ${saved.current + 1} · ` : '';
   const best = bestOf(mode);
   const setup = playerCount > 1 || mode !== 'casual' ? [playerCount > 1 ? `${playerCount} שחקנים` : 'שחקן 1', ...(mode !== 'casual' ? [modeName(mode)] : [])].join(' · ') : 'שחקנים';
   openMenu(menuHtml('start', `<h1 class="mlogo" dir="ltr">${MENU.title[0]}<span>${MENU.title[1]}</span></h1><div class="mtag" dir="ltr">${MENU.tag}</div>`, `
     ${best ? `<div class="hi">שיא אישי: ${fmt(best)}</div>` : ''}
-    ${bigBtn('start', 'התחל משחק ▶')}
+    ${saved ? `${bigBtn('resumeSaved', `<span>המשך משחק ▶<small>${savedP}כדור ${sp.ball} · ${fmt(sp.score)} נקודות</small></span>`)}${mBtn('start', 'משחק חדש')}` : bigBtn('start', 'התחל משחק ▶')}
     ${dailyCard()}
     ${row2(mBtn('players', '👥 ' + setup), mBtn('progress', '🏅 התקדמות'))}
     ${row2(mBtn('scores', '🏆 שיאים'), mBtn('rules', '📜 חוקים'))}
@@ -581,6 +648,7 @@ function showStart() {
 function pause() {
   stopCount();
   game.paused = true; sfx.setMusicPaused(true);
+  autosave(true);
   showPause();
 }
 function showPause() {
@@ -664,9 +732,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && gam
 // ---------- loop ----------
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  let dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (game.state === 'playing') { game.update(dt); if (!game.paused) { checkDaily(dt); coachTick(dt); } }
+  if (debug) dt = debug.time(dt);
+  if (game.state === 'playing') {
+    if (freeze > 0 && !game.paused) freeze -= dt; else game.update(dt);
+    if (!game.paused) { checkDaily(dt); coachTick(dt); autosave(); }
+  }
   // rolling rumble follows the fastest ball riding a ramp
   const rolling = game.state === 'playing' && !game.paused ? Math.max(0, ...game.balls.map((b) => (b.mode === 'ramp' ? b.rampSpeed : 0))) : 0;
   sfx.roll(rolling);
