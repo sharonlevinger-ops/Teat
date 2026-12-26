@@ -1,6 +1,6 @@
 // A game in progress as plain data, so it can be continued after leaving the page.
 // Continuing starts at the plunger: positions and running timers are not saved. A ball can be continued
-// once; leaving again on the same ball (or on a tilted / drained one) moves on to the next ball.
+// once (it counts from its launch); leaving again on the same ball (or on a tilted / drained one) moves on to the next ball.
 import { storage } from './storage.js';
 
 const key = (table) => `pinball.save.${table.id}`;
@@ -22,7 +22,7 @@ export function readSave(table) {
 export function snapshot(g) {
   return {
     v: 1, table: g.table.id, mode: g.mode, current: g.current, time: g.time, mult: g.multiplier,
-    used: g.ballOver || g.tilted || g.resumedSerial === g.ballSerial, // this ball can't be played again
+    used: g.ballOver || g.tilted || (g.resumedSerial === g.ballSerial && g.launchedSerial === g.ballSerial), // this ball can't be played again
     kicks: g.kickbacks.map((k) => k.lit), drops: g.dropBanks.map((b) => b.targets.map((t) => t.down)),
     players: g.players.map(({ score, ball, extraBalls, kicks, rules }) => ({ score, ball, extraBalls, kicks, rules })),
   };

@@ -103,7 +103,7 @@ export class Game {
       if ('down' in el) o.down = !!el.down;
       if (Object.keys(o).length) els[id] = o;
     }
-    return { v: 1, table: this.table.id, score: this.score, ballNo: this.ballNo, resumed: this.resumedBall === this.ballNo, mult: this.mult, vars: JSON.parse(JSON.stringify(this.vars)), els, stats: this.stats, at: Date.now() };
+    return { v: 1, table: this.table.id, score: this.score, ballNo: this.ballNo, resumed: this.resumedBall === this.ballNo && !this.saveArmed /* used once it is on the table */, mult: this.mult, vars: JSON.parse(JSON.stringify(this.vars)), els, stats: this.stats, at: Date.now() };
   }
   // resume at the start of the saved ball (the ball goes back to the plunger)
   restore(s) {
@@ -474,6 +474,7 @@ export class Game {
     // ball save arms when the ball leaves the shooter lane
     if (this.saveArmed && this.balls.some((b) => b.free && b.x < P.x0)) {
       this.saveArmed = false; this.ballSaveUntil = this.time + (R.ballSaveSecs ?? 10);
+      this.onBallLive?.();   // shell: saves at once, so a resumed ball can't be replayed
     }
 
     // drains + stuck balls
@@ -595,23 +596,27 @@ export class Game {
     else this.startBall();
   }
 
-  gameOver() {
-    this.state = 'over';
-    if (!this.practice && FEEL.voice?.on) this.sfx.say?.('game-over', FEEL.voice.volume);
-    this.tilted = false; this.msg = null;
+  // best score + personal top-5 (also used for a saved game that has no balls left)
+  recordScore(score = this.score) {
     const id = this.table.id;
-    this.newHigh = this.score > this.highScore && this.score > 0;
-    if (this.newHigh) { this.highScore = this.score; store.set('pb-hi-' + id, String(this.score)); }
-    // personal top-5 per table
+    this.newHigh = score > this.highScore && score > 0;
+    if (this.newHigh) { this.highScore = score; store.set('pb-hi-' + id, String(score)); }
     let top = [];
     try { top = JSON.parse(store.get('pb-top-' + id) || '[]'); } catch { top = []; }
     if (!Array.isArray(top)) top = [];
     top = top.filter((e) => e && Number.isFinite(e.s));
-    const entry = { s: this.score, d: Date.now() };
+    const entry = { s: score, d: Date.now() };
     top.push(entry); top.sort((a, b) => b.s - a.s); top = top.slice(0, 5);
     this.rank = top.indexOf(entry) + 1;
     store.set('pb-top-' + id, JSON.stringify(top));
     this.top = top;
+  }
+
+  gameOver() {
+    this.state = 'over';
+    if (!this.practice && FEEL.voice?.on) this.sfx.say?.('game-over', FEEL.voice.volume);
+    this.tilted = false; this.msg = null;
+    this.recordScore();
     this.sfx.play(this.newHigh ? 'highscore' : 'gameover');
     this.onGameOver?.();
   }

@@ -334,10 +334,10 @@ function jackpot(g, s) {
   }
 }
 
-/** PULSE complete: relight a used kickback (left first), else a SURGE bonus. */
+/** PULSE complete: relight a used kickback (left first), else a SURGE bonus. In a tournament only N-E-O relights them. */
 function pulseComplete(g, s) {
   s.fx.pulse = g.time;
-  const k = g.kickbacks.find((x) => !x.lit);
+  const k = g.tournament ? null : g.kickbacks.find((x) => !x.lit);
   if (k) {
     k.lit = true; k.flash = 0.8; g._saveKicks?.();
     g.award(2500);

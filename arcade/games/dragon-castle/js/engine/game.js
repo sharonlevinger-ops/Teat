@@ -198,6 +198,8 @@ export class Game {
     this.tilted = false;
     this.ballSaveArmed = true;
     this.ballSave = 0;
+    this._saveScore = null;
+    this._lanesPaid = {};
     // casual: a second chance on each side, every ball. Tournament: each player's kickbacks stay used
     // until the top lanes are completed (remembered per player across turns)
     const kicks = this.tournament ? this.player?.kicks : null;
@@ -337,6 +339,8 @@ export class Game {
     b.vy = -speed;
     b.auto = 0;
     this.plungerCharge = 0;
+    this.launchedSerial = this.ballSerial;
+    this._saveScore = this.ballSaveArmed ? this.score : null; // see _checkPlungerReturn
     if (this.ballSaveArmed) { this.ballSave = this.ballSaveSeconds; this.ballSaveArmed = false; }
     this.emit('launch', { power: c });
   }
@@ -561,13 +565,15 @@ export class Game {
     this.award(l.def.score ?? 300);
     this.emit('lane', { id: l.def.id, group: l.def.group });
     const group = this.lanes.filter(x => x.def.group === l.def.group);
-    if (group.every(x => x.lit)) {
+    if (group.every(x => x.lit) && !this._lanesPaid?.[l.def.group]) {
+      const paid = this._lanesPaid || (this._lanesPaid = {});
+      paid[l.def.group] = true; // once per completion: the lamps stay lit for a moment
       this.emit('lanesComplete', { group: l.def.group });
-      if (this.tournament && this.kickbacks.some(k => !k.lit)) {
+      if (this.tournament && l.def.group === 'top' && this.kickbacks.some(k => !k.lit)) {
         this.kickbacks.forEach(k => (k.lit = true)); this._saveKicks();
         this.emit('kickbackLit');
       }
-      this.after(0.6, () => group.forEach(x => (x.lit = false)));
+      this.after(0.6, () => { group.forEach(x => (x.lit = false)); paid[l.def.group] = false; });
     }
   }
 
@@ -669,6 +675,10 @@ export class Game {
       if (this.plungerBall) { b.vy = -900; return; } // lane already occupied: kick it back up
       b.mode = 'plunger';
       if (this.balls.length > 1) b.auto = 0.8;
+      else if (this._saveScore === this.score) {
+        // a launch too weak to reach the table: the ball counts as not launched yet, with its full ball save
+        this.ballSave = 0; this.ballSaveArmed = true; this.launchedSerial = 0;
+      }
       this.plungerCharge = 0;
     }
   }

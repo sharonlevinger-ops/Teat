@@ -14,7 +14,7 @@ import dragonCastleClassic from './tables/dragon-castle-classic.js';
 const TABLES = { [dragonCastle.id]: dragonCastle, [dragonCastleClassic.id]: dragonCastleClassic };
 const table = TABLES[new URLSearchParams(location.search).get('table')] || dragonCastle;
 
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 // what the menus say for this table
 const MENU = {
   title: ['DRAGON', 'CASTLE'], tag: 'MEDIEVAL FANTASY · PINBALL', welcome: 'Welcome to Dragon and Castle!',
@@ -354,7 +354,7 @@ game.on((type, d) => {
     case 'ballSaved': showMessage('BALL SAVED', true); say('Ball saved'); break;
     case 'drain': sfx.play('drain'); if (!game.tilted) showMessage('BALL LOST'); break;
     case 'newBall': if (game.state === 'playing') showMessage((d.players > 1 ? `PLAYER ${d.player} · ` : '') + 'BALL ' + d.ball, d.players > 1, 1.6); break;
-    case 'gameOver': coachShow(null); setTimeout(() => showGameOver(d), 600); say('Game over'); break;
+    case 'gameOver': { const rec = recordScores(d); coachShow(null); setTimeout(() => showGameOver(d, rec), 600); } say('Game over'); break;
   }
 });
 
@@ -473,7 +473,7 @@ function autosave(force) {
   saveT = now; writeSave(game);
 }
 game.on((type) => {
-  if (type === 'drain' || type === 'tilt' || type === 'newBall') saveT = -1e9; // a used ball is saved at once
+  if (type === 'launch' || type === 'drain' || type === 'tilt' || type === 'newBall') saveT = -1e9; // a used ball is saved at once
   else if (type === 'start' || type === 'gameOver') clearSave(table);
 });
 window.addEventListener('pagehide', () => autosave(true));
@@ -664,20 +664,24 @@ function showPause() {
     ${row2(mBtn('scores', '🏆 שיאים'), mBtn('rules', '📜 חוקים'))}
     ${row2(mBtn('settings', '⚙︎ הגדרות', 'ghost'), mBtn('menu', 'תפריט ראשי', 'ghost'))}`));
 }
-// Game over: every player whose score makes the top 5 enters initials (best score first), then the table.
-function showGameOver(d) {
-  const m = d.mode || 'casual', marks = [];
-  const prevBest = topList(m)[0]?.s || 0;
-  const queue = d.scores.map((sc, i) => ({ sc, i })).sort((a, b) => b.sc - a.sc);
+// Game over: the scores enter the top 5 at once (leaving the page can't lose them); then every player
+// who made it types initials, best score first.
+function recordScores(d) {
+  const m = d.mode || 'casual', prevBest = topList(m)[0]?.s || 0, marks = [], entries = [];
+  const name = d.scores.length === 1 ? cleanName(storage.get('pinball.initials')) || '---' : '---'; // until typed
+  for (const q of d.scores.map((sc, i) => ({ sc, i })).sort((a, b) => b.sc - a.sc)) {
+    if (!qualifies(m, q.sc)) continue;
+    const at = addTop(m, name, q.sc); // lower scores go in below, so earlier places don't move
+    marks.push(at); entries.push({ ...q, at });
+  }
+  return { m, prevBest, marks, entries };
+}
+function nameTop(m, at, n) { const l = topList(m); if (l[at]) { l[at].n = n; storage.set(topKey(m), JSON.stringify(l)); } }
+function showGameOver(d, { m, prevBest, marks, entries }) {
   const next = () => {
-    const q = queue.shift();
+    const q = entries.shift();
     if (!q) return showFinal(d, m, marks, prevBest);
-    if (!qualifies(m, q.sc)) return next();
-    promptInitials(q, d.scores.length > 1, (name) => {
-      const at = addTop(m, name, q.sc);
-      for (let k = 0; k < marks.length; k++) if (marks[k] >= at) marks[k]++; // earlier entries pushed down
-      marks.push(at); next();
-    });
+    promptInitials(q, d.scores.length > 1, (name) => { nameTop(m, q.at, name); next(); });
   };
   next();
 }

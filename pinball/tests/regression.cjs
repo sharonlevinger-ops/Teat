@@ -95,10 +95,16 @@ async function testResumeOnce(ctx) {
   await p.evaluate((k) => localStorage.setItem('pb-save-' + k, JSON.stringify({ ...window.__pinball.game.snapshot(), ballNo: 1 })), KEY);
   await p.reload(); await p.waitForFunction(() => window.__pinball); await p.waitForTimeout(300);
   await p.evaluate(() => document.getElementById('btnResumeSaved').click()); await p.waitForTimeout(300);
+  check('resume: leaving before the launch does not use up the ball', await p.evaluate(() => window.__pinball.game.snapshot().resumed === false));
+  await p.evaluate(() => { const g = window.__pinball.game; g.world.balls.slice().forEach((b) => g.world.removeBall(b)); g.addBall(300, 500, 0, 0); }); await p.waitForTimeout(200);   // on the table
   await p.evaluate((k) => localStorage.setItem('pb-save-' + k, JSON.stringify(window.__pinball.game.snapshot())), KEY);
   await p.reload(); await p.waitForFunction(() => window.__pinball); await p.waitForTimeout(300);
   const txt = await p.evaluate(() => document.getElementById('btnResumeSaved').textContent);
   check('resume: the same ball can be resumed only once (second time -> next ball)', /כדור 2 /.test(txt), txt);
+  // left again on the last ball: no resume, but the score is recorded
+  await p.evaluate((k) => { localStorage.removeItem('pb-top-' + k); localStorage.setItem('pb-save-' + k, JSON.stringify({ v: 1, table: k, score: 777, ballNo: 3, resumed: true, vars: {}, els: {} })); }, KEY);
+  await p.reload(); await p.waitForFunction(() => window.__pinball); await p.waitForTimeout(300);
+  check('resume: no balls left -> the score still enters the top 5, once', await p.evaluate((k) => JSON.parse(localStorage.getItem('pb-top-' + k) || '[]').filter((e) => e.s === 777).length === 1 && !localStorage.getItem('pb-save-' + k) && document.getElementById('btnResumeSaved').classList.contains('hidden'), KEY));
   await p.close();
 }
 

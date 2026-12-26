@@ -461,6 +461,15 @@ function resumable() {
   if (s && s.resumed) s = { ...s, ballNo: s.ballNo + 1, resumed: false };
   return s && s.ballNo <= (table.ballsPerGame || 3) ? s : null;
 }
+// left on the last ball: nothing to continue, but the score still counts
+{
+  const s = progress.saved;
+  if (s && s.table === table.id && !resumable()) {
+    if (Number.isFinite(s.score) && s.score > 0) game.recordScore(s.score);
+    game.newHigh = false; game.rank = 0;
+    progress.clearSave();
+  }
+}
 function refreshResume() {
   const s = resumable(), b = $('btnResumeSaved');
   const ok = s && s.table === table.id && s.ballNo >= 1;
@@ -478,9 +487,10 @@ window.addEventListener('storage', (e) => { if (e.key === 'pb-save-' + table.id 
 // can no longer replay it (the save moves on to the next ball, or is cleared)
 game.onBallEnd = (sum) => {
   if (!ownsSave() || game.practice) return;
-  if (sum.last) progress.clearSave();
-  else { progress.save({ ...game.snapshot(), ballNo: game.ballNo + 1 }); saveT = performance.now(); }
+  // after the last ball the save only carries the score, until the game over screen has recorded it
+  progress.save({ ...game.snapshot(), ballNo: game.ballNo + 1, resumed: false }); saveT = performance.now();
 };
+game.onBallLive = () => autosave(performance.now(), true);
 function autosave(now, force) {
   if (!ownsSave() || game.state !== 'play' || game.practice || game.tilted) return;
   if (!force && now - saveT < 5000) return;
@@ -622,6 +632,7 @@ $('importFile').addEventListener('change', async (e) => {
 
 // --- game over ---------------------------------------------------------------------
 game.onGameOver = () => {
+  if (ownsSave() && !game.practice) progress.clearSave();
   if (ownsSave()) progress.clearSave();
   progress.addHistory(game.score);
   $('overSpark').innerHTML = sparkline(progress.history);
