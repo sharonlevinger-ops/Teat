@@ -195,10 +195,12 @@ const table = {
       exitVelocity: [0, 160],
     },
     {
-      // round the stone walkway, up the drawbridge plank and into the castle gate; then back out
-      id: 'castle', name: 'CASTLE', minSpeed: 220, score: 2500, hold: 1.1, topSpeed: 0.3, maxEntrySpeed: 950,
-      entry: { x1: 458, x2: 526, y1: 600, y2: 664 },
-      path: [[494, 650], [506, 628], [522, 606], [523, 582], [506, 566], [482, 557], [466, 548], [468, 532], [478, 512], [490, 494]],
+      // up the stone path, round the walkway, up the drawbridge plank and into the castle gate; then back out.
+      // The shot is taken at the foot of the path, like the other ramps (it used to need a clean run to the top);
+      // a ball too slow for it just rolls on up the path and back.
+      id: 'castle', name: 'CASTLE', minSpeed: 600, fallthrough: true, score: 2500, hold: 1.1, topSpeed: 0.3, maxEntrySpeed: 950,
+      entry: { x1: 424, x2: 531, y1: 846, y2: 930 },
+      path: [[486, 884], [492, 830], [500, 770], [508, 710], [513, 660], [518, 630], [522, 606], [523, 582], [506, 566], [482, 557], [466, 548], [468, 532], [478, 512], [490, 494]],
       exitVelocity: [0, 380],
       // bridge up: the ball runs round the walkway, knocks on the raised bridge and rolls back
       stops: [{ at: [468, 546], t: 0.12, event: 'bridgeBump', when: bridgeRaised, reverse: true }],

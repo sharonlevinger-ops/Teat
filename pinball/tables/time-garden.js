@@ -130,7 +130,10 @@ function build(b) {
 const MOON_IDS = Object.keys(MOONS), GUARD_IDS = [...Object.keys(GUARDIANS), 'gL', 'gR'];
 const WATCH_PT = { x: WATCH.x, y: WATCH.y };
 const MAX_MULT = 5;
-const JACKPOT_MAX = 4_000_000;   // jackpot value stops growing here (Storm adds +1M on top), v1.4.9
+const JACKPOT_MAX = 4_000_000;   // jackpot value stops growing here (COSMIC MULTIBALL), v1.4.9
+// Time Storm: 6 balls hit everything, so it pays less per hit (v1.7.3): its own smaller jackpot, and every other
+// award is worth a quarter instead of being multiplied (see scoreScale). A game with a Storm used to score ~20x one without.
+const STORM_JP = { start: 750_000, shot: 100_000, ramp: 50_000, max: 1_500_000 }, STORM_SCALE = 0.25;
 const LOCK_HITS = 2;            // hits on the watch that light TIME LOCK (v1.4.9: 3 -> 2, Cosmic Multiball was out of reach)
 // RAIL REST (v1.5.2): after a ball finishes the Orbit or the Garden Path, both rail entrances close
 // for RAIL_REST seconds (single-ball play only; multiball keeps them open). The orbit returns the ball
@@ -157,6 +160,8 @@ const RIVER_RGB = { starlight: '170,110,255', warp: '255,200,110', planet: '90,2
 const rules = {
   ballSaveSecs: 15,                // v1.5.5: 10 -> 15 s (half the lost balls went in the first seconds)
   tiltPerNudge: 34,
+
+  scoreScale: (g) => (g.vars.storm ? STORM_SCALE : g.mult),
 
   init(g) {
     g.vars = {
@@ -252,7 +257,7 @@ const rules = {
     }
     if (v.multiball) {
       // multiball jackpots are flat (not x the playfield multiplier): at 5X they made one Storm worth ~40 normal games (v1.4.9)
-      const pts = g.addScore(v.storm ? v.jackpot + 1_000_000 : v.jackpot, WATCH_PT, true); v.jackpot = Math.min(JACKPOT_MAX, v.jackpot + 500_000); g.event('jackpot');
+      const pts = g.addScore(v.jackpot, WATCH_PT, true); growJackpot(v, 500_000, STORM_JP.shot); g.event('jackpot');
       g.stat('jackpots');
       g.sfx.play('jackpot'); g.flash(v.storm ? '#b48cff' : '#ffd27a', 0.4); g.lightshow('jackpot', 2); g.haptic('heavy');
       g.message([v.storm ? 'STORM JACKPOT' : 'TIME JACKPOT', fmt(pts)], 2.2, { blink: true, prio: 7, color: v.storm ? '#c9a8ff' : '#ffd27a' });
@@ -286,7 +291,7 @@ const rules = {
     // TIME WARP: out of the watch and straight up a ramp
     if (g.time - v.cx.scoopT < 6) { v.cx.scoopT = -99; comboAward(g, 'TIME WARP', 300_000, 'timeWarp', 'warp', b); }
     tourMark(g, r.id, b);
-    if (v.multiball) { const was = v.jackpot; v.jackpot = Math.min(JACKPOT_MAX, v.jackpot + 250_000); g.popup(b.x, b.y - 30, v.jackpot > was ? 'JACKPOT +250K' : 'JACKPOT MAX', { color: '#ffd27a', size: 18 }); }
+    if (v.multiball) { const up = growJackpot(v, 250_000, STORM_JP.ramp); g.popup(b.x, b.y - 30, up > 0 ? 'JACKPOT +' + Math.round(up / 1000) + 'K' : 'JACKPOT MAX', { color: '#ffd27a', size: 18 }); }
     if (!v.multiball && g.balls.length <= 1 && !g.practice) {
       v.railRest = g.time + RAIL_REST;
       if (FEEL.railClose.on) g.sfx.play('railClose', FEEL.railClose.volume);
@@ -396,11 +401,18 @@ function watchProgress(g) {
   return true;
 }
 
+// the multiball jackpot grows with every shot and ramp, up to its cap; returns how much it grew
+function growJackpot(v, normal, storm) {
+  const was = v.jackpot;
+  v.jackpot = Math.min(v.storm ? STORM_JP.max : JACKPOT_MAX, was + (v.storm ? storm : normal));
+  return v.jackpot - was;
+}
+
 function raiseMult(g, why) {
   if (g.mult >= MAX_MULT) { g.addScore(100000); return; }
   // during a Time Storm the multiplier stays where it was when the storm began (v1.5.0):
   // with 6 balls it used to climb to 5X inside one storm
-  if (g.vars.storm) { g.addScore(100000); g.popup(CX, 1080, why + ' +100K', { color: '#7ff2e0', size: 18, life: 1.2 }); return; }
+  if (g.vars.storm) { const p = g.addScore(100000); g.popup(CX, 1080, why + ' +' + fmt(p), { color: '#7ff2e0', size: 18, life: 1.2 }); return; }
   g.mult++;
   g.sfx.play('mult'); g.flash('#9fe8ff', 0.3); g.lightshow('mult', 1.4);
   g.popup(CX, 1080, 'MULTIPLIER ' + g.mult + 'X', { color: '#7ff2e0', size: 24, life: 1.5 });
@@ -419,9 +431,9 @@ function moonHit(g, s, b) {
   s.lit = true; v.stats.moons++; g.sfx.play('targetLit');
   const moons = MOON_IDS.map((id) => g.el[id]);
   if (moons.every((m) => m.lit)) {
-    g.addScore(250000, b); g.event('fullMoon');
+    const pts = g.addScore(250000, b); g.event('fullMoon');
     g.lightshow('moon', 1.8); g.sfx.play('combo');
-    g.message(['FULL MOON', v.eclipse ? '+250,000' : 'ECLIPSE JACKPOT LIT'], 2.2, { prio: 5, color: '#e8f0ff' });
+    g.message(['FULL MOON', v.eclipse ? '+' + fmt(pts) : 'ECLIPSE JACKPOT LIT'], 2.2, { prio: 5, color: '#e8f0ff' });
     if (!v.eclipse) g.after(2.3, () => g.message(['ECLIPSE JACKPOT', 'HIT THE TREE CRYSTAL'], 2, { prio: 4 }));
     v.eclipse = true;
     g.after(0.8, () => moons.forEach((m) => (m.lit = false)));
@@ -437,19 +449,20 @@ function guardianHit(g, el, ball) {
   const gs = GUARD_IDS.map((id) => g.el[id]);
   if (gs.every((t) => t.lit)) {
     gs.forEach((t) => (t.lit = false));
-    g.addScore(200000, ball); g.event('garden');
+    const pts = g.addScore(200000, ball); g.event('garden');
     const was = v.kickL && v.kickR;
     v.kickL = true; v.kickR = true;
     g.lightshow('garden', 1.6); g.sfx.play('ready');
-    g.message(['GARDEN AWAKENED', was ? '+200,000' : 'KICKBACK + SAVE LIT'], 2, { prio: 4, color: '#b8ffb0' });
+    g.message(['GARDEN AWAKENED', was ? '+' + fmt(pts) : 'KICKBACK + SAVE LIT'], 2, { prio: 4, color: '#b8ffb0' });
     raiseMult(g, 'GARDEN AWAKENED');
   }
 }
 
 function eclipseJackpot(g, ball) {
   const v = g.vars;
-  v.eclipse = false; v.eclipseLvl++; g.event('eclipse');
-  const pts = g.addScore(1_000_000 + 250_000 * (v.eclipseLvl - 1), ball);
+  v.eclipse = false; g.event('eclipse');
+  if (!v.storm) v.eclipseLvl++;   // only grows outside the Storm (v1.7.3)
+  const pts = g.addScore(1_000_000 + 250_000 * Math.max(0, v.eclipseLvl - 1), ball);
   g.stat('jackpots');
   g.sfx.play('jackpot'); g.flash('#e8f0ff', 0.5); g.shake(12); g.hitStop(0.1); g.haptic('heavy');
   g.lightshow('eclipse', 2.4); g.sparks(ball.x, ball.y, '#bfe8ff', 30, 420);
@@ -485,7 +498,7 @@ function tourMark(g, id, b) {
 // ---- TIME STORM: 5 extra balls from all over the garden --------------------------------
 function startStorm(g, b, hole) {
   const v = g.vars;
-  v.multiball = true; v.storm = true; v.stormT0 = g.time; v.jackpot = 1_500_000;
+  v.multiball = true; v.storm = true; v.stormT0 = g.time; v.jackpot = STORM_JP.start;
   g.stat('storms'); g.event('storm');
   g.sfx.play('multiball'); g.shake(18); g.flash('#ff4050', 0.6); g.hitStop(0.12); g.haptic('heavy');
   g.lightshow('storm', STORM_GLOW); riverGlow(g, 'storm', STORM_GLOW);
@@ -832,7 +845,7 @@ export default {
     ['Time Lock / Cosmic Multiball', '2 פגיעות בשעון הכיס (גם כדור שנכנס למכסה כשהנעילה כבויה) מדליקות TIME LOCK. אחרי Time Storm הנעילה נדלקת מיד. ירייה לתוך המכסה הפתוח של השעון נועלת כדור (500,000). הנעילה השלישית מפעילה COSMIC MULTIBALL עם 3 כדורים.'],
     ['Time Jackpot', 'בזמן Multiball כל כדור לשעון = TIME JACKPOT ‏(1,500,000+). כל מסילה במולטיבול מוסיפה 250,000 לג׳קפוט.'],
     ['Starlight Orbit / Garden Path', 'מסילת התיל הכסופה (כניסה משמאל, בתחתית המסילה): הכדור עולה בצד שמאל, עובר מעל העץ, יורד בצד ימין, חוצה את הגשר מול השעון ונוחת ב-inlane השמאלי. שביל האבן (כניסה מימין): מקיף את כדור הארץ, השעון ושבתאי ויוצא לכיוון הפליפר השמאלי.'],
-    ['Time Storm', 'כל כדור שנכנס לשעון מדליק נורה אחת מתוך 4 מתחת למכסה. בכדור הרביעי מתחילה סערה: המכסה זוהר 5 שניות באדום, בכחול ובירוק, ו-5 כדורים נכנסים למשחק ממקומות אקראיים. המולטיבול נמשך עד שנשאר כדור אחד. כל כדור לשעון בזמן הסערה = STORM JACKPOT ‏(2,500,000+).'],
+    ['Time Storm', 'כל כדור שנכנס לשעון מדליק נורה אחת מתוך 4 מתחת למכסה. בכדור הרביעי מתחילה סערה: המכסה זוהר 5 שניות באדום, בכחול ובירוק, ו-5 כדורים נכנסים למשחק ממקומות אקראיים. המולטיבול נמשך עד שנשאר כדור אחד. כל כדור לשעון בזמן הסערה = STORM JACKPOT ‏(750,000+). בזמן הסערה כל שאר הניקוד שווה רבע ולא מוכפל.'],
     ['Starlight Combo', 'Orbit ← → Garden Path ברצף בתוך 9 שניות. החץ של המסלול הבא מהבהב COMBO. אחרי כל מסילה שתי הכניסות נחות 3 שניות (פס כתום על הכניסה), כך שהכדור לא חוזר מיד למסילה. במולטיבול הן תמיד פתוחות.'],
     ['קומבו מיוחדים', 'TIME WARP: יציאה מהשעון וישר למסילה בתוך 6 שניות (300,000). PLANET HOP: כדור הארץ ושבתאי בתוך 2.5 שניות (50,000). MOON RUN: שלושה ירחים שונים בתוך 2.5 שניות (100,000). GRAND TOUR: Orbit, Garden Path והשעון בתוך 12 שניות (1,000,000).'],
     ['Full Moon / Eclipse Jackpot', 'גלגלו מעל 6 מופעי הירח בקונסטלציה. ירח מלא = +1X למכפיל ומדליק ECLIPSE JACKPOT ‏(1,000,000+) בגביש שבראש עץ החיים.'],

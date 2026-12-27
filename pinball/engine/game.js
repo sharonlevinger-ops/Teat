@@ -225,7 +225,7 @@ export class Game {
   // flat = true: the playfield multiplier does not apply (used for multiball jackpots)
   addScore(v, at, flat = false) {
     if (this.tilted || this.state !== 'play') return 0;
-    const pts = Math.round(flat ? v : v * this.mult);
+    const pts = Math.round(flat ? v : v * (this.table.rules.scoreScale?.(this) ?? this.mult));
     this.score += pts;
     const pos = at === undefined ? (this.world.time - (this._hitAt ?? -1) < 0.02 ? this._hitPos : null) : at;
     if (pos && pts > 0) {

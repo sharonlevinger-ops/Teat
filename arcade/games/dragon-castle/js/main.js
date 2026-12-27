@@ -14,7 +14,7 @@ import dragonCastleClassic from './tables/dragon-castle-classic.js';
 const TABLES = { [dragonCastle.id]: dragonCastle, [dragonCastleClassic.id]: dragonCastleClassic };
 const table = TABLES[new URLSearchParams(location.search).get('table')] || dragonCastle;
 
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 // what the menus say for this table
 const MENU = {
   title: ['DRAGON', 'CASTLE'], tag: 'MEDIEVAL FANTASY · PINBALL', welcome: 'Welcome to Dragon and Castle!',
