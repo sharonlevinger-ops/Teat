@@ -693,7 +693,7 @@ function startTakeover(g) {
 function takeoverShot(g, id, b) {
   const t = g.vars.takeover; if (!t) return;
   t.n++;
-  const pts = g.addScore(1_000_000 * t.n, b);
+  const pts = g.addScore(1_000_000 * t.n, b, true);   // flat, like the jackpots
   t.total += pts;
   g.sfx.play('jackpot'); g.flash('#ffffff', 0.25); g.haptic('medium');
   g.popup(b.x, b.y - 40, 'TAKEOVER ' + fmt(pts), { color: '#ffffff', size: 20, life: 1.4 });
@@ -1161,6 +1161,18 @@ function badge(ctx, x, y, s) {
 function ring(ctx, x, y, r, rgb, a) {
   ctx.strokeStyle = `rgba(${rgb},${a})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, Math.max(1, r), 0, 7); ctx.stroke();
 }
+// the shadow under a flipper: its picture in black, made once (a canvas filter in every frame is slow, and Safari ignores it)
+const shadows = new WeakMap();
+function silhouette(img) {
+  let c = shadows.get(img);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    x.globalCompositeOperation = 'source-in'; x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
+    shadows.set(img, c);
+  }
+  return c;
+}
 function drawFlippers(ctx, g) {
   for (const f of g.flippers) {
     const img = g.assets[f.id], art = FLIP_ART[f.id];
@@ -1169,9 +1181,7 @@ function drawFlippers(ctx, g) {
     if (img) {
       const k = f.len / FLIP_ART_LEN; ctx.scale(k, k);
       const w = img.width / 2, h = img.height / 2, ox = art.x0 - art.px, oy = art.y0 - art.py;
-      ctx.globalAlpha = 0.45; ctx.filter = 'brightness(0)';
-      ctx.drawImage(img, ox + 3, oy + 6, w, h);
-      ctx.filter = 'none'; ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.45; ctx.drawImage(silhouette(img), ox + 3, oy + 6, w, h); ctx.globalAlpha = 1;
       ctx.drawImage(img, ox, oy, w, h);
       if (f.hitGlow > 0) {
         ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = f.hitGlow * (f.hitGlowK || 0.5);
@@ -1258,7 +1268,7 @@ export default {
     ['Neon Barrier', 'כל 6 שלטי הניאון או CAR CAUGHT מדליקים NEON BARRIER: עמוד ניאון טורקיז בין הפליפרים. כדור שנופל באמצע נתקל בו וקופץ חזרה למשחק. הצלה אחת, ואז העמוד יורד עד שמדליקים אותו שוב.'],
     ['N-E-O / Neon Signs', 'שלושת המסלולים העליונים (N-E-O) = ‏+1X למכפיל. ששת השלטים האדומים בצדדים = ‏+1X ומדליקים מחדש Kickback ו-Reboot.'],
     ['City Grid / Overdrive', 'בגלגל במרכז 8 קטעים צבעוניים, אחד לכל אזור בעיר: Skyway, Hyperloop, Underpass, N-E-O, HACK, Hover Car (Chase), Neon Signs ונעילה ב-Vault. כשכל ה-8 דולקים מתחיל MEGACITY OVERDRIVE: 4 כדורים, ג׳קפוט מ-2,000,000 ו-Super Jackpot דולק.'],
-    ['Skyline Takeover', 'שלב הסיום: מי שמשיג במשחק אחד גם BLACKOUT MULTIBALL וגם MEGACITY OVERDRIVE מקבל, כשהמולטיבול השני נגמר, 45 שניות של SKYLINE TAKEOVER. כל היריות דולקות בלבן (Skyway, Hyperloop, Underpass, Data Vault והמכונית), וכל יריה שווה מיליון יותר מהקודמת: 1M, 2M, 3M... הזמן מופיע על הגלגל.'],
+    ['Skyline Takeover', 'שלב הסיום: מי שמשיג במשחק אחד גם BLACKOUT MULTIBALL וגם MEGACITY OVERDRIVE מקבל, כשהמולטיבול השני נגמר, 45 שניות של SKYLINE TAKEOVER. כל היריות דולקות בלבן (Skyway, Hyperloop, Underpass, Data Vault והמכונית), וכל יריה שווה מיליון יותר מהקודמת: 1M, 2M, 3M... (בלי המכפיל). הזמן מופיע על הגלגל.'],
     ['קומבו מיוחדים', 'VAULT RUSH: יציאה מה-Vault וישר לרמפה בתוך 6 שניות (300,000). CHAIN REACTION: אותו כדור פוגע בשלושת הבאמפרים בתוך 3 שניות (75,000). NIGHT RIDE: Skyway, Hyperloop וה-Vault בתוך 12 שניות (1,000,000).'],
     ['Multiplier', 'המכפיל עולה עד 5X: N-E-O, Neon Signs וכל 6 רמפות. הקטעים החומים בגלגל מראים אותו. בונוס Night Shift בסוף הכדור מוכפל בו; ג׳קפוטים לא מוכפלים.'],
     ['Reactor Spin', 'כל רמפה (Skyway / Hyperloop) מדליקה את מרכז הגלגל. כדור שעובר עליו מסובב את הגלגל: 250K, 500K, 1M, נעילה, Kickback, מכפיל, אזור בעיר או Barrier.'],

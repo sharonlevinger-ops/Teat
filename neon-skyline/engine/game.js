@@ -9,6 +9,7 @@ import { DEBUG, FEEL } from './config.js';
 
 const fmt = (n) => n.toLocaleString('en-US');
 
+const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 export class Game {
   constructor(table, { sfx, input, haptics }) {
     this.table = table; this.sfx = sfx; this.input = input; this.haptics = haptics;
@@ -59,6 +60,8 @@ export class Game {
     this.score = 0; this.ballNo = 0; this.state = 'play'; this.time = 0;
     this.timers = []; this.msg = null; this.msgQueue = []; this.popups = []; this.fx = [];
     this.qa.stuck = []; this.resumedBall = 0;
+    this.gameId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);   // one line in the score table per game
+    this.tuned = false; this.newHigh = false; this.rank = 0;
     this.stats = { maxMult: 1 }; this.summary = null; this.show = null;
     this.sfx.play('start');
     if (!practice && FEEL.voice?.on) this.after(0.35, () => this.sfx.say?.('welcome', FEEL.voice.volume));
@@ -67,7 +70,6 @@ export class Game {
 
   startBall() {
     this.ballNo++;
-    this.ballScore0 = this.score;   // a resumed ball starts again from this score (resume is not a free retry)
     this.state = 'play';
     this.tilted = false; this.tilt = 0; this.mult = 1;
     this.flippers.forEach((f) => (f.enabled = true));
@@ -96,7 +98,7 @@ export class Game {
   }
 
   // ---- save / resume ------------------------------------------------------------
-  snapshot() {
+  progressState() {
     const els = {};
     for (const [id, el] of Object.entries(this.el)) {
       const o = {};
@@ -104,24 +106,35 @@ export class Game {
       if ('down' in el) o.down = !!el.down;
       if (Object.keys(o).length) els[id] = o;
     }
-    return { v: 1, table: this.table.id, score: this.score, ballScore0: this.ballScore0 ?? this.score, ballNo: this.ballNo, resumed: this.resumedBall === this.ballNo, mult: this.mult, vars: JSON.parse(JSON.stringify(this.vars)), els, stats: this.stats, at: Date.now() };
+    return { vars: JSON.parse(JSON.stringify(this.vars)), els, stats: { ...this.stats } };
   }
-  // resume at the start of the saved ball (the ball goes back to the plunger)
+  // the points and the progress (map, locks, lamps) as they are now. ended: the ball is over, the save moves on to the next one
+  snapshot(ended = false) {
+    return { v: 1, table: this.table.id, id: this.gameId, tuned: this.tuned, score: this.score, ballNo: this.ballNo + (ended ? 1 : 0),
+      resumed: !ended && this.resumedBall === this.ballNo && !this.saveArmed /* used once it is on the table */, ...this.progressState(), at: Date.now() };
+  }
   restore(s) {
     this.newGame();
     this.world.balls.slice().forEach((b) => this.world.removeBall(b));
-    // back to the start of the saved ball: the points scored during that ball go with it
-    this.score = s.ballScore0 ?? s.score; this.ballNo = s.ballNo - 1; this.stats = s.stats || this.stats;
-    Object.assign(this.vars, s.vars);
+    // the saved ball is served again; its points stay
+    this.score = Math.max(0, Number.isFinite(s.score) ? s.score : 0); this.ballNo = s.ballNo - 1;
+    if (isObj(s.stats)) for (const [k, n] of Object.entries(s.stats)) if (Number.isFinite(n)) this.stats[k] = n;
+    if (typeof s.id === 'string') this.gameId = s.id;
+    this.tuned ||= !!s.tuned;
+    // damaged saves: a value of another type than the game's own is ignored
+    for (const [k, x] of Object.entries(isObj(s.vars) ? s.vars : {})) {
+      const d = this.vars[k];
+      if (d === undefined || (d === null ? x === null || isObj(x) : typeof d === typeof x && Array.isArray(d) === Array.isArray(x) && x !== null)) this.vars[k] = x;
+    }
     this.table.rules.restore?.(this);
-    for (const [id, o] of Object.entries(s.els || {})) {
-      const el = this.el[id]; if (!el) continue;
+    for (const [id, o] of Object.entries(isObj(s.els) ? s.els : {})) {
+      const el = this.el[id]; if (!el || !isObj(o)) continue;
       if ('lit' in o) el.lit = o.lit;
       if ('down' in o) { el.down = o.down; (el.segs || [el]).forEach((sg) => (sg.active = !o.down)); }
     }
     this.startBall();
     this.resumedBall = this.ballNo;   // a second resume of this ball moves on to the next one
-    // the resumed ball starts over like any ball: back at 1X (its points went back to the ball's start too)
+    // the resumed ball starts over like any ball: back at 1X
     this.message(['GAME RESUMED', 'BALL ' + this.ballNo], 2, { prio: 6 });
   }
 
@@ -478,6 +491,7 @@ export class Game {
     // ball save arms when the ball leaves the shooter lane
     if (this.saveArmed && this.balls.some((b) => b.free && b.x < P.x0)) {
       this.saveArmed = false; this.ballSaveUntil = this.time + (R.ballSaveSecs ?? 10);
+      this.onBallLive?.();   // shell: saves at once, so a resumed ball can't be replayed
     }
 
     // drains + stuck balls
@@ -587,6 +601,7 @@ export class Game {
     const last = this.ballNo >= (this.table.ballsPerGame || 3);
     this.summary = { ball: this.ballNo, items, subtotal, mult, total, tilted: this.tilted, last, score: this.score };
     this.message(this.tilted ? ['TILT', 'NO BONUS'] : ['TOTAL BONUS', fmt(total)], 3, { prio: 8 });
+    if (last) this.recordScore();   // now, not on the game over screen: the page may be closed before it
     this._continued = false;
     this.onBallEnd?.(this.summary);   // shell: the drained ball is consumed in the save slot
     if (this.onBallSummary) this.onBallSummary(this.summary);
@@ -603,21 +618,32 @@ export class Game {
     this.state = 'over';
     if (!this.practice && FEEL.voice?.on) this.sfx.say?.('game-over', FEEL.voice.volume);
     this.tilted = false; this.msg = null;
-    const id = this.table.id;
-    this.newHigh = this.score > this.highScore && this.score > 0;
-    if (this.newHigh) { this.highScore = this.score; store.set('pb-hi-' + id, String(this.score)); }
-    // personal top-5 per table
+    this.recordScore();
+    this.sfx.play(this.newHigh ? 'highscore' : 'gameover');
+    this.onGameOver?.();
+  }
+
+  // personal best + top 5. May run more than once for a game (its last ball, then game over): one line per game id.
+  // s: a saved game that will not be played on; default = the game on the table
+  recordScore(s = { score: this.score, id: this.gameId, tuned: this.tuned }) {
+    const id = this.table.id, own = s.id === this.gameId;
+    // another tab may have set a higher record since this page was opened
+    const hi = Number(store.get('pb-hi-' + id)); if (hi > this.highScore && Number.isFinite(hi)) this.highScore = hi;
+    const counts = !s.tuned && !(own && this.practice) && s.score > 0;
+    if (counts && s.score > this.highScore) { this.highScore = s.score; store.set('pb-hi-' + id, String(s.score)); if (own) this.newHigh = true; }
     let top = [];
     try { top = JSON.parse(store.get('pb-top-' + id) || '[]'); } catch { top = []; }
     if (!Array.isArray(top)) top = [];
     top = top.filter((e) => e && Number.isFinite(e.s));
-    const entry = { s: this.score, d: Date.now() };
-    top.push(entry); top.sort((a, b) => b.s - a.s); top = top.slice(0, 5);
-    this.rank = top.indexOf(entry) + 1;
-    store.set('pb-top-' + id, JSON.stringify(top));
+    let entry = null;
+    if (counts) {
+      const old = s.id && top.find((e) => e.g === s.id);
+      if (old) { old.s = Math.max(old.s, s.score); entry = old; } else { entry = { s: s.score, d: Date.now(), g: s.id }; top.push(entry); }
+      top.sort((a, b) => b.s - a.s); top = top.slice(0, 5);
+      store.set('pb-top-' + id, JSON.stringify(top));
+    }
+    if (own) this.rank = top.indexOf(entry) + 1;
     this.top = top;
-    this.sfx.play(this.newHigh ? 'highscore' : 'gameover');
-    this.onGameOver?.();
   }
 }
 

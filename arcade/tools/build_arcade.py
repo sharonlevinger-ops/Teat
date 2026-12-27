@@ -129,6 +129,17 @@ def neon_skyline(tmp):
     return html[:i] + shim({}, 'arcade.ns:', EXIT_TG) + html[i:]
 
 
+def golden_hoard(tmp):
+    # golden-hoard/: same engine family and the same wrapper as Neon Skyline
+    p = os.path.join(tmp, 'gh.html')
+    subprocess.run([sys.executable, os.path.join(REPO, 'golden-hoard', 'tools', 'build_single.py'), p], check=True)
+    html = open(p, encoding='utf-8').read()
+    i = html.find('<script>')
+    if i < 0:
+        sys.exit('golden hoard: no script found')
+    return html[:i] + shim({}, 'arcade.gh:', EXIT_TG) + html[i:]
+
+
 def embed(s):
     # a JSON string inside <script type="application/json">: no "<" at all, so nothing can close the tag
     return json.dumps(s).replace('<', '\\u003c')

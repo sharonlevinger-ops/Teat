@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Rebuild some of the games inside an existing arcade page, and leave everything else byte for byte.
 
-The published arcade also holds games that are built elsewhere (Golden Hoard, Haunted Manor), so it is
-updated in place instead of being built from scratch with build_arcade.py.
+The published arcade also holds a game that is built elsewhere (Haunted Manor), so it is updated in place
+instead of being built from scratch with build_arcade.py. Haunted Manor itself only gets the fixes of patch_manor.py.
 
 Usage:  python3 arcade/tools/update_games.py LIVE.html OUT.html NEW_VERSION
 """
-import re, sys, tempfile
+import json, re, sys, tempfile
 import build_arcade as B
+import patch_manor
 
 src, out, version = sys.argv[1:4]
 page = open(src, encoding='utf-8', newline='').read()
@@ -17,7 +18,11 @@ with tempfile.TemporaryDirectory(prefix='arcade-') as tmp:
         'garden': B.time_garden(tmp),
         'dragon': B.game_html('dragon-castle', 'arcade.dc:', tmp, B.EXIT_DN)[0],
         'neon': B.game_html('neon-grid', 'arcade.ng:', tmp, B.EXIT_DN)[0],
+        'skyline': B.neon_skyline(tmp),
+        'hoard': B.golden_hoard(tmp),
     }
+m = re.search(r'<script type="application/json" id="game-manor">(.*?)</script>', page, re.S)
+games['manor'] = patch_manor.patch(json.loads(m[1]))
 for name, html in games.items():
     tag = f'<script type="application/json" id="game-{name}">'
     if page.count(tag) != 1:

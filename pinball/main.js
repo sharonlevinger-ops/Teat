@@ -290,7 +290,7 @@ function sparkline(hist) {
   if (hist.length < 2) return '<div class="note">שחקו עוד משחקים כדי לראות גרף</div>';
   const h = hist.slice(-30), max = Math.max(...h.map((e) => e.s)) || 1, W = 300, H = 70;
   const pts = h.map((e, i) => [i / (h.length - 1) * W, H - 6 - e.s / max * (H - 12)]);
-  const bi = h.findIndex((e) => e.s === max);
+  const bi = Math.max(0, h.findIndex((e) => e.s === max));   // all zero: no game equals max
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')}" />
     <circle cx="${pts[bi][0]}" cy="${pts[bi][1]}" r="4" /><circle class="last" cx="${pts[pts.length - 1][0]}" cy="${pts[pts.length - 1][1]}" r="3.5" /></svg>`;
 }
