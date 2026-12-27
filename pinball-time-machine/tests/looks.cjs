@@ -4,6 +4,8 @@ const { open } = require('./lib.cjs'); const out = process.argv[2];
   start: g => { g.vars.skill.target = (g.vars.skill.cursor + 1) % 3; },
   jurassic: g => { g.vars.era = { id: 'jurassic', left: 27, hits: 6, got: {}, end: 0, age: 0, won: 0 }; g.message(['STAMPEDE 6/14', '135,000'], 9, { prio: 9, color: '#a8f59a' }); },
   egypt: g => { g.vars.era = { id: 'egypt', left: 31, hits: 1, at: 'horn', got: {}, end: 0, age: 0, won: 0 }; },
+  west: g => { g.vars.era = { id: 'west', left: 33, hits: 2, got: { steam: true, leverA: true }, end: 0, age: 0, won: 0 }; },
+  london: g => { g.vars.era = { id: 'london', left: 25, hits: 1, got: {}, end: 0, age: 0, won: 0 }; },
   future: g => { g.vars.era = { id: 'future', left: 8, hits: 3, got: {}, end: 0, age: 0, won: 0 }; },
   multi: g => { Object.assign(g.vars, { multiball: true, jackpot: 1750000, superLit: true }); g.addBall(300, 700, 0, 0); g.addBall(420, 620, 0, 0); g.message(['CHRONO', 'MULTIBALL'], 9, { prio: 9 }); },
   paradox: g => { g.vars.wins = 3; g.vars.wiz = { phase: 'on', left: 33, got: { horn: true, loop: true }, age: 0, won: 0 }; },

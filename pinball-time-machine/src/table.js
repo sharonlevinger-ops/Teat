@@ -31,6 +31,7 @@
     eras: {
       jurassic: { secs: 40, need: 14, each: 75e3, step: 1e4, bonus: 15e5, lane: 3 },
       egypt: { secs: 45, need: 3, each: 5e5, step: 25e4, bonus: 1e6 },
+      west: { secs: 45, need: 4, each: 3e5, step: 5e4, bonus: 15e5 },
       london: { secs: 40, need: 3, each: 4e5, step: 1e5, bonus: 15e5 },
       future: { secs: 45, need: 5, each: 25e4, step: 5e4, bonus: 15e5 },
       end: { secs: 14, need: 5, each: 65e4, step: 0, bonus: 325e4, warn: 5 },
@@ -40,6 +41,8 @@
     mystery: { points: 5e5, save: 6 },
     hold: { horn: 1.1, lock: 1.2, quick: .35, travel: 1.7, lane: .3 },
     kick: { bumper: 880, sling: 480 },
+    // moving gears and hands: radians per second. `kick` is the extra spin after the clock moves an hour
+    motion: { on: true, idle: .3, era: .8, warp: -3.4, kick: 5, settle: 2.2 },
   };
 
   // ───────────────────────── 2. Static data ─────────────────────────
@@ -74,10 +77,12 @@
   };
   const SHOTS = Object.keys(SHOT);
   const COMBO = ['boiler', 'portal', 'loop', 'tower', 'orbit'];
-  const ERAS = ['jurassic', 'egypt', 'london', 'future'];
+  const ERAS = ['jurassic', 'egypt', 'west', 'london', 'future'];
+  const BOTTLES = ['gear', 'steam', 'coil', 'leverA', 'leverB', 'leverC'];
   const ERA = {
     jurassic: { title: 'JURASSIC ERA', goal: 'BUMPER STAMPEDE', rgb: '120,235,110', color: C.green, tint: '10,38,8', he: 'היורה' },
     egypt: { title: 'ANCIENT EGYPT', goal: 'CHASE THE SCARAB', rgb: '255,205,90', color: C.sand, tint: '46,26,0', he: 'מצרים העתיקה' },
+    west: { title: 'WILD WEST', goal: 'SHOOT THE BOTTLES', rgb: '255,150,80', color: '#ffb27a', tint: '58,18,0', he: 'המערב הפרוע' },
     london: { title: 'LONDON 1885', goal: 'CATCH THE EXPRESS', rgb: '150,190,255', color: C.blue, tint: '8,16,44', he: 'לונדון 1885' },
     future: { title: 'YEAR 2085', goal: 'HIT THE AIRSHIP', rgb: '90,240,255', color: C.cyan, tint: '26,4,48', he: 'שנת 2085' },
     end: { title: 'END OF TIME', goal: 'HITS RESET THE CLOCK', rgb: '215,130,255', color: C.violet, tint: '4,0,12', he: 'קץ הזמן' },
@@ -109,6 +114,7 @@
     ship: { sound: [['clang', 1]], shake: 3, haptic: 'light', sparks: [C.gold, 12, 260] },
     end: { sound: [['bell', 1.2], ['warp', 1.2, .4], ['gears', 1.1, 1]], shake: 12, flash: [C.violet, .6], stop: 110, haptic: 'heavy', show: ['clock', 2.6], rain: 5 },
     hit: { sound: [['strike', 1.3]], shake: 5, flash: [C.amber, .25], stop: 40, haptic: 'medium', sparks: [C.gold, 22, 300] },
+    bottle: { sound: [['gunshot', 1.2], ['glass', 1.1, .07]], shake: 5, flash: [C.amber, .25], stop: 40, haptic: 'medium', sparks: ['#b9f0c8', 26, 320] },
     cleared: { sound: [['jackpot', 1], ['bell', 1, .5]], shake: 12, flash: [C.gold, .6], stop: 110, haptic: 'heavy', show: ['clock', 2.8], rain: 7 },
     timeUp: { sound: [['timeUp', 1]], haptic: 'light' },
     multiball: { sound: [['warp', 1.1], ['multiball', 1.5, .3], ['bell', 1, 1]], shake: 15, flash: [C.teal, .6], stop: 120, haptic: 'heavy', show: ['horn', 3.2] },
@@ -388,7 +394,7 @@
     nearMiss(g) {
       const v = g.vars, out = [], iso = s => '\u2068' + s + '\u2069';
       const left = (n, one, many) => n === 1 ? one : `עוד ${n} ${many}`;
-      out.push({ pct: v.played / 4, text: `${left(4 - v.played, 'עוד תקופה אחת', 'תקופות')} ל-${iso('PARADOX')} (${iso(v.played + '/4')})` });
+      out.push({ pct: v.played / ERAS.length, text: `${left(ERAS.length - v.played, 'עוד תקופה אחת', 'תקופות')} ל-${iso('PARADOX')} (${iso(v.played + '/' + ERAS.length)})` });
       if (!g.stats.multiballs) out.push({ pct: v.locks / CFG.locks, text: `${left(CFG.locks - v.locks, 'עוד נעילה אחת', 'נעילות')} ל-${iso('Chrono Multiball')} (${iso(v.locks + '/' + CFG.locks)})` });
       if (!g.stats.warps) out.push({ pct: v.hour / 12, text: `${left(12 - v.hour, 'עוד שעה אחת', 'שעות')} ל-${iso('TIME WARP')} וניקוד כפול (${iso(v.hour + '/12')})` });
       out.push({ pct: v.ship / CFG.raid.need, text: `${left(CFG.raid.need - v.ship, 'עוד פגיעה אחת', 'פגיעות')} בספינת האוויר לפרס של ${iso(fmt(CFG.raid.award))}` });
@@ -591,6 +597,7 @@
     if (g.practice) { g.addScore(CFG.pts.target, ball); return; }
     score(g, CFG.pts.target);
     if (v.multiball) addJackpot(g, ball);
+    bottle(g, BOTTLES[k]);
     lightLetter(g, k);
   }
 
@@ -619,6 +626,7 @@
     if (g.practice) { g.addScore(CFG.pts.lever, ball); return; }
     score(g, CFG.pts.lever);
     if (v.multiball) addJackpot(g, ball);
+    bottle(g, BOTTLES[3 + n]);
     pullLever(g, n, ball);
   }
 
@@ -786,15 +794,28 @@
     if (e.id === 'end') return !e.got[id];
     if (e.id === 'egypt') return e.at === id;
     if (e.id === 'london') return id === 'tower' || id === 'orbit' || id === 'loop';
+    if (e.id === 'west') return id === 'horn' || id === 'orbit';
     return e.id === 'jurassic' && (id === 'boiler' || id === 'loop');
   }
 
   function eraShot(g, id) {
     const v = g.vars;
     if (!eraWants(v, id)) return false;
+    if (v.era.id === 'west') { bottle(g, BOTTLES.find(b => !v.era.got[b])); return true; }
     v.era.got[id] = true;
     eraHit(g, SHOT[id], v.era.id === 'jurassic' ? CFG.eras.jurassic.lane : 1);
     return true;
+  }
+
+  /** WILD WEST: breaks the bottle standing on this target, or the next one still standing */
+  function bottle(g, id) {
+    const v = g.vars;
+    if (!eraOn(v) || v.era.id !== 'west') return;
+    if (v.era.got[id]) id = BOTTLES.find(b => !v.era.got[b]);
+    if (!id) return;
+    v.era.got[id] = true;
+    const t = g.el[id];
+    eraHit(g, { x: (t.ax + t.bx) / 2, y: (t.ay + t.by) / 2 });
   }
 
   function eraHit(g, at, n = 1) {
@@ -805,7 +826,7 @@
     e.hits = Math.min(E.need, e.hits + n); e.won += won;
     if (e.id === 'end') e.left = E.secs;
     g.event('eraHit');
-    fx(g, e.id === 'jurassic' && n === 1 ? 'bump' : 'hit', at, e.hits);
+    fx(g, e.id === 'west' ? 'bottle' : e.id === 'jurassic' && n === 1 ? 'bump' : 'hit', at, e.hits);
     if (e.hits >= E.need) {
       const bonus = score(g, E.bonus, CLOCK, true);
       e.won += bonus; e.end = g.time; e.done = true;
@@ -815,7 +836,7 @@
       return;
     }
     if (e.id === 'egypt') moveScarab(v);
-    const word = { jurassic: 'STAMPEDE ', egypt: 'SCARAB ', london: 'EXPRESS ', future: 'DIRECT HIT ', end: 'MOMENT ' }[e.id];
+    const word = { jurassic: 'STAMPEDE ', egypt: 'SCARAB ', west: 'BOTTLE ', london: 'EXPRESS ', future: 'DIRECT HIT ', end: 'MOMENT ' }[e.id];
     g.message([word + e.hits + '/' + E.need, fmt(won)], 1.3, { prio: 7, color: ERA[e.id].color });
   }
 
@@ -1005,6 +1026,13 @@
     else if (id === 'egypt') { // drifting sand
       x.fillStyle = 'rgba(255,214,130,.5)';
       for (let k = 0; k < 34; k++) { const px = (k * 97 + t * (60 + k % 5 * 22)) % 760 - 20, py = (k * 61 + Math.sin(t * .8 + k) * 26 + t * 14) % 1150; x.fillRect(px, py, 6 + k % 4 * 2, 1.6); }
+    } else if (id === 'west') { // sunset dust and tumbleweeds
+      glow(x, 337, 150, 330, '255,120,40', .22);
+      x.lineWidth = 1.5; x.strokeStyle = 'rgba(214,160,92,.8)';
+      for (let k = 0; k < 3; k++) {
+        const d = k % 2 ? -1 : 1, p = (t * (.1 + k * .02) + k / 3) % 1, px = d > 0 ? p * 820 - 50 : 770 - p * 820, py = 330 + k * 270 - Math.abs(Math.sin(t * 3.2 + k)) * 34, a = d * t * 5 + k;
+        for (let j = 0; j < 4; j++) { x.beginPath(); x.ellipse(px, py, 17, 6 + j * 3, a + j * .8, 0, 7); x.stroke(); }
+      }
     } else if (id === 'london') { // fog banks
       for (let k = 0; k < 6; k++) glow(x, (k * 170 + t * (16 + k * 3)) % 960 - 120, 240 + k * 130 + Math.sin(t * .5 + k) * 20, 150, '170,190,230', .13);
     } else if (id === 'future') { // scanning light beams
@@ -1030,7 +1058,83 @@
       x.fillStyle = 'rgba(0,0,0,.45)'; x.save(); x.translate(3, 5); x.fill(); x.restore();
       x.fillStyle = warp ? '#cfe6ff' : '#f0c878'; x.fill(); x.strokeStyle = '#2a1606'; x.lineWidth = 1.6; x.stroke(); x.restore();
     }
+    if (CFG.motion.on && !g.reduceFx) { // a ticking second hand with a little recoil
+      const f = t % 1, s = Math.floor(t) + Math.min(1, f * 9) + (f < .3 ? Math.sin(f * 34) * .18 * (1 - f / .3) : 0);
+      x.save(); x.rotate((warp ? -s * 4 : s) * Math.PI / 30); x.strokeStyle = '#8f2413'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, 18); x.lineTo(0, -70); x.stroke(); x.restore();
+    }
     x.fillStyle = '#c8923e'; x.beginPath(); x.arc(0, 0, 8, 0, 7); x.fill(); x.strokeStyle = '#2a1606'; x.lineWidth = 1.6; x.stroke();
+    x.restore();
+  }
+
+  function bottles(x, el, era, t) {
+    for (let k = 0; k < BOTTLES.length; k++) {
+      if (era.got[BOTTLES[k]]) continue;
+      const s = el[BOTTLES[k]];
+      x.save(); x.translate((s.ax + s.bx) / 2 + (k < 3 ? -4 : 4), (s.ay + s.by) / 2 + 13); x.rotate(Math.sin(t * 3 + k) * .05);
+      x.fillStyle = 'rgba(0,0,0,.4)'; x.beginPath(); x.ellipse(3, 1, 10, 4, 0, 0, 7); x.fill();
+      x.beginPath(); x.moveTo(-7.5, 0); x.lineTo(-7.5, -17); x.quadraticCurveTo(-7, -22, -3, -25); x.lineTo(-3, -33); x.lineTo(3, -33); x.lineTo(3, -25); x.quadraticCurveTo(7, -22, 7.5, -17); x.lineTo(7.5, 0); x.closePath();
+      x.fillStyle = k % 2 ? '#7a4a1c' : '#2f7a4c'; x.fill(); x.strokeStyle = '#120a04'; x.lineWidth = 1.4; x.stroke();
+      x.fillStyle = '#f3e2b8'; x.fillRect(-6, -15, 12, 8); x.fillStyle = '#7d2b12'; x.fillRect(-4, -12, 8, 1.6);
+      x.fillStyle = 'rgba(255,255,255,.45)'; x.fillRect(-5, -21, 1.8, 18); x.fillStyle = '#d9b06a'; x.fillRect(-3, -36, 6, 3.4);
+      x.restore();
+    }
+  }
+
+  // ── Moving parts: gears are cut out of the playfield picture once, then turned in place ──
+  // [x, y, rx, ry, direction * speed] in picture pixels (1296 wide). Neighbours that touch turn opposite ways.
+  const PX = 1296 / W;
+  const GEARS = [
+    [584, 1186.5, 55, 56, 1], [676.5, 1217.5, 53, 57, -1.03], [765, 1258.5, 57, 58, .98],      // the train under the airship
+    [607, 1523.5, 127, 134, .22],                                                               // wheel inside the big clock
+    [495, 1816, 50, 55, -1.3], [606.5, 1955, 105, 126, .6, true],                               // above the drain
+    [309, 1666, 36, 40, 1.2], [900.7, 1666, 35, 40, -1.2],                                      // slingshots
+    [112.3, 1985.7, 44.5, 56, -.8], [185, 2015.7, 36, 44, 1], [1083.3, 1985.7, 44.5, 56, .8], [1011.7, 2016.7, 36, 44, -1], // corner plates
+  ];
+  const HUB = { x: 606.5, y: 2042, rx: 54, ry: 67 };
+  const TOWER = { x: 1015.5 / PX, y: 290 / PX };
+  let gearArt = null;
+  const turn = { a: 0, v: 0, t: 0, hour: -9 };
+
+  function cutGears(pf) {
+    const scale = pf.naturalWidth / 1296 || 1;
+    const cut = (cx, cy, rx, ry, soft, fix) => { // an ellipse of the picture as a round sprite with a soft rim
+      const n = Math.ceil(ry * 2), c = document.createElement('canvas'), h = n / 2; c.width = c.height = n;
+      const q = c.getContext('2d');
+      q.drawImage(pf, (cx - rx) * scale, (cy - ry) * scale, rx * 2 * scale, ry * 2 * scale, 0, 0, n, n);
+      if (fix) { // the lower half is hidden behind the hub: rebuild it from the upper half (six spokes)
+        const u = document.createElement('canvas'); u.width = n; u.height = Math.ceil(h * 1.02); u.getContext('2d').drawImage(c, 0, 0);
+        q.save(); q.translate(n, n); q.rotate(Math.PI); q.drawImage(u, 0, 0); q.restore(); q.drawImage(u, 0, 0);
+      }
+      const m = q.createRadialGradient(h, h, h * soft, h, h, h);
+      m.addColorStop(0, '#000'); m.addColorStop(1, 'rgba(0,0,0,0)');
+      q.globalCompositeOperation = 'destination-in'; q.fillStyle = m; q.fillRect(0, 0, n, n);
+      return c;
+    };
+    // what lies in front of the big gear: the hub, and the shaded floor below it
+    const cover = document.createElement('canvas'); cover.width = 260; cover.height = 150;
+    const q = cover.getContext('2d'); q.drawImage(pf, 477 * scale, 1945 * scale, 260 * scale, 150 * scale, 0, 0, 260, 150);
+    const m = q.createLinearGradient(0, 30, 0, 62); m.addColorStop(0, 'rgba(0,0,0,0)'); m.addColorStop(1, '#000');
+    q.globalCompositeOperation = 'destination-in'; q.fillStyle = m; q.fillRect(0, 0, 260, 150);
+    return { gears: GEARS.map(g => cut(g[0], g[1], g[2], g[3], g[5] ? .97 : .94, g[5])), cover, hub: cut(HUB.x, HUB.y, HUB.rx, HUB.ry, .95) };
+  }
+
+  function machinery(x, g, t) {
+    const M = CFG.motion, v = g.vars, pf = g.assets.playfield;
+    if (!M.on || !pf) return;
+    gearArt ||= cutGears(pf);
+    const dt = Math.max(0, Math.min(.05, t - turn.t)); turn.t = t;
+    if (v.hourT !== turn.hour) { if (g.time - (v.hourT ?? -9) < .3) turn.v += M.kick; turn.hour = v.hourT; }
+    const want = g.reduceFx ? 0 : warpOn(v) ? M.warp : eraOn(v) || wizOn(v) ? M.era : M.idle;
+    turn.v += (want - turn.v) * Math.min(1, dt * M.settle); turn.a += turn.v * dt;
+    const put = (img, cx, cy, rx, ry, a) => { x.save(); x.translate(cx / PX, cy / PX); x.scale(rx / PX, ry / PX); x.rotate(a); x.drawImage(img, -1, -1, 2, 2); x.restore(); };
+    for (let k = 0; k < GEARS.length; k++) {
+      const [cx, cy, rx, ry, w, big] = GEARS[k];
+      put(gearArt.gears[k], cx, cy, rx, ry, turn.a * w);
+      if (big) { x.drawImage(gearArt.cover, 477 / PX, 1945 / PX, 260 / PX, 150 / PX); put(gearArt.hub, HUB.x, HUB.y, HUB.rx, HUB.ry, -turn.a * .5); }
+    }
+    // hands of the tower clock, drawn on its slanted face
+    x.save(); x.translate(TOWER.x, TOWER.y); x.transform(1, .39, 0, 1, 0, 0); x.lineCap = 'round'; x.strokeStyle = '#2a160a';
+    for (const [a, len, w] of [[turn.a * .35 + 1, 10, 2.6], [turn.a * 1.6, 15, 1.7]]) { x.lineWidth = w; x.beginPath(); x.moveTo(-Math.sin(a) * 3, Math.cos(a) * 3); x.lineTo(Math.sin(a) * len, -Math.cos(a) * len); x.stroke(); }
     x.restore();
   }
 
@@ -1040,6 +1144,7 @@
     const slow = .45 + .35 * Math.sin(t * 4), fast = calm ? .6 + .25 * Math.sin(t * 4) : Math.sin(t * 12) > -.2 ? 1 : .25;
     minText = Math.min(22, 11 / (g.pxPerUnit || 1));
     const wiz = v.wiz, wOn = wizOn(v), era = eraOn(v) ? v.era : null, warp = warpOn(v), end = endReady(v), portal = portalReady(v);
+    machinery(x, g, t);
     const tint = wOn ? '20,0,44' : era ? ERA[era.id].tint : warp ? '4,12,40' : null;
     if (tint) { x.fillStyle = `rgba(${tint},${wOn || era ? .36 : .22})`; x.fillRect(0, 0, W, H); }
     if (era) eraScene(x, era.id, t, calm);
@@ -1069,7 +1174,7 @@
         const S = SHOT[id];
         let a = .12, text = '', color = C.bone;
         if (wiz && wiz.phase !== 'wait') { const want = wiz.phase === 'on' && !wiz.got[id]; a = want ? fast : 0; if (want) { text = Math.round(wizShot(v) / 1e4) / 100 + 'M'; color = C.gold; } }
-        else if (era) { const want = eraWants(v, id); a = want ? fast : 0; if (want) { text = era.id === 'jurassic' ? '+' + CFG.eras.jurassic.lane : era.id === 'egypt' ? 'SCARAB' : era.id === 'end' ? 'NOW' : 'HIT'; color = ERA[era.id].color; } }
+        else if (era) { const want = eraWants(v, id); a = want ? fast : 0; if (want) { text = era.id === 'jurassic' ? '+' + CFG.eras.jurassic.lane : era.id === 'egypt' ? 'SCARAB' : era.id === 'end' ? 'NOW' : era.id === 'west' ? 'BANG' : 'HIT'; color = ERA[era.id].color; } }
         else if (v.multiball) { const want = id === 'portal' || id === 'tower'; a = want ? fast * .9 : .1; if (want) { text = 'JACKPOT'; color = C.gold; } }
         else {
           if (id === 'portal' && end) { a = fast; text = '? ? ?'; color = C.violet; }
@@ -1105,6 +1210,7 @@
       const s = el[id], k = ['A', 'B', 'C'].indexOf(id[5]), lit = id.startsWith('lever') && on && !wOn ? (v.levers[k] ? .75 : !v.lockLit && !v.multiball ? slow * .5 : 0) : 0;
       glow(x, (s.ax + s.bx) / 2, (s.ay + s.by) / 2, 30, id.startsWith('lever') ? '130,240,215' : '255,215,110', Math.max(lit, s.flash));
     }
+    if (era?.id === 'west' && on) for (const id of BOTTLES) if (!era.got[id]) { const s = el[id]; glow(x, (s.ax + s.bx) / 2, (s.ay + s.by) / 2, 34, '150,255,190', fast * .55); }
     const shipLit = v.superLit ? fast * .8 : era?.id === 'future' ? fast * .6 : on ? .1 * (v.ship / CFG.raid.need) * 5 * slow : 0;
     glow(x, SHIPC.x, SHIPC.y - 6, 78, era?.id === 'future' ? '110,240,255' : '255,200,120', Math.max(shipLit, el.ship.flash * .8));
     for (const [side, px, ready] of [['L', 66, v.kickL], ['R', 609, v.kickR]]) {
@@ -1123,6 +1229,7 @@
     x.restore();
 
     hands(x, g, t);
+    if (era?.id === 'west' && on) bottles(x, el, era, t);
     for (let k = 0; k < labels.length; k += 4) label(x, labels[k], labels[k + 1], labels[k + 2], labels[k + 3], 16);
 
     if (on && !g.tilted) {
@@ -1183,7 +1290,7 @@
 
   // ───────────────────────── 7. Voice ─────────────────────────
   const CLIPS = /*@CLIPS@*/[]/*@END@*/;
-  const SAY = { 'BALL SAVED': 'ball-saved', DANGER: 'danger', JACKPOT: 'jackpot', CHRONO: 'multiball', 'JURASSIC ERA': 'jurassic', 'ANCIENT EGYPT': 'egypt',
+  const SAY = { 'BALL SAVED': 'ball-saved', DANGER: 'danger', JACKPOT: 'jackpot', CHRONO: 'multiball', 'JURASSIC ERA': 'jurassic', 'ANCIENT EGYPT': 'egypt', 'WILD WEST': 'west',
     'LONDON 1885': 'london', 'YEAR 2085': 'future', 'END OF TIME': 'secret', 'ERA CONQUERED': 'era-done', 'YOU OUTLIVED TIME': 'secret-done', 'TIME IS UP': 'era-over',
     'TIME WARP': 'time-warp', 'AIRSHIP RAID': 'raid', 'COMBO x2': 'combo-2', 'COMBO x3': 'combo-3', 'COMBO x4': 'combo-4', 'CLOCKWORK FRENZY': 'frenzy',
     'MASTER OF TIME': 'grand', 'REWIND!': 'kickback', TILT: 'tilt' };
@@ -1212,7 +1319,7 @@
   return {
     id: 'time-machine', name: 'Time Machine', subtitle: 'The Clockwork Chronometer',
     brand: { line1: 'TIME', line2: 'MACHINE', tag: 'CLOCKWORK CHRONOMETER · PINBALL' },
-    width: W, height: H, view: { y0: 0, y1: H }, bounds: { x0: 14, x1: 706, y0: 0, y1: H },
+    width: W, height: H, view: { y0: 0, y1: H }, bounds: { x0: 14, x1: 706, y0: 0, y1: H + 200 /* a fast drain passes the line in one frame: let it fall */ },
     ballsPerGame: 3, drainY: 1184,
     physics: { gravity: 1750, ballRadius: 15, substepHz: 720, maxSpeed: 4600, drag: .05 },
     plunger: { ...LANE, restY: 1100, maxPull: 24, minSpeed: 1900, maxSpeed: 3500, autoFull: true },
@@ -1241,14 +1348,14 @@
       'החלקה מהירה כלפי מעלה = Nudge (ניעור). יותר מדי = TILT',
     ],
     rulesSheet: [
-      ['מסע בזמן', `כשכתוב TRAVEL מתחת לפורטל, עלייה ברמפה שולחת את הכדור לתקופה אחרת. ארבע תקופות מתחלפות לפי הסדר: JURASSIC ERA \u200F(${E.jurassic.need} פגיעות בבאמפרים; מסלול הדוד והלולאה שווים ${E.jurassic.lane}), ANCIENT EGYPT \u200F(${E.egypt.need} פגיעות במטרה שמסומנת SCARAB והיא זזה בכל פעם), LONDON 1885 \u200F(${E.london.need} מעברים במגדל, בלולאה או במסלול הימני) ו-YEAR 2085 \u200F(${E.future.need} פגיעות בספינת האוויר). השלמת תקופה = בונוס של 1,000,000 עד 1,500,000.`],
+      ['מסע בזמן', `כשכתוב TRAVEL מתחת לפורטל, עלייה ברמפה שולחת את הכדור לתקופה אחרת. חמש תקופות מתחלפות לפי הסדר: JURASSIC ERA \u200F(${E.jurassic.need} פגיעות בבאמפרים; מסלול הדוד והלולאה שווים ${E.jurassic.lane}), ANCIENT EGYPT \u200F(${E.egypt.need} פגיעות במטרה שמסומנת SCARAB והיא זזה בכל פעם), WILD WEST \u200F(לנפץ ${E.west.need} בקבוקים שעומדים על המטרות בצדדים; גם השופר והמסלול הימני יורים בבקבוק), LONDON 1885 \u200F(${E.london.need} מעברים במגדל, בלולאה או במסלול הימני) ו-YEAR 2085 \u200F(${E.future.need} פגיעות בספינת האוויר). השלמת תקופה = בונוס של 1,000,000 עד 1,500,000.`],
       ['לפתוח את הפורטל', 'אחרי כל מסע הפורטל נסגר. שלוש המטרות בצד ימין, GEAR · STEAM · COIL, פותחות אותו שוב. גם הלולאה והמסלול הימני מדליקים אות.'],
       ['השעון הגדול', `כל רמפה, מסלול או כניסה לשופר מקדמים את השעון בשעה, ומגדל השעון בשעתיים. בשתים-עשרה מתחיל TIME WARP: כל הניקוד כפול 2 למשך ${CFG.clock.secs} שניות. בזמן הזה המגדל מוסיף ${CFG.clock.extend} שניות.`],
       ['סוד קטן', 'כשהשעון מצלצל שתים-עשרה, כדאי להסתכל מה כתוב מתחת לפורטל.'],
       ['נעילות', 'שלוש הידיות בצד שמאל מדליקות LOCK בשופר הפטיפון (שתי הנעילות הראשונות כבר דולקות). גם מסלול הדוד מושך ידית. 3 נעילות = Chrono Multiball עם 3 כדורים. כניסה לשופר בלי LOCK = פרס הפתעה.'],
       ['Jackpot', 'במולטיבול הפורטל ומגדל השעון = JACKPOT, מ-1,000,000 ועולה. אחרי 3 נדלק SUPER JACKPOT בספינת האוויר (כפול 2).'],
       ['ספינת האוויר', `${CFG.raid.need} פגיעות = AIRSHIP RAID: ${fmt(CFG.raid.award)} ועוד ${CFG.raid.save} שניות של Ball Save. הפגיעות נשמרות בין כדורים.`],
-      ['PARADOX', `אחרי ארבעת המסעות נפתח PARADOX: ${CFG.wiz.secs} שניות וכל 6 המטרות דולקות. כל אחת שווה 1,000,000, ועוד 250,000 על כל תקופה שהושלמה. כל השש = עוד 10,000,000. כדור שנופל חוזר בחינם.`],
+      ['PARADOX', `אחרי חמשת המסעות נפתח PARADOX: ${CFG.wiz.secs} שניות וכל 6 המטרות דולקות. כל אחת שווה 1,000,000, ועוד 250,000 על כל תקופה שהושלמה. כל השש = עוד 10,000,000. כדור שנופל חוזר בחינם.`],
       ['באמפרים', `שלושת הבאמפרים מלאי אנרגיה, אבל הכדור לא נשאר שם הרבה: כל מכה דוחפת אותו קצת לכיוון היציאה, ואם עברו ${CFG.zone.hard} שניות, TIME SLIP מחזיר אותו לפליפרים.`],
       ['קומבו', `רמפות ומסלולים: מטרה אחרת בתוך ${CFG.combo.window} שניות מהקודמת = 250,000, ואז 500,000 וכן הלאה. מ-x5 \u200F= CLOCKWORK FRENZY.`],
       ['\u2066T · I · ME\u2069', 'שלושת המסלולים למעלה. לחיצה על פליפר מזיזה את האורות. כולם = \u200E+1X (עד 5X). המכפיל מתאפס בכל כדור.'],
@@ -1317,6 +1424,8 @@
       { id: 's8', text: '{s} נקודות במשחק אחד', score: 8e6 },
     ],
     musicLevel: g => wizOn(g.vars) || eraOn(g.vars) ? 2 : 0,
+    // each era has its own song (src/music.js)
+    musicSong: g => wizOn(g.vars) ? 'paradox' : eraOn(g.vars) ? g.vars.era.id : 'main',
     config: CFG,
     build, rules,
     art: { drawStatic, drawDynamic, drawFlippers },

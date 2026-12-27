@@ -9,11 +9,11 @@ const { open } = require('./lib.cjs');
   for (const id of ['portal', 'tower']) { fresh(); shoot(id); const q = g.balls[0]; run(.05); ok(id + ' returns to inlane x=' + Math.round(q.x), id === 'portal' ? q.x < 140 : q.x > 535); }
   // eras
   fresh(); const order = [];
-  for (let k = 0; k < 4; k++) { g.vars.portalLit = true; shoot('portal'); const e = g.vars.era; order.push(e?.id);
+  for (let k = 0; k < 5; k++) { g.vars.portalLit = true; shoot('portal'); const e = g.vars.era; order.push(e?.id);
     let n = 0; while (g.vars.era && !g.vars.era.end && n++ < 40) { const id = g.vars.era.id; clear();
-      if (id === 'jurassic') T.rules.hit(g, g.el.bumpL, g.addBall(400, 700, 0, 0)); else if (id === 'future') { run(.4); T.rules.hit(g, g.el.ship, g.addBall(400, 700, 0, 0)); } else shoot(id === 'egypt' ? g.vars.era.at : 'tower'); }
+      if (id === 'jurassic') T.rules.hit(g, g.el.bumpL, g.addBall(400, 700, 0, 0)); else if (id === 'future') { run(.4); T.rules.hit(g, g.el.ship, g.addBall(400, 700, 0, 0)); } else if (id === 'west') T.rules.hit(g, g.el[['gear', 'gear', 'leverA', 'coil'][g.vars.era.hits]], g.addBall(400, 700, 0, 0)); else shoot(id === 'egypt' ? g.vars.era.at : 'tower'); }
     ok('era ' + order[k] + ' cleared', g.vars.era?.done); clear(); g.addBall(337, 700, 0, 0); g.ballSaveUntil = g.time + 9; for (let t = 0; t < 2.4; t += 1 / 60) { g.balls[0] && (g.balls[0].y = 700, g.balls[0].vy = 0); g.update(1 / 60); } }
-  ok('four different eras', new Set(order).size === 4); ok('PARADOX waits/starts', !!g.vars.wiz);
+  ok('five different eras', new Set(order).size === 5); ok('PARADOX waits/starts', !!g.vars.wiz);
   for (let t = 0; t < 4; t += 1 / 60) { if (!g.balls.length) g.addBall(337, 700, 0, 0); g.balls[0].y = 700; g.balls[0].vy = 0; g.update(1 / 60); } ok('PARADOX on', g.vars.wiz?.phase === 'on');
   for (const id of ['horn', 'boiler', 'portal', 'loop', 'tower', 'orbit']) { clear(); shoot(id); } ok('grand award', g.stats.grands === 1); run(3); ok('after wizard: portal open, eras reset', g.vars.portalLit && !g.vars.wiz && g.vars.played === 0);
   // locks → multiball → jackpots → super

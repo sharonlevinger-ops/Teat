@@ -18,4 +18,7 @@ else:
     old = 'and Haunted Manor, a haunted house with a midnight clock.'
     assert s.count(old) == 1
     s = s.replace(old, 'Haunted Manor, a haunted house with a midnight clock, and Time Machine, a steampunk journey through four eras.')
+# version and search text of this release
+s = re.sub(r'arcade 1\.10\.0', 'arcade 1.11.0', s); s = s.replace('a steampunk journey through four eras', 'a steampunk journey through five eras')
+assert s.count('arcade 1.11.0') == 2 and s.count('through five eras') >= 1
 open(sys.argv[2], 'w', encoding='utf-8').write(s); n = len(s.encode()); print(n, 'bytes,', round(n / 16777216 * 100), '% of the limit'); assert n < 16777216
