@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="app-build" content="single">
+<meta name="app-version" content="@@VERSION@@">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Time Machine">
+<meta name="theme-color" content="#0a0603">
+<meta name="format-detection" content="telephone=no">
+<title>Time Machine Pinball</title>
+<meta name="claude:search" content="@@SEARCH@@">
+<link rel="icon" href="@@ICON@@" type="image/svg+xml">
+<style>
+@font-face { font-family: Cinzel; font-weight: 900; src: url(@@FONT@@) format("woff2"); }
+:root {
+  --led: #ffd28a; --accent: #f7d6bb; --hud-h: 112px;
+  /* Time Machine UI palette (shared by every menu) */
+  --ink: #fdf4ed; --muted: #dac7b8; --faint: #b4a08f; --gold: #ffd27a; --pink: #ff9a3c; --danger: #ff6b8e;
+  --panel-top: #432d1b; --panel-bot: #160e07; --line: #a07e62; --line-soft: rgba(244,198,161,.18);
+  --surface: rgba(255,255,255,.05); --surface-2: rgba(255,255,255,.09);
+  --r: 12px; --tap: 46px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; width: 100%; overflow: hidden; background: #080503; color: var(--ink);
+  position: fixed; inset: 0; overscroll-behavior: none; touch-action: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%;
+  font-family: -apple-system, "Segoe UI", Arial, sans-serif;
+}
+#app { position: fixed; inset: 0; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+#hud { position: relative; height: var(--hud-h); flex: none; margin: 0 auto 2px; }
+#hudFrame { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#disp { position: absolute; display: grid; grid-template-columns: 34px 1fr 34px; grid-template-rows: 1fr auto; align-items: center; column-gap: 4px; padding: 3px 4px 4px; border-radius: 4px;
+  background: #070503 radial-gradient(rgba(240,177,75,.07) 30%, transparent 32%) 0 0 / 4px 4px; box-shadow: inset 0 0 10px #000; }
+#dmdWrap { height: 100%; min-height: 0; }
+#dmd { width: 100%; height: 100%; display: block; }
+#subRow { grid-column: 1 / 4; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px; font: 600 12px/1.1 "Helvetica Neue", Arial, sans-serif; color: var(--led); text-shadow: 0 0 6px rgba(240,177,75,.8); white-space: nowrap; }
+#subRow .hot { color: #f1b658; text-shadow: 0 0 8px rgba(240,177,75,.9); }
+#tiltBox { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; opacity: .8; }
+#tiltBox small { font-size: 10px; letter-spacing: .5px; }
+#tiltBox.on { opacity: 1; }
+#tiltBox.warn small { color: #ff8a70; }
+#tiltMeter { flex: 1; max-width: 50px; height: 5px; border-radius: 3px; background: #140c06; box-shadow: inset 0 0 0 1px #593b23; overflow: hidden; }
+#tiltMeter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffb33a, #f0b049 60%, #ff3a2a); transition: width .1s; }
+#tiltMeter.warn { animation: blink .25s steps(2) infinite; }
+/* 34px drawn, 44px+ to the thumb */
+.hudBtn::after { content: ''; position: absolute; inset: -7px; }
+.hudBtn { position: relative; z-index: 1; width: 34px; height: 34px; border: 0; border-radius: 8px; background: rgba(240,177,75,.08); box-shadow: inset 0 0 0 1px rgba(240,177,75,.35); color: var(--led); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; }
+.hudBtn svg { width: 18px; height: 18px; fill: var(--led); stroke: var(--led); filter: drop-shadow(0 0 3px rgba(240,177,75,.8)); }
+#btnCam svg { fill: none; }
+#camLabel { font: 700 9px/1 Arial; margin-top: 1px; }
+#stage { position: relative; flex: 1; overflow: hidden; perspective-origin: 50% 0%; }
+#pf { position: absolute; left: 0; top: 0; display: block; }
+
+/* ================= menus ================= */
+#overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(9,6,3,.74); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 10;
+  padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)); }
+#overlay.show { display: flex; }
+#overlay.light { background: rgba(9,6,3,.35); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.panel { display: none; flex-direction: column; width: min(92vw, 390px); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: hidden; text-align: center;
+  background: linear-gradient(var(--panel-top), var(--panel-bot)); border: 1px solid var(--line); border-radius: 18px; padding: 18px 16px 14px;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.03) inset, 0 18px 50px rgba(0,0,0,.55), 0 0 40px rgba(240,177,75,.14); }
+.panel.show { display: flex; animation: pop .18s ease-out; }
+@keyframes pop { from { transform: scale(.95); opacity: 0; } to { transform: none; opacity: 1; } }
+#startPanel, #overPanel, #pausePanel, #settingsPanel { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+#startPanel > *, #overPanel > *, #pausePanel > *, #settingsPanel > * { flex-shrink: 0; }
+
+/* titles: one brand logo (start screen), calm Hebrew headings elsewhere */
+.logo { font: 900 40px/0.95 Impact, "Arial Black", sans-serif; letter-spacing: 2px; color: #fbe9da; text-shadow: 0 0 2px #000, 0 3px 0 #53351d, 0 0 18px rgba(243,189,102,.55); }
+.logo span { color: var(--accent); font-size: 34px; }
+.logo.small { font: 800 22px/1.2 -apple-system, "Segoe UI", Arial, sans-serif; letter-spacing: 0; color: #fff; text-shadow: 0 0 14px rgba(240,177,75,.35); margin: 0 0 12px; }
+.tag { font: 700 11px Arial; letter-spacing: 2px; color: var(--led); margin: 8px 0 4px; text-shadow: 0 0 6px rgba(240,177,75,.6); }
+.hi { font: 700 13px -apple-system, Arial, sans-serif; color: var(--gold); margin: 4px 0 6px; min-height: 0; }
+.hi:empty { display: none; }
+
+/* buttons: primary (.big) / secondary (default) / tertiary (.ghost, .back) */
+.panel button, label.btn.file { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: var(--tap); margin: 8px 0; padding: 10px 12px;
+  font: 700 15px -apple-system, "Segoe UI", Arial, sans-serif; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r);
+  transition: transform .08s, background .15s, filter .15s; }
+.panel button:active, label.btn.file:active { transform: scale(.97); filter: brightness(1.15); }
+.panel button:focus-visible, label.btn.file:focus-within, .help summary:focus-visible { outline: 2px solid var(--led); outline-offset: 2px; }
+.panel button.big { min-height: 54px; font-size: 18px; font-weight: 800; color: #1e130a; background: linear-gradient(#f7d6a2, #c98922); border-color: #fae1cd; box-shadow: 0 6px 22px rgba(240,177,75,.38); margin: 12px 0 8px; }
+.panel button.ghost, .panel button.back { background: transparent; border-color: transparent; color: var(--muted); font-weight: 600; }
+.panel button.back { margin-top: 10px; border-top: 1px solid var(--line-soft); border-radius: 0 0 var(--r) var(--r); flex: none; }
+.row2 { display: flex; gap: 8px; }
+.row2 > * { flex: 1; min-width: 0; }
+.row2 button, .row2 label.btn.file { margin: 4px 0; }
+.row2.tools { padding-top: 8px; margin-top: 6px; border-top: 1px dashed var(--line-soft); }
+.row2.tools button { min-height: 44px; font-size: 13px; color: var(--muted); background: transparent; border-style: dashed; }
+label.btn.file input { display: none; }
+
+/* start screen */
+.help { margin: 10px 0 0; text-align: right; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line-soft); }
+.help summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font: 700 14px -apple-system, Arial, sans-serif; color: var(--muted); }
+.help summary::-webkit-details-marker { display: none; }
+.help summary::after { content: '▾'; transition: transform .15s; }
+.help[open] summary::after { transform: rotate(180deg); }
+#helpList { list-style: none; padding: 0 12px 8px; margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
+#helpList li { padding: 6px 0; border-top: 1px solid var(--line-soft); }
+#installHint { display: flex; gap: 8px; align-items: center; margin-top: 10px; padding: 8px 10px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line-soft); font-size: 13px; line-height: 1.45; text-align: right; color: var(--muted); }
+#installHint button { width: 44px; min-height: 44px; margin: 0; padding: 4px 10px; flex: none; }
+
+/* cards */
+.card { display: block; position: relative; width: 100%; margin: 8px 0; padding: 10px 12px; border-radius: var(--r); text-align: right; font-size: 14px; line-height: 1.45;
+  background: rgba(240,177,75,.07); box-shadow: inset 0 0 0 1px rgba(240,177,75,.32); color: var(--ink); }
+.card b { display: block; color: var(--led); font: 800 14px -apple-system, Arial, sans-serif; margin-bottom: 1px; }
+.card em { font-style: normal; color: var(--gold); font-weight: 700; white-space: nowrap; }
+.panel button.card { display: block; min-height: 0; font: 400 14px/1.45 -apple-system, Arial, sans-serif; padding: 10px 12px; background: rgba(240,177,75,.07); border: 0; color: var(--ink); margin: 0 0 12px; }
+#challengeCard { background: rgba(243,189,102,.1); box-shadow: inset 0 0 0 1px rgba(243,189,102,.5); padding-left: 56px; min-height: 56px; }
+#challengeCard b { color: var(--pink); }
+.card .x { position: absolute; left: 6px; top: 6px; width: 44px !important; min-height: 44px !important; height: 44px; margin: 0 !important; padding: 0 !important; font-size: 13px !important; border-radius: 50% !important; }
+.note { font-size: 13px; line-height: 1.5; color: var(--muted); margin: 6px 2px 8px; text-align: right; }
+.note[dir="ltr"] { text-align: center; color: var(--faint); font-size: 12px; }
+
+/* settings: real switches */
+.toggles { display: flex; flex-direction: column; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line-soft); overflow: hidden; margin-bottom: 8px; }
+.panel .toggles .tg { justify-content: space-between; text-align: right; margin: 0; min-height: 52px; border: 0; border-radius: 0; background: transparent; font-weight: 600; }
+.panel .toggles .tg + .tg { border-top: 1px solid var(--line-soft); }
+.tg b { position: relative; flex: none; width: 50px; height: 30px; border-radius: 15px; background: #442c18; box-shadow: inset 0 0 0 1px #a47934; font-size: 0; color: transparent; transition: background .18s; }
+.tg b::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #e8d3b0; box-shadow: 0 1px 3px rgba(0,0,0,.5); transition: left .18s, background .18s; }
+.tg.on b { background: linear-gradient(#f2b85c, #b3781a); box-shadow: 0 0 10px rgba(240,177,75,.45); }
+.tg.on b::after { left: 23px; background: #fff; }
+.tg b#camName { width: auto; min-width: 64px; height: auto; padding: 5px 12px; font: 800 13px Arial; color: #1e130a; background: linear-gradient(#f2b85c, #b3781a); }
+.tg b#camName::after { display: none; }
+
+/* lists */
+.scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain; text-align: right; flex: 1; min-height: 0; }
+h4.sect { display: flex; align-items: baseline; gap: 6px; margin: 14px 0 6px; color: var(--led); font: 800 14px -apple-system, Arial, sans-serif; }
+h4.sect:first-child { margin-top: 2px; }
+h4.sect span { font-weight: 600; font-size: 13px; color: var(--muted); }
+#missionCount { margin-inline-start: auto; color: var(--gold) !important; }
+#rulesList h4 { margin: 14px 0 4px; color: var(--led); font: 800 15px -apple-system, Arial, sans-serif; direction: ltr; text-align: right; }
+#rulesList h4:first-child { margin-top: 0; }
+#rulesList p { margin: 0 0 8px; font-size: 14px; line-height: 1.6; color: var(--ink); opacity: .92; }
+
+/* table / practice cards */
+.panel button.tcard { display: flex; align-items: center; gap: 12px; text-align: right; padding: 10px 12px; margin: 6px 0; min-height: 60px; }
+.tcard i { width: 44px; height: 44px; border-radius: 10px; flex: none; box-shadow: inset 0 0 0 2px rgba(255,255,255,.2); }
+.tcard div { flex: 1; min-width: 0; }
+.tcard b { display: block; font-size: 16px; }
+.tcard small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; margin-top: 1px; }
+.tcard em { flex: none; font: 800 12px -apple-system, Arial, sans-serif; font-style: normal; padding: 5px 10px; border-radius: 12px; background: rgba(255,255,255,.08); color: var(--muted); }
+.tcard.cur { border-color: var(--led); box-shadow: inset 0 0 0 1px rgba(240,177,75,.4); }
+.tcard.cur em { background: var(--led); color: #1e130a; }
+.tcard.soon { opacity: .5; }
+.tcard em.side.l { background: rgba(243,189,102,.16); color: var(--pink); }
+.tcard em.side.r { background: rgba(240,177,75,.14); color: var(--led); }
+#tablesScroll { max-height: 56vh; }
+#myTableList .tcard em { color: var(--led); }
+#myTableList .tcard.cur em { color: #1e130a; }
+#myTableList .empty { font-size: 13px; line-height: 1.5; color: var(--muted); text-align: center; padding: 10px 6px; }
+
+/* missions */
+#missionList { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+#missionList li { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--line-soft); color: var(--ink); }
+#missionList i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-style: normal; font-size: 0; box-shadow: inset 0 0 0 2px var(--faint); }
+#missionList li.done { color: var(--faint); text-decoration: line-through; text-decoration-color: rgba(220,197,160,.5); }
+#missionList li.done i { font-size: 13px; font-weight: 900; color: #1e130a; background: var(--led); box-shadow: none; }
+
+/* tuning: value beside its label, ▾ marks the designed value */
+.tune { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 10px; padding: 10px 2px 6px; font-size: 14px; color: var(--ink); border-bottom: 1px solid var(--line-soft); }
+.tune b { font: 800 14px ui-monospace, Menlo, monospace; color: var(--muted); padding: 1px 8px; border-radius: 8px; background: var(--surface); }
+.tune b.mod { color: #140d07; background: var(--gold); }
+.tune .rng { grid-column: 1 / 3; position: relative; display: block; padding: 6px 0 8px; }
+.tune input { display: block; width: 100%; height: 26px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; touch-action: pan-x; }
+.tune input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: #603e23; }
+.tune input::-moz-range-track { height: 6px; border-radius: 3px; background: #603e23; }
+.tune input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: var(--led); border: 2px solid #fff; box-shadow: 0 0 8px rgba(240,177,75,.6); }
+.tune input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--led); border: 2px solid #fff; }
+.tune .def { position: absolute; bottom: 0; left: calc(12px + var(--p) * (100% - 24px)); transform: translateX(-50%); width: 0; height: 0; border: 5px solid transparent; border-bottom: 6px solid var(--gold); pointer-events: none; }
+
+/* bonus */
+#bonusRows { margin: 4px 0; }
+.brow { display: flex; justify-content: space-between; font: 700 15px "Arial Narrow", Arial; padding: 6px 4px; border-bottom: 1px solid var(--line-soft); color: var(--ink); opacity: 0; transform: translateX(-12px); transition: all .22s; }
+.brow.in { opacity: 1; transform: none; }
+.brow span:last-child { color: var(--led); }
+#bonusMult { font: 900 20px Impact, "Arial Black", sans-serif; color: var(--gold); margin-top: 8px; min-height: 24px; text-shadow: 0 0 10px rgba(240,177,75,.5); }
+#bonusTotal { font: 900 34px Impact, "Arial Black", sans-serif; color: var(--led); text-shadow: 0 0 14px rgba(240,177,75,.7); min-height: 40px; }
+
+/* pause / game over */
+.pscore { font: 900 28px Impact, "Arial Black", sans-serif; color: var(--led); text-shadow: 0 0 10px rgba(240,177,75,.6); margin: -4px 0 4px; direction: ltr; }
+.final { font: 900 44px/1 Impact, "Arial Black", sans-serif; color: var(--led); text-shadow: 0 0 14px rgba(240,177,75,.7); margin: 0 0 8px; direction: ltr; }
+.badge { display: none; margin: 0 auto 6px; padding: 5px 14px; border-radius: 20px; font: 900 15px Impact, "Arial Black", sans-serif; letter-spacing: 1px; color: #1f140b; background: linear-gradient(#f5ca84, #eea32b); box-shadow: 0 0 20px rgba(239,169,56,.7); animation: badge .45s ease-out; }
+@keyframes badge { 0% { transform: scale(.5); opacity: 0; } 65% { transform: scale(1.12); opacity: 1; } 100% { transform: none; } }
+.badge.show { display: inline-block; align-self: center; }
+#overNext { margin: 6px 0 4px; text-align: right; font-size: 14px; line-height: 1.5; color: var(--ink); }
+#overNext:empty { display: none; }
+#overNext div { padding: 7px 10px; margin: 4px 0; border-radius: 10px; background: var(--surface); }
+#overNext .win { color: var(--gold); font-weight: 800; background: rgba(245,202,132,.1); }
+#overNext .lose { color: #ff9ab2; }
+.sheet { margin: 10px 0 4px; padding: 4px 12px 8px; border-radius: var(--r); background: rgba(0,0,0,.22); border: 1px solid var(--line-soft); text-align: right; }
+#overStats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; margin: 4px 0; font-size: 13px; color: var(--muted); }
+#overStats div { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 8px; background: var(--surface); }
+#overStats b { color: var(--led); direction: ltr; font-size: 14px; }
+#topList { margin: 2px 0 4px; padding: 0 0 0 24px; text-align: left; font: 700 14px/1.6 "Arial Narrow", Arial; color: var(--muted); }
+#topList:empty { display: none; }
+#topList li.me { color: var(--gold); }
+.spark svg { width: 100%; height: 64px; display: block; margin: 4px 0; }
+.spark polyline { fill: none; stroke: var(--led); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.spark circle { fill: var(--gold); } .spark circle.last { fill: var(--accent); }
+
+/* fields, report, clip */
+.field { display: block; text-align: right; margin: 8px 0; font-size: 14px; color: var(--muted); }
+.field input { display: block; width: 100%; margin-top: 6px; min-height: var(--tap); padding: 10px 12px; font: 700 16px Arial; color: #fff; background: #1a1008; border: 1px solid var(--line); border-radius: 10px; -webkit-user-select: text; user-select: text; }
+.field input:focus { outline: 2px solid var(--led); outline-offset: 1px; }
+#reportText { width: 100%; min-height: 140px; max-height: 38vh; font: 11px/1.4 ui-monospace, Menlo, monospace; color: #cfe; background: #0c0804; border: 1px solid var(--line); border-radius: 10px; padding: 8px; -webkit-user-select: text; user-select: text; }
+#clipVideo { width: 100%; max-height: 52vh; border-radius: 12px; background: #000; object-fit: contain; }
+
+/* small phones (iPhone SE / mini) */
+@media (max-height: 700px) {
+  .panel { padding: 14px 14px 10px; }
+  .logo { font-size: 34px; } .logo span { font-size: 28px; }
+  .panel button { margin: 6px 0; }
+  .panel button.big { min-height: 50px; margin: 10px 0 6px; }
+  .final { font-size: 38px; }
+}
+
+#camToast { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 6px 14px; border-radius: 20px; background: rgba(0,0,0,.65); color: var(--led); font: 700 13px Arial; opacity: 0; transition: opacity .3s; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(240,177,75,.4); }
+#camToast.show { opacity: 1; }
+
+/* on-screen LAUNCH button (bottom-right), fills with plunger power */
+#launchBtn { position: absolute; right: max(8px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); width: 74px; height: 74px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; opacity: 0; transform: scale(.8); transition: opacity .25s, transform .25s;
+  background: radial-gradient(circle at 40% 30%, rgba(255,255,255,.25), rgba(45,30,17,.75) 60%); box-shadow: 0 0 0 2px rgba(240,177,75,.7), 0 0 18px rgba(240,177,75,.45); }
+#launchBtn.show { opacity: 1; transform: scale(1); animation: lbPulse 1.2s ease-in-out infinite; }
+#launchBtn.charging { animation: none; box-shadow: 0 0 0 2px #f5ca84, 0 0 26px rgba(243,189,102,.8); }
+#launchBtn i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, rgba(240,177,75,.85), rgba(245,201,130,.75)); }
+#launchBtn span { position: relative; font: 900 13px Impact, "Arial Black", sans-serif; letter-spacing: 1px; color: #fff; text-shadow: 0 1px 2px #000; }
+@keyframes lbPulse { 50% { box-shadow: 0 0 0 2px rgba(240,177,75,1), 0 0 30px rgba(240,177,75,.8); } }
+
+
+/* ================= in-game overlays ================= */
+.hidden { display: none !important; }
+body:not(.creator) .creator { display: none !important; }
+/* compact first-hit explanation: one or two short lines at the top edge, never over the play area for long */
+#explain { position: absolute; left: 50%; top: 4px; transform: translate(-50%, -8px); max-width: min(94vw, 420px); padding: 4px 10px; border-radius: 10px; pointer-events: none; opacity: 0; transition: opacity .2s, transform .2s;
+  background: rgba(19,12,6,.88); box-shadow: inset 0 0 0 1px rgba(240,177,75,.35); text-align: start; z-index: 3; width: max-content; font-size: 13px; line-height: 1.4; }
+#explain.show { opacity: 1; transform: translate(-50%, 0); }
+#explain b { color: var(--led); font: 800 13px Arial; margin-inline-end: 6px; }
+#explain span { color: #f8eadf; }
+#explain.mission { box-shadow: inset 0 0 0 1px #f5ca84, 0 0 14px rgba(243,193,112,.35); }
+#explain.mission b { color: #f5ca84; }
+#markHint, #replayBar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: none; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 22px; z-index: 4;
+  background: rgba(40,6,18,.9); color: #fff; font: 700 13px Arial; box-shadow: inset 0 0 0 1px #ff3b6b, 0 0 18px rgba(255,59,107,.4); white-space: nowrap; }
+#markHint.show, #replayBar.show { display: flex; }
+#markHint button { pointer-events: auto; border: 0; border-radius: 14px; padding: 6px 14px; min-height: 44px; background: #c9184a; color: #fff; font: 700 12px Arial; }
+#replayBar { background: rgba(22,14,8,.88); box-shadow: inset 0 0 0 1px var(--led); color: var(--led); pointer-events: none; }
+#rotate { display: none; position: fixed; inset: 0; z-index: 20; background: #080503; color: #fff; align-items: center; justify-content: center; font-size: 20px; }
+@media (orientation: landscape) and (max-height: 500px) { #rotate { display: flex; } }
+@keyframes blink { 50% { opacity: .25; } }
+
+/* screen-reader-only status line */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+/* crash screen (shown only by the error safety net) */
+#crash { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(9,6,3,.92); }
+#crash.hidden { display: none; }
+#crash > div { width: min(88vw, 340px); padding: 20px 18px; text-align: center; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(var(--panel-top), var(--panel-bot)); }
+#crash b { display: block; font-size: 20px; margin-bottom: 6px; }
+#crash p { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+#crash button { width: 100%; min-height: 50px; border: 0; border-radius: 12px; font: 800 17px -apple-system, Arial, sans-serif; color: #1e130a; background: linear-gradient(#f7d6a2, #c98922); }
+
+/* game over: "so close" card (the table's nearest goals) */
+#overNear { margin: 8px 0 10px; text-align: right; }
+#overNear:empty { display: none; }
+#overNear h4 { margin: 0 0 6px; font-size: 15px; color: var(--accent); letter-spacing: 0; }
+#overNear div { padding: 9px 12px; margin: 6px 0; border-radius: 12px; background: rgba(240,177,75,.12); border: 1px solid rgba(240,177,75,.45); font-size: 15px; font-weight: 700; color: var(--ink); }
+#overNear i { display: block; height: 6px; margin-top: 7px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; }
+#overNear i b { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #f2b85c, #f9dfb6); }
+
+/* ================= 1.4.0: clearer flow ================= */
+/* settings: "back" stays in reach while the list scrolls under it */
+#settingsPanel { padding-bottom: 0; }
+.panel#settingsPanel button.back { position: sticky; bottom: 0; z-index: 1; margin: 8px -16px 0; width: calc(100% + 32px); min-height: 52px; border-radius: 0; background: #1a1008; border-top: 1px solid var(--line); color: var(--ink); }
+/* start screen with a saved game: continuing is the main action */
+.panel button.big.second { min-height: var(--tap); font-size: 15px; font-weight: 700; color: var(--ink); background: var(--surface-2); border-color: var(--line); box-shadow: none; margin: 4px 0 10px; }
+#btnResumeSaved small { display: block; font-size: 13px; font-weight: 700; margin-top: 2px; }
+/* pause: restart asks once more (words and shape, not only colour) */
+.panel button.confirm { color: #fff; background: #8f2a1c; border: 2px solid #f7d6a2; }
+.panel.arming { pointer-events: none; }
+#pauseInfo { color: var(--muted); font-weight: 600; }
+
+/* first game: hints on the table, touches pass through */
+#coach { position: absolute; inset: 0; pointer-events: none; z-index: 2; direction: ltr; }
+#coach > div { opacity: 0; transition: opacity .25s; }
+#coach .go { position: absolute; right: calc(max(8px, env(safe-area-inset-right)) + 86px); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 15px); display: flex; align-items: center; direction: ltr; min-height: 44px; padding: 0 8px 0 14px; border-radius: 22px;
+  background: rgba(19,12,6,.92); box-shadow: inset 0 0 0 2px var(--accent); color: #fff; animation: nudgeR .7s ease-in-out infinite alternate; }
+#coach .go b { font: 800 16px -apple-system, Arial, sans-serif; direction: rtl; }
+#coach .go i { width: 0; height: 0; margin-left: 9px; border: 8px solid transparent; border-left: 11px solid var(--accent); border-right: 0; }
+#coach[data-show="go"] .go { opacity: 1; }
+@keyframes nudgeR { to { transform: translateX(5px); } }
+
+/* 3-2-1 after a pause */
+#resumeCount { position: absolute; left: 0; right: 0; top: 34%; text-align: center; pointer-events: none; opacity: 0; z-index: 4; font: 900 92px/1 Impact, "Arial Black", sans-serif; color: var(--accent); text-shadow: 0 3px 0 #53351d, 0 0 22px #000, 0 0 6px #000; }
+#resumeCount.show { opacity: 1; animation: count .4s ease-out; }
+@keyframes count { from { transform: scale(1.5); opacity: 0; } 40% { transform: none; opacity: 1; } }
+
+/* reduced effects: no pulsing or blinking in the interface */
+.calm *, .calm *::before, .calm *::after { animation: none !important; transition: none !important; }
+@media (max-height: 700px) { .panel#settingsPanel { padding-bottom: 0; } .panel#settingsPanel button.back { margin: 8px -14px 0; width: calc(100% + 28px); } }
+
+/* single-file build: features the Claude viewer cannot run */
+#btnEditor, #btnNewTable, #btnChallenge, #btnClip, #btnClipOver, #btnReportShare { display: none !important; }
+
+.logo:not(.small) { font: 900 46px/0.98 Cinzel, Georgia, serif; letter-spacing: 1px; color: #ffe6b0; text-shadow: 0 0 2px #000, 0 2px 0 #7a4713, 0 4px 0 #2a1405, 0 0 24px rgba(255,170,70,.7); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <canvas id="hudFrame"></canvas>
+    <div id="disp" dir="ltr">
+      <button id="btnPause" class="hudBtn" aria-label="השהיה">
+        <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+      </button>
+      <div id="dmdWrap"><canvas id="dmd"></canvas></div>
+      <button id="btnCam" class="hudBtn" aria-label="מצלמה">
+        <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" fill="none" stroke-width="2"/><circle cx="12" cy="13" r="3.5" fill="none" stroke-width="2"/></svg>
+        <span id="camLabel">3D</span>
+      </button>
+      <div id="subRow" dir="ltr">
+        <span id="multText">Survival Multiplier: 1X</span>
+        <span id="tiltBox"><small>TILT</small><span id="tiltMeter" title="Tilt"><i></i></span></span>
+        <span id="ballText">Ball: 1</span>
+      </div>
+    </div>
+  </header>
+  <main id="stage"><canvas id="pf"></canvas><div id="camToast"></div>
+    <div id="launchBtn" aria-label="LAUNCH"><i></i><span>LAUNCH</span></div>
+    <div id="coach" aria-hidden="true">
+      <div class="go"><b>לחצו לשיגור</b><i></i></div>
+    </div>
+    <div id="resumeCount" aria-hidden="true"></div>
+    <div id="explain"><b></b><span></span></div>
+    <div id="markHint">הקישו על המקום בשולחן שבו יש בעיה<button id="btnMarkCancel">ביטול</button></div>
+    <div id="replayBar">▶ REPLAY · הקישו לסיום</div></main>
+</div>
+
+<div id="overlay" class="show">
+  <div class="panel" id="startPanel">
+    <div class="logo" id="brandLogo"><span></span></div>
+    <div class="tag" id="brandTag"></div>
+    <div class="hi" id="hiText"></div>
+    <div id="challengeCard" class="card hidden"><button id="btnChX" class="x" aria-label="סגור">✕</button><b id="chTitle"></b><span id="chSub"></span></div>
+    <button class="big hidden" id="btnResumeSaved"></button>
+    <button class="big" id="btnStart">התחל משחק ▶</button>
+    <button id="dailyCard" class="card" data-open="progressPanel"></button>
+    <div class="row2"><button data-open="practicePanel">🎯 אימון</button><button data-open="progressPanel">🏅 התקדמות</button></div>
+    <div class="row2"><button data-open="tablesPanel">🎰 שולחנות</button><button data-open="rulesPanel">📜 חוקים</button></div>
+    <button class="ghost" data-open="settingsPanel">⚙︎ הגדרות</button>
+    <details id="helpBox" class="help"><summary>איך משחקים</summary><ul id="helpList"></ul></details>
+    <div id="installHint" class="hidden"><span>למסך מלא בלי סרגלי דפדפן: שיתוף ⬆︎ ← "הוספה למסך הבית", ופתחו מהאייקון.</span><button id="btnInstallX" aria-label="סגור">✕</button></div>
+  </div>
+
+  <div class="panel" id="pausePanel">
+    <div class="logo small">הפסקה</div>
+    <div class="pscore" id="pauseScore"></div>
+    <div class="hi" id="pauseInfo"></div>
+    <button class="big" id="btnResume">המשך משחק ▶</button>
+    <button id="btnRestart">↻ התחל מחדש</button>
+    <button id="btnEndPractice" class="hidden">סיום אימון</button>
+    <div class="row2"><button data-open="tablesPanel">🎰 שולחנות</button><button data-open="rulesPanel">📜 חוקים</button></div>
+    <button class="ghost" data-open="settingsPanel">⚙︎ הגדרות</button>
+    <div class="row2 creator tools"><button id="btnReport">🐞 סמן בעיה</button><button data-open="tunePanel">🎚 כיוונון</button></div>
+  </div>
+
+  <div class="panel" id="settingsPanel">
+    <div class="logo small">הגדרות</div>
+    <div class="toggles">
+      <button class="tg" id="tgMusic"><span>🎵 מוזיקה</span><b></b></button>
+      <button class="tg" id="tgSfx"><span>🔊 אפקטים קוליים</span><b></b></button>
+      <button class="tg" id="tgVoice"><span>🗣 קריין</span><b></b></button>
+      <button class="tg" id="tgHaptics"><span>📳 רטט</span><b></b></button>
+      <button class="tg" id="tgFx"><span>🌙 אפקטים מופחתים (פחות הבזקים)</span><b></b></button>
+      <button class="tg" id="tgShake"><span>🤳 ניעור בטלפון = Nudge</span><b></b></button>
+      <button class="tg" id="tgCam"><span>🎥 מצלמה</span><b id="camName"></b></button>
+      <button class="tg" id="tgCreator"><span>🛠 מצב יוצר (דיווח, כיוונון, עורך)</span><b></b></button>
+    </div>
+    <button id="btnExplainReset">💡 הצג שוב את רמז השיגור</button>
+    <div class="row2 creator tools"><button data-open="tunePanel">🎚 כיוונון תחושה</button><button id="btnEditor">🛠 עורך שולחנות</button></div>
+    <div class="note">באייפון: מתג השקט בצד המכשיר משתיק את צלילי הדפדפן.</div>
+    <div class="note" dir="ltr" id="versionText"></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="tablesPanel">
+    <div class="logo small">שולחנות</div>
+    <div class="scroll" id="tablesScroll">
+      <div id="tableList"></div>
+      <h4 class="sect">השולחנות שלי</h4>
+      <div id="myTableList"></div>
+    </div>
+    <div class="row2"><button id="btnNewTable">➕ שולחן חדש</button><label class="btn file">📂 ייבוא קובץ<input type="file" id="importFile" accept=".json,application/json"></label></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="rulesPanel">
+    <div class="logo small">חוקי השולחן</div>
+    <div id="rulesList" class="scroll"></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="bonusPanel">
+    <div class="logo small" id="bonusTitle">BALL 1</div>
+    <div id="bonusRows" dir="ltr"></div>
+    <div id="bonusMult" dir="ltr"></div>
+    <div id="bonusTotal" dir="ltr"></div>
+    <button class="big" id="btnBonusGo">המשך ▶</button>
+    <div class="row2"><button id="btnReplay">⏪ הילוך חוזר</button><button id="btnClip">🎬 קליפ לשיתוף</button></div>
+  </div>
+
+  <div class="panel" id="overPanel">
+    <div class="logo small">סוף המשחק</div>
+    <div class="final" id="finalScore"></div>
+    <div class="badge" id="overBadge"></div>
+    <div class="hi" id="overHi"></div>
+    <button class="big" id="btnAgain">שחק שוב ▶</button>
+    <div id="overNear"></div>
+    <div class="row2"><button id="btnChallenge">⚔️ אתגר חבר</button><button id="btnClipOver">🎬 קליפ לשיתוף</button></div>
+    <div id="overNext"></div>
+    <div class="sheet" id="overDetails">
+      <h4 class="sect">סיכום המשחק</h4>
+      <div id="overStats"></div>
+      <h4 class="sect">השיאים שלך</h4>
+      <ol id="topList" dir="ltr"></ol>
+      <div class="spark" id="overSpark"></div>
+    </div>
+    <div class="row2"><button data-open="practicePanel">🎯 אימון</button><button data-open="progressPanel">🏅 התקדמות</button></div>
+    <div class="row2"><button data-open="tablesPanel">🎰 שולחנות</button><button id="btnMenu" class="ghost">תפריט</button></div>
+  </div>
+
+  <div class="panel" id="practicePanel">
+    <div class="logo small">אימון</div>
+    <div class="note">בחרו יעד. הכדור יורד שוב ושוב לפליפר המתאים, בלי הגבלת כדורים. פגיעות ונסיונות נספרים בתצוגה.</div>
+    <div id="practiceList" class="scroll"></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="progressPanel">
+    <div class="logo small">התקדמות</div>
+    <div class="scroll">
+      <h4 class="sect">אתגר היום <span id="streakText"></span></h4>
+      <div id="dailyBox" class="card"></div>
+      <h4 class="sect">משימות <span id="missionLevel"></span> <span id="missionCount" dir="ltr"></span></h4>
+      <ul id="missionList"></ul>
+      <h4 class="sect">היסטוריית ניקוד</h4>
+      <div class="spark" id="progSpark"></div>
+      <div class="note" id="progStats"></div>
+    </div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="tunePanel">
+    <div class="logo small">כיוונון</div>
+    <div class="note">משנה את התחושה של השולחן הזה בזמן אמת. הסימון ▾ על כל פס = הערך שתוכנן (1.00). נשמר במכשיר. משחק עם ערכים אחרים לא נרשם כשיא.</div>
+    <div id="tuneList" class="scroll"></div>
+    <div class="row2"><button id="btnTuneReset">איפוס</button><button id="btnTuneCopy">📋 העתק ערכים</button></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="reportPanel">
+    <div class="logo small">דיווח בעיה</div>
+    <div class="note" id="reportNote"></div>
+    <textarea id="reportText" class="scroll" readonly dir="ltr"></textarea>
+    <div class="row2"><button id="btnReportCopy">📋 העתק</button><button id="btnReportShare">⬆︎ שתף</button></div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="challengePanel">
+    <div class="logo small">אתגר חבר</div>
+    <div class="note" id="chNote"></div>
+    <label class="field"><span>השם שלך</span><input id="chName" maxlength="16" autocomplete="nickname" placeholder="שם"></label>
+    <button class="big" id="btnChShare">⬆︎ שלח אתגר</button>
+    <button id="btnChCopy">📋 העתק קישור</button>
+    <div class="note">הציון עובר בקישור עצמו (בלי שרת), כך שזה אתגר על בסיס אמון.</div>
+    <button class="back">חזרה</button>
+  </div>
+
+  <div class="panel" id="clipPanel">
+    <div class="logo small">קליפ</div>
+    <video id="clipVideo" playsinline muted loop autoplay></video>
+    <div class="row2"><button id="btnClipShare">⬆︎ שתף</button><button id="btnClipSave">⤓ שמור</button></div>
+    <button class="back" id="btnClipBack">חזרה</button>
+  </div>
+</div>
+<div id="rotate">סובבו את המכשיר לאורך 📱</div>
+<div id="srStatus" class="sr" role="status" aria-live="polite"></div>
+<div id="crash" class="hidden" role="alertdialog" aria-labelledby="crashTitle"><div><b id="crashTitle">משהו השתבש</b><p>המשחק נתקל בשגיאה. הנתונים שלך שמורים במכשיר.</p><button id="btnCrashReload">טען מחדש</button></div></div>
+<script>
+  // Safety net: an uncaught error from the game's own code shows a reload screen instead of a frozen page.
+  (() => {
+    const own = (f) => !f || f.startsWith(location.origin) || f.startsWith('blob:') || f === location.href;
+    const show = () => { const c = document.getElementById('crash'); if (c) c.classList.remove('hidden'); };
+    window.addEventListener('error', (e) => {
+      if (e.target && e.target !== window) return;                    // a failed image/resource, not a crash
+      if (/ResizeObserver loop/.test(e.message || '')) return;          // harmless browser notice
+      if (own(e.filename)) show();
+    }, true);
+    document.getElementById('btnCrashReload').addEventListener('click', () => location.reload());
+  })();
+</script>
+<script>(function(){"use strict";
+var A={},P=@@PREFIX@@,X=@@EXITS@@;
+
+function key(u){u=String(u);if(u.indexOf('./')===0)u=u.slice(2);return Object.prototype.hasOwnProperty.call(A,u)?u:null;}
+var bytes={};
+function getBytes(k){if(!bytes[k]){var s=atob(A[k][1]),b=new Uint8Array(s.length);for(var i=0;i<s.length;i++)b[i]=s.charCodeAt(i);bytes[k]=b;}return bytes[k];}
+// fetch: asset paths are answered from the inline map (no network)
+var f0=window.fetch&&window.fetch.bind(window);
+window.fetch=function(input,init){var k=typeof input==='string'?key(input):null;
+  if(k)return Promise.resolve(new Response(getBytes(k).slice(),{status:200,headers:{'Content-Type':A[k][0]}}));
+  return f0?f0(input,init):Promise.reject(new TypeError('fetch unavailable'));};
+// <img>.src: asset paths become data: URLs
+var d=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
+if(d&&d.set)Object.defineProperty(HTMLImageElement.prototype,'src',{configurable:true,enumerable:d.enumerable,get:d.get,
+  set:function(v){var k=key(v);d.set.call(this,k?'data:'+A[k][0]+';base64,'+A[k][1]:v);}});
+// window.claude of the hosting page (downloads capability)
+try{if(!window.claude&&window.parent!==window&&window.parent.claude)window.claude=window.parent.claude;}catch(e){}
+// localStorage namespace, so two games with the same keys keep their own values
+if(P){var real=null;try{real=window.localStorage;}catch(e){real=null;}
+  if(real){var ns={
+    getItem:function(k){return real.getItem(P+k);},
+    setItem:function(k,v){real.setItem(P+k,String(v));},
+    removeItem:function(k){real.removeItem(P+k);},
+    keys:function(){var r=[];for(var i=0;i<real.length;i++){var k=real.key(i);if(k&&k.indexOf(P)===0)r.push(k.slice(P.length));}return r;},
+    key:function(i){return this.keys()[i]===undefined?null:this.keys()[i];},
+    clear:function(){var self=this;this.keys().forEach(function(k){self.removeItem(k);});}};
+    Object.defineProperty(ns,'length',{get:function(){return ns.keys().length;}});
+    try{Object.defineProperty(window,'localStorage',{configurable:true,get:function(){return ns;}});}catch(e){}}}
+// "other games" button in the game's own menus; the arcade page answers the message by going back to the table select
+function scan(){X.forEach(function(r){document.querySelectorAll(r[0]).forEach(function(a){
+  var n=a.nextElementSibling;if(n&&n.classList.contains('arcade-exit'))return;
+  var b=document.createElement('button');b.type='button';b.className=(r[2]?r[2]+' ':'')+'arcade-exit';b.textContent=r[1];
+  b.addEventListener('click',function(e){e.stopPropagation();try{window.parent.postMessage({arcade:'exit'},'*');}catch(err){}});
+  a.insertAdjacentElement('afterend',b);});});}
+if(X.length&&window.parent!==window)document.addEventListener('DOMContentLoaded',function(){scan();
+  new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});});
+})();</script>
+<script>globalThis.__PB_ASSETS = @@ASSETS@@</script>
