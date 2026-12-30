@@ -6,7 +6,7 @@ import type { AssetIntelPayload } from "@/types/assetIntel";
 import type { CompanyPayload } from "@/types/company";
 import { managementReport, money } from "@/lib/company/analysis";
 import { defaultScenarios, impliedGrowth, runDcf, type ScenarioInputs, type ScenarioKey } from "@/lib/company/dcf";
-import { companyMetrics } from "@/lib/company/metrics";
+import { companyMetrics, periodHe } from "@/lib/company/metrics";
 import { claudePrompt, fullReport, reportAsText } from "@/lib/company/report";
 import { formatDateHe, formatPct, formatPrice } from "@/lib/format";
 import { ExtLink } from "./CompanyPanel";
@@ -113,7 +113,7 @@ function Dcf({ data, company, price }: { data: AssetIntelPayload; company: Compa
   if (m.currency !== "USD") return <p className="text-sm text-muted">החברה מדווחת ב-{m.currency} והמניה נסחרת בדולרים. החישוב לא זמין, כדי לא לערבב מטבעות.</p>;
 
   const inputs = (k: ScenarioKey): ScenarioInputs => ({ ...defaults[k], ...edits[k] });
-  const base = { revenue: m.revenue, margin_now: m.fcf_margin ?? 0, net_cash: m.net_cash ?? 0, shares, dilution: Math.min(5, Math.max(0, m.share_growth ?? 0)) };
+  const base = { revenue: (m.revenue * 12) / m.months, margin_now: m.fcf_margin ?? 0, net_cash: m.net_cash ?? 0, shares, dilution: Math.min(5, Math.max(0, m.share_growth ?? 0)) };
   const run = (k: ScenarioKey, over: Partial<ScenarioInputs> = {}) => runDcf({ ...base, ...inputs(k), ...over });
   const cur = inputs(key);
   const res = run(key);
@@ -205,7 +205,7 @@ function Dcf({ data, company, price }: { data: AssetIntelPayload; company: Compa
       </div>
       <p className="text-xs leading-relaxed text-muted">
         {res ? `${Math.round(res.terminal_share * 100)}% מהשווי מגיע מאחרי שנה 10, כלומר מהעתיד הרחוק. ` : ""}
-        בסיס: הכנסות {money(m.revenue)}, תזרים חופשי {money(m.fcf)}
+        בסיס: הכנסות {money(m.revenue)}, תזרים חופשי {money(m.fcf)} ({periodHe(m)}{m.months === 3 ? ", כפול 4" : ""})
         {m.net_cash !== null ? `, ${m.net_cash >= 0 ? "קופה נטו" : "חוב נטו"} ${money(Math.abs(m.net_cash))}` : ", בלי נתון חוב"}, לפי דוחות עד {formatDateHe(m.as_of)}. תגמול במניות לא מנוכה, ולכן השווי עלול לצאת גבוה מדי. זה תרגיל בהנחות, לא מחיר יעד ולא המלצה.
       </p>
     </div>

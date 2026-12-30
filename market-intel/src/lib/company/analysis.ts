@@ -1,7 +1,7 @@
 import type { AssetIntelPayload } from "@/types/assetIntel";
 import type { CompanyPayload, FilingEvent } from "@/types/company";
 import { formatCompact, formatDateHe, formatPct } from "../format.ts";
-import { companyMetrics, yearBefore, type CompanyMetrics } from "./metrics.ts";
+import { companyMetrics, periodHe, yearBefore, type CompanyMetrics } from "./metrics.ts";
 
 /**
  * "בדיקת החברה": red flags, last-report breakdown, financial strength and management review.
@@ -17,6 +17,8 @@ export const money = (v: number | null, currency = "USD") => {
   return v < 0 ? `מינוס ${s}` : s;
 };
 const p0 = (v: number) => `${Math.abs(v).toFixed(Math.abs(v) < 10 ? 1 : 0)}%`;
+/** One decimal, isolated left-to-right so a minus sign stays next to its number; never "-0.0%". */
+const pct1 = (v: number) => `\u2066${(Math.abs(v) < 0.05 ? 0 : v).toFixed(1)}%\u2069`;
 const within = (iso: string, days: number, now: number) => now - Date.parse(iso) <= days * DAY;
 const hasItem = (f: FilingEvent, item: string) => f.form.startsWith("8-K") && f.items.split(",").some((x) => x.trim() === item);
 
@@ -59,7 +61,7 @@ export function redFlags(c: CompanyPayload, d: AssetIntelPayload | null, nowMs =
   const flags: Flag[] = [];
   const passed: string[] = [];
   const not_checked: string[] = [];
-  const asOf = m ? `לפי דוחות עד ${formatDateHe(m.as_of)}${c.financials?.filed ? `, הוגשו ${formatDateHe(c.financials.filed)}` : ""}` : "";
+  const asOf = m ? `לפי דוחות עד ${formatDateHe(m.as_of)}${m.basis === "latest_quarter" ? " (רבעון אחד, כי החברה נסחרת פחות משנה)" : ""}${c.financials?.filed ? `, הוגשו ${formatDateHe(c.financials.filed)}` : ""}` : "";
   /** ready=false → the data is missing. */
   const check = (name: string, ready: boolean, flag: Flag | null) => {
     if (!ready) not_checked.push(name);
@@ -69,7 +71,7 @@ export function redFlags(c: CompanyPayload, d: AssetIntelPayload | null, nowMs =
 
   const g = m?.revenue_growth ?? null;
   check("קצב ההכנסות", g !== null, g !== null && g < 0
-    ? { id: "revenue", title: "ההכנסות יורדות", severity: g < -20 ? 8 : g < -5 ? 6 : 4, issue: `ההכנסות ב-12 החודשים האחרונים נמוכות ב-${p0(g)} מהשנה שלפניהן.`, why: "כשהמכירות יורדות קשה לשמור על רווח, והשוק נוטה להוריד את מחיר המניה.", evidence: `הכנסות: ${money(m!.revenue, m!.currency)}. ${asOf}` }
+    ? { id: "revenue", title: "ההכנסות יורדות", severity: g < -20 ? 8 : g < -5 ? 6 : 4, issue: `ההכנסות ${periodHe(m!)} נמוכות ב-${p0(g)} מהתקופה המקבילה בשנה שלפניה.`, why: "כשהמכירות יורדות קשה לשמור על רווח, והשוק נוטה להוריד את מחיר המניה.", evidence: `הכנסות: ${money(m!.revenue, m!.currency)}. ${asOf}` }
     : null);
 
   const rg = m?.receivables_growth ?? null;
@@ -97,7 +99,7 @@ export function redFlags(c: CompanyPayload, d: AssetIntelPayload | null, nowMs =
   const cfo = m?.cfo ?? null;
   const ni = m?.net_income ?? null;
   check("ייצור מזומן", cfo !== null, cfo !== null && cfo < 0
-    ? { id: "cash", title: "הפעילות שורפת מזומן", severity: m!.runway_months !== null && m!.runway_months < 12 ? 9 : m!.runway_months !== null && m!.runway_months < 24 ? 7 : 5, issue: `ב-12 החודשים האחרונים יצאו ${money(-cfo, m!.currency)} יותר ממה שנכנס.`, why: m!.runway_months !== null ? `בקצב הזה הקופה תספיק לעוד כ-${m!.runway_months > 60 ? "5 שנים ומעלה" : `${m!.runway_months.toFixed(0)} חודשים`}.` : "אם זה יימשך, החברה תצטרך לגייס כסף.", evidence: `קופה: ${money(m!.cash, m!.currency)}. ${asOf}` }
+    ? { id: "cash", title: "הפעילות שורפת מזומן", severity: m!.runway_months !== null && m!.runway_months < 12 ? 9 : m!.runway_months !== null && m!.runway_months < 24 ? 7 : 5, issue: `${periodHe(m!)} יצאו מהפעילות ${money(-cfo, m!.currency)} יותר ממה שנכנס.`, why: m!.runway_months !== null ? `בקצב הזה הקופה תספיק לעוד כ-${m!.runway_months > 60 ? "5 שנים ומעלה" : `${m!.runway_months.toFixed(0)} חודשים`}.` : "אם זה יימשך, החברה תצטרך לגייס כסף.", evidence: `קופה: ${money(m!.cash, m!.currency)}. ${asOf}` }
     : cfo !== null && ni !== null && ni > 0 && cfo < ni * 0.6
       ? { id: "accrual", title: "הרווח על הנייר גדול מהמזומן", severity: 5, issue: `הרווח המדווח הוא ${money(ni, m!.currency)}, אבל מהפעילות נכנסו רק ${money(cfo, m!.currency)}.`, why: "רווח שלא הופך למזומן לאורך זמן הוא סימן קלאסי לבעיה בדוחות. לפעמים הסיבה היא רווח חד-פעמי.", evidence: asOf }
       : null);
@@ -201,6 +203,8 @@ export interface ReportRow {
 }
 export interface ReportBreakdown {
   period_end: string;
+  /** The company files with the SEC once a year only. */
+  annual: boolean;
   filed: string | null;
   rows: ReportRow[];
   takeaways: string[];
@@ -216,9 +220,11 @@ export interface ReportBreakdown {
 export function reportBreakdown(c: CompanyPayload): ReportBreakdown | null {
   const f = c.financials;
   if (!f) return null;
-  const rowsSrc = f.quarters.length >= 2 && (!f.years[0] || f.quarters[0].end >= f.years[0].end) ? f.quarters : f.years;
+  const rowsSrc = f.quarters.length >= 1 && (!f.years[0] || f.quarters[0].end >= f.years[0].end) ? f.quarters : f.years;
   const a = rowsSrc[0];
   if (!a) return null;
+  const annual = rowsSrc === f.years;
+  const lastQ = annual ? " ברבעון האחרון" : "";
   const b = yearBefore(rowsSrc, a.end);
   const C = f.currency;
   const positives: string[] = [];
@@ -249,9 +255,9 @@ export function reportBreakdown(c: CompanyPayload): ReportBreakdown | null {
     const then = mg(b, k);
     if (now === null) continue;
     const diff = then === null ? null : now - then;
-    rows.push({ label, latest: `${now.toFixed(1)}%`, prior: then === null ? "—" : `${then.toFixed(1)}%`, change: diff === null ? "—" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)} נק'`, good: diff === null || Math.abs(diff) < 0.1 ? null : diff > 0, why });
-    if (diff !== null && diff >= 2) positives.push(`${label} עלו ל-${now.toFixed(0)}%.`);
-    if (diff !== null && diff <= -2) negatives.push(`${label} ירדו ל-${now.toFixed(0)}%.`);
+    rows.push({ label, latest: pct1(now), prior: then === null ? "—" : pct1(then), change: diff === null ? "—" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)} נק'`, good: diff === null || Math.abs(diff) < 0.1 ? null : diff > 0, why });
+    if (diff !== null && diff >= 2) positives.push(`${label} השתפרו מ-${pct1(then!)} ל-${pct1(now)}.`);
+    if (diff !== null && diff <= -2) negatives.push(`${label} ירדו מ-${pct1(then!)} ל-${pct1(now)}.`);
   }
 
   const m = companyMetrics(f);
@@ -259,15 +265,15 @@ export function reportBreakdown(c: CompanyPayload): ReportBreakdown | null {
   const eps = eRow ? { actual: eRow.actual!, estimate: eRow.estimate!, surprise_pct: eRow.surprise_pct } : null;
   if (eps) {
     const diff = eps.actual - eps.estimate;
-    if (diff > 0.004) positives.push(`הרווח למניה (${eps.actual.toFixed(2)}$) היה גבוה מתחזית האנליסטים (${eps.estimate.toFixed(2)}$).`);
-    else if (diff < -0.004) negatives.push(`הרווח למניה (${eps.actual.toFixed(2)}$) היה נמוך מתחזית האנליסטים (${eps.estimate.toFixed(2)}$).`);
+    if (diff > 0.004) positives.push(`הרווח למניה${lastQ} (${eps.actual.toFixed(2)}$) היה גבוה מתחזית האנליסטים (${eps.estimate.toFixed(2)}$).`);
+    else if (diff < -0.004) negatives.push(`הרווח למניה${lastQ} (${eps.actual.toFixed(2)}$) היה נמוך מתחזית האנליסטים (${eps.estimate.toFixed(2)}$).`);
   }
   const accel = m?.quarter_growth != null && m.prev_quarter_growth != null ? m.quarter_growth - m.prev_quarter_growth : null;
   const takeaways: string[] = [];
   if (a.revenue !== null && b?.revenue) takeaways.push(`ההכנסות: ${money(a.revenue, C)}, ${formatPct((a.revenue / b.revenue - 1) * 100, 0)} מול התקופה המקבילה.`);
   if (accel !== null && Math.abs(accel) >= 2) takeaways.push(accel > 0 ? `הצמיחה האיצה: ${m!.prev_quarter_growth!.toFixed(0)}% ברבעון הקודם, ${m!.quarter_growth!.toFixed(0)}% עכשיו.` : `הצמיחה האטה: ${m!.prev_quarter_growth!.toFixed(0)}% ברבעון הקודם, ${m!.quarter_growth!.toFixed(0)}% עכשיו.`);
   if (a.net_income !== null) takeaways.push(a.net_income >= 0 ? `רווח נקי של ${money(a.net_income, C)}.` : `הפסד נקי של ${money(-a.net_income, C)}.`);
-  if (eps) takeaways.push(Math.abs(eps.actual - eps.estimate) <= 0.004 ? "הרווח למניה היה בדיוק לפי התחזית." : `הרווח למניה ${eps.actual > eps.estimate ? "עקף" : "פספס"} את תחזית האנליסטים.`);
+  if (eps) takeaways.push(Math.abs(eps.actual - eps.estimate) <= 0.004 ? `הרווח למניה${lastQ} היה בדיוק לפי התחזית.` : `הרווח למניה${lastQ} ${eps.actual > eps.estimate ? "עקף" : "פספס"} את תחזית האנליסטים.`);
   if (m?.net_cash != null) takeaways.push(m.net_cash >= 0 ? `בקופה יש ${money(m.net_cash, C)} יותר מהחוב.` : `החוב גדול מהקופה ב-${money(-m.net_cash, C)}.`);
 
   const watch: string[] = [];
@@ -283,7 +289,7 @@ export function reportBreakdown(c: CompanyPayload): ReportBreakdown | null {
   const r3 = c.recommendations?.[3] ?? c.recommendations?.at(-1);
   const total = r ? r.buy + r.hold + r.sell : 0;
   const analysts = r && total > 0
-    ? `${r.buy} מתוך ${total} אנליסטים ממליצים לקנות, ${r.hold} להחזיק ו-${r.sell} למכור.` + (r3 && r3 !== r ? ` לפני כמה חודשים: ${r3.buy} המלצות קנייה.` : "")
+    ? `${r.buy} מתוך ${total} אנליסטים ממליצים לקנות, ${r.hold} להחזיק ו-${r.sell} למכור.` + (r3 && r3 !== r && r3.buy !== r.buy ? ` לפני כמה חודשים: ${r3.buy} המלצות קנייה.` : "")
     : null;
 
   const links: ReportBreakdown["links"] = [];
@@ -291,7 +297,7 @@ export function reportBreakdown(c: CompanyPayload): ReportBreakdown | null {
   const doc = c.filings?.find((x) => /^(10-Q|10-K|20-F|40-F)$/.test(x.form));
   if (press) links.push({ label: `הודעת התוצאות (${formatDateHe(press.date)})`, url: press.url });
   if (doc) links.push({ label: `הדוח המלא ${doc.form} (${formatDateHe(doc.date)})`, url: doc.url });
-  return { period_end: a.end, filed: f.filed, rows, takeaways: takeaways.slice(0, 5), positives, negatives, watch: watch.slice(0, 4), eps, analysts, links };
+  return { period_end: a.end, annual, filed: f.filed, rows, takeaways: takeaways.slice(0, 5), positives, negatives, watch: watch.slice(0, 4), eps, analysts, links };
 }
 
 /* ----------------------------- Financial strength ----------------------------- */
@@ -320,8 +326,8 @@ export function healthReport(c: CompanyPayload, nowMs = Date.now()): HealthRepor
   rows.push({
     label: "קופה מול חוב",
     value: m.net_cash === null ? "—" : m.net_cash >= 0 ? `עודף ${money(m.net_cash, C)}` : `חוב נטו ${money(-m.net_cash, C)}`,
-    level: m.net_cash === null ? "unknown" : m.net_cash >= 0 ? "good" : m.cfo !== null && m.cfo > 0 && -m.net_cash < m.cfo * 4 ? "ok" : "bad",
-    explain: m.net_cash === null ? "לא מצאנו את סכום החוב בדוח." : `קופה, כולל השקעות: ${money(m.cash, C)}. חוב: ${m.debt === 0 ? "לא דווח" : money(m.debt, C)}.${m.net_cash < 0 && m.cfo && m.cfo > 0 ? ` בקצב המזומן הנוכחי, כ-${(-m.net_cash / m.cfo).toFixed(1)} שנים להחזיר.` : ""}`,
+    level: m.net_cash === null ? "unknown" : m.net_cash >= 0 ? "good" : m.cfo !== null && m.cfo > 0 && -m.net_cash < ((m.cfo * 12) / m.months) * 4 ? "ok" : "bad",
+    explain: m.net_cash === null ? "סכום החוב לא מופיע בדיווח בצורה מלאה, ולכן לא חישבנו אותו." : `קופה, כולל השקעות: ${money(m.cash, C)}. חוב: ${m.debt === 0 ? "לא דווח" : money(m.debt, C)}.${m.net_cash < 0 && m.cfo && m.cfo > 0 ? ` בקצב המזומן הנוכחי, כ-${(-m.net_cash / ((m.cfo * 12) / m.months)).toFixed(1)} שנים להחזיר.` : ""}`,
   });
   rows.push({
     label: "חוב ביחס להון",
@@ -333,13 +339,13 @@ export function healthReport(c: CompanyPayload, nowMs = Date.now()): HealthRepor
     label: "כיסוי הריבית",
     value: m.interest_coverage === null ? (m.debt === 0 ? "אין חוב" : "—") : m.interest_coverage <= 0 ? "אין כיסוי" : `פי ${m.interest_coverage > 99 ? "99+" : m.interest_coverage.toFixed(1)}`,
     level: m.interest_coverage === null ? (m.debt === 0 ? "good" : "unknown") : m.interest_coverage >= 6 ? "good" : m.interest_coverage >= 2.5 ? "ok" : m.net_cash !== null && m.net_cash > 0 ? "ok" : "bad",
-    explain: "כמה פעמים הרווח התפעולי מכסה את תשלומי הריבית. מעל 6 נוח, מתחת ל-2.5 לחוץ.",
+    explain: `כמה פעמים הרווח התפעולי מכסה את תשלומי הריבית. מעל 6 נוח, מתחת ל-2.5 לחוץ.${m.interest_coverage !== null && m.interest_coverage < 2.5 && m.net_cash !== null && m.net_cash > 0 ? " כאן הקופה גדולה מהחוב, אז זה פחות מדאיג." : ""}`,
   });
   rows.push({
     label: "כמה זמן הקופה תספיק",
     value: m.fcf === null ? "—" : m.fcf >= 0 ? "לא שורפת מזומן" : m.runway_months === null ? "—" : m.runway_months > 60 ? "יותר מ-5 שנים" : `כ-${m.runway_months.toFixed(0)} חודשים`,
-    level: m.fcf === null ? "unknown" : m.fcf >= 0 ? "good" : m.runway_months === null ? "unknown" : m.runway_months >= 36 ? "ok" : "bad",
-    explain: m.fcf === null ? "חסר נתון מזומן בדוח." : `תזרים חופשי ב-12 חודשים: ${money(m.fcf, C)}.`,
+    level: m.fcf === null ? "unknown" : m.fcf >= 0 ? "good" : m.runway_months === null ? "unknown" : m.runway_months >= 24 ? "ok" : "bad",
+    explain: m.fcf === null ? "חסר נתון מזומן בדוח." : `תזרים חופשי ${periodHe(m)}: ${money(m.fcf, C)}.${m.cfo !== null && m.cfo > 0 && m.fcf < 0 ? " הפעילות עצמה מכניסה מזומן, וההוצאה היא על השקעות." : ""}`,
   });
   const trend = m.current_ratio !== null && m.current_ratio_year_ago !== null ? m.current_ratio - m.current_ratio_year_ago : null;
   rows.push({
@@ -412,14 +418,14 @@ export function managementReport(c: CompanyPayload, nowMs = Date.now()): Managem
   parts.push({
     label: "קניות ומכירות של בכירים",
     score: ins === null ? null : ins.buy_value > 100_000 && ins.buy_value >= ins.sell_value ? 5 : ins.buys > 0 ? 3.5 : ins.sells === 0 ? 3 : ins.sell_value > 100e6 ? 2 : 2.5,
-    text: ins === null ? "אין נתונים." : ins.buys + ins.sells === 0 ? "לא היו קניות או מכירות בבורסה בחצי השנה האחרונה." : `${ins.buys} קניות (${money(ins.buy_value)}) ו-${ins.sells} מכירות (${money(ins.sell_value)}) בחצי השנה האחרונה.`,
+    text: ins === null ? "אין נתונים." : ins.buys + ins.sells === 0 ? "לא היו קניות או מכירות בבורסה בחצי השנה האחרונה." : `${ins.buys ? `${ins.buys} קניות (${money(ins.buy_value)})` : "אין קניות"}, ${ins.sells ? `${ins.sells} עסקאות מכירה (${money(ins.sell_value)})` : "אין מכירות"} בחצי השנה האחרונה.`,
   });
 
   const sbc = m?.sbc_pct ?? null;
   parts.push({
     label: "תגמול במניות",
     score: sbc === null ? null : clamp(sbc < 3 ? 5 : sbc < 8 ? 4 : sbc < 15 ? 3 : sbc < 30 ? 2 : 1),
-    text: sbc === null ? "אין נתונים." : `תגמול במניות לכל העובדים: ${p0(sbc)} מההכנסות.`,
+    text: sbc === null ? "אין נתונים." : `שווה ${p0(sbc)} מההכנסות (כל העובדים, לא רק ההנהלה).`,
   });
 
   const scored = parts.filter((x) => x.score !== null);

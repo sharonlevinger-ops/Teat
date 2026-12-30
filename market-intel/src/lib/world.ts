@@ -94,7 +94,7 @@ export const WORLD_TOPICS: Record<WorldTopicId, TopicMeta> = {
     query: '("רעידת אדמה" OR הוריקן OR מגפה OR "שרשרת האספקה" OR "מתקפת סייבר" OR "קריסת בנק") כלכלה OR שווקים',
     query_en: "supply chain disruption OR cyberattack OR hurricane OR bank failure markets",
     why: "אסון, מגפה, תקלה גדולה או קריסת בנק עוצרים פעילות ומפחידים משקיעים בבת אחת.",
-    up: { label: "אירוע חריג", re: /(רעידת אדמה|הוריקן|מגפה|קריסת|קרס|שיבוש|השבתה|מתקפת סייבר|earthquake|hurricane|pandemic|outbreak|collapse|disruption|outage|cyberattack|bank failure)/i, effects: fx(-1, -1, 0, 0, -1), text: "אירוע חריג לוחץ בדרך כלל על כל השוק לזמן קצר. מתקפות סייבר דווקא מגבירות עניין בחברות סייבר." },
+    up: { label: "אירוע חריג", re: /(רעידת אדמה|הוריקן|מגפה|קריסת (בנק|הבנק|השווק|הבורס)|שיבוש|השבתה|earthquake|hurricane|pandemic|outbreak|disruption|bank failure)/i, effects: fx(-1, -1, 0, 0, -1), text: "אירוע חריג לוחץ בדרך כלל על כל השוק לזמן קצר." },
     down: { label: "חזרה לשגרה", re: /(חזר לפעילות|חזרה לפעילות|שוקם|restored|reopen|resum(e|es|ed))/i, effects: fx(1, 1, 0, 0, 1), text: "חזרה לשגרה מרגיעה את השוק." },
   },
 };

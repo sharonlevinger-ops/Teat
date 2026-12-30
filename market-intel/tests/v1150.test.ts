@@ -231,3 +231,37 @@ test("1.15.1: weak sources and metaphors are dropped", () => {
   const got = pickWorldHeadlines("shock", [h("רעידת אדמה בבנק ישראל: פרישת הנגיד", "מעריב"), h("הוריקן פגע בנמל", "Vietnam.vn"), h("שיבוש בשרשרת האספקה", "גלובס"), h("סנקציות", "شبكة"), h("מתקפת סייבר על בנק", "כלכליסט")], 6);
   assert.deepEqual(got.map((x) => x.source), ["גלובס", "כלכליסט"]);
 });
+
+test("1.15.2: a company listed less than a year ago is analyzed by its last quarter", () => {
+  const two = (a: number, b: number) => ({ units: { USD: quarters({ "2025-09-30": a, "2026-09-30": b }) } });
+  const f = parseCompanyFacts({ facts: { "us-gaap": {
+    Revenues: two(5576, 14575), OperatingIncomeLoss: two(-273, 2791), NetIncomeLoss: two(-1054, 4404),
+    NetCashProvidedByUsedInOperatingActivities: two(3769, 9631), PaymentsToAcquirePropertyPlantAndEquipment: two(6881, 19593),
+    CashAndCashEquivalentsAtCarryingValue: { units: { USD: inst({ "2026-09-30": 89855 }) } }, LongTermDebtNoncurrent: { units: { USD: inst({ "2026-09-30": 38844 }) } },
+    StockholdersEquity: { units: { USD: inst({ "2026-09-30": 176768 }) } },
+  } } });
+  const m = companyMetrics(f)!;
+  assert.equal(m.basis, "latest_quarter");
+  assert.equal(m.months, 3);
+  assert.equal(Math.round(m.revenue_growth!), 161);
+  assert.equal(Math.round(m.runway_months!), 27);
+  assert.ok(redFlags(company(f), intel(), NOW).score !== null);
+  assert.ok(reportBreakdown(company(f))!.rows.length >= 4);
+});
+
+test("1.15.2: debt that cannot explain the interest paid is unknown (Elbit)", () => {
+  const y = (v: number) => ({ units: { USD: [{ start: "2025-01-01", end: "2025-12-31", val: v }] } });
+  const f = parseCompanyFacts({ facts: { "us-gaap": {
+    Revenues: y(7938), NetIncomeLoss: y(534), OperatingIncomeLoss: y(671), InterestExpense: y(146),
+    CashAndCashEquivalentsAtCarryingValue: { units: { USD: inst({ "2025-12-31": 635 }) } }, LongTermDebtNoncurrent: { units: { USD: inst({ "2025-12-31": 101 }) } },
+    StockholdersEquity: { units: { USD: inst({ "2025-12-31": 4129 }) } },
+  } } });
+  assert.equal(companyMetrics(f)!.debt, null);
+  assert.ok(!healthReport(company(f), NOW)!.rows[0].explain.includes("101"));
+});
+
+test("1.15.2: no negative zero, and one hacked company is not a world shock", () => {
+  const f = parseCompanyFacts(RAW({ OperatingIncomeLoss: { units: { USD: CF.map((r) => ({ ...r, val: r.end < "2026" ? -r.val * 0.2 : -1 })) } } }));
+  assert.doesNotMatch(JSON.stringify(reportBreakdown(company(f))), /-0\.0%|--/);
+  assert.equal(topicSignal({ id: "shock", headlines: [H("מניית RS Group קורסת בעקבות מתקפת סייבר"), H("גוגל חושפת מתקפת סייבר")] }), null);
+});

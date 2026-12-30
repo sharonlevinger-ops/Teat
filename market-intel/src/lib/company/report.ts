@@ -1,7 +1,7 @@
 import type { AssetIntelPayload } from "@/types/assetIntel";
 import type { CompanyPayload } from "@/types/company";
 import { formatDateHe, formatNumber, formatPct, formatPrice } from "../format.ts";
-import { companyMetrics } from "./metrics.ts";
+import { companyMetrics, periodHe } from "./metrics.ts";
 import { cryptoFlags, healthReport, managementReport, money, redFlags, reportBreakdown } from "./analysis.ts";
 import { buildDebate } from "./debate.ts";
 import { buildCatalysts } from "../catalystCalendar.ts";
@@ -29,9 +29,9 @@ export function fullReport(d: AssetIntelPayload, c: CompanyPayload | null, now =
   add("מה זה ואיך מרוויחים", "fact", [d.profile.moat_notes, `תחום: ${d.profile.sector}, ${d.profile.industry}.`, d.profile.market_cap !== null && `שווי שוק: ${money(d.profile.market_cap)}.`]);
   if (m) {
     add("ביצועים", "fact", [
-      `הכנסות ב-12 החודשים האחרונים: ${money(m.revenue, C)}${m.revenue_growth !== null ? ` (${formatPct(m.revenue_growth, 0)} מול השנה הקודמת)` : ""}.`,
+      `הכנסות ${periodHe(m)}: ${money(m.revenue, C)}${m.revenue_growth !== null ? ` (${formatPct(m.revenue_growth, 0)} מול התקופה המקבילה)` : ""}.`,
       m.gross_margin !== null && `שולי רווח גולמי: ${m.gross_margin.toFixed(0)}% (מה שנשאר אחרי עלות הייצור).`,
-      m.operating_margin !== null && `שולי רווח תפעולי: ${m.operating_margin.toFixed(0)}% (מה שנשאר אחרי כל הוצאות העסק).`,
+      m.operating_margin !== null && `שולי רווח תפעולי: \u2066${m.operating_margin.toFixed(0)}%\u2069 (מה שנשאר אחרי כל הוצאות העסק).`,
       m.net_income !== null && `${m.net_income >= 0 ? "רווח" : "הפסד"} נקי: ${money(Math.abs(m.net_income), C)}.`,
       m.fcf !== null && `תזרים חופשי: ${money(m.fcf, C)} (המזומן שנשאר אחרי השקעות).`,
       m.debt !== null && `קופה: ${money(m.cash, C)}. חוב: ${m.debt === 0 ? "לא דווח" : money(m.debt, C)}.`,

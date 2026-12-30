@@ -29,9 +29,10 @@ export function MoatCompare({ a, b }: { a: { ticker: string; name: string }; b: 
   if (!ma && !mb && !ra && !rb) return null;
   const da = moatDirection(ma, mb);
   const dbb = moatDirection(mb, ma);
+  const yearly = (m: typeof ma) => (m?.revenue == null ? "—" : `${m.months === 3 ? "כ-" : ""}${money((m.revenue * 12) / m.months, m.currency)}`);
   const p = (v: number | null | undefined, d = 0) => (v === null || v === undefined ? "—" : `${v.toFixed(d)}%`);
   const rows: Array<[string, string, string]> = [
-    ["הכנסות בשנה", money(ma?.revenue ?? null, ma?.currency), money(mb?.revenue ?? null, mb?.currency)],
+    ["הכנסות בשנה", yearly(ma), yearly(mb)],
     ["צמיחה", formatPct(ma?.revenue_growth, 0), formatPct(mb?.revenue_growth, 0)],
     ["שולי רווח גולמי", p(ma?.gross_margin), p(mb?.gross_margin)],
     ["שולי רווח תפעולי", p(ma?.operating_margin), p(mb?.operating_margin)],
