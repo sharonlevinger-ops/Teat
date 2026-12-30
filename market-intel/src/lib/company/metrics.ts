@@ -3,8 +3,13 @@ import type { BalanceFacts, CompanyFinancials, PeriodFacts } from "@/types/compa
 /** Numbers derived from the filings. All percentages are 0–100. Pure. */
 export interface CompanyMetrics {
   currency: string;
-  /** "quarters" = last 4 quarters; "year" = last annual report (companies that report once a year). */
-  basis: "quarters" | "year";
+  /**
+   * "quarters" = last 4 quarters; "year" = last annual report (companies that report once a year);
+   * "latest_quarter" = one quarter only (a company listed less than a year ago).
+   */
+  basis: "quarters" | "year" | "latest_quarter";
+  /** How many months the sums (revenue, cash flow...) cover. */
+  months: 12 | 3;
   /** Last day covered. */
   as_of: string;
   revenue: number | null;
@@ -76,10 +81,11 @@ export function companyMetrics(f: CompanyFinancials | null | undefined): Company
   const y = f.years;
   // Quarters are preferred, unless a newer annual report exists (companies that file only yearly).
   const useQuarters = q.length >= 4 && fourFrom(q, 0) !== null && (!y[0] || q[0].end >= y[0].end);
-  const now = useQuarters ? fourFrom(q, 0)! : y[0] ? [y[0]] : null;
+  const single = !useQuarters && !!q[0] && (!y[0] || Date.parse(q[0].end) - Date.parse(y[0].end) > 200 * DAY);
+  const now = useQuarters ? fourFrom(q, 0)! : single ? [q[0]] : y[0] ? [y[0]] : null;
   if (!now) return null;
   const startOfPrev = useQuarters ? q.findIndex((r) => gap(r.end, new Date(Date.parse(q[0].end) - 365 * DAY).toISOString()) <= 20) : -1;
-  const before = useQuarters ? (startOfPrev >= 0 ? fourFrom(q, startOfPrev) : null) : y[1] && gap(y[0].end, y[1].end) < 380 ? [y[1]] : null;
+  const before = useQuarters ? (startOfPrev >= 0 ? fourFrom(q, startOfPrev) : null) : single ? (yearBefore(q, q[0].end) ? [yearBefore(q, q[0].end)!] : null) : y[1] && gap(y[0].end, y[1].end) < 380 ? [y[1]] : null;
 
   const n = (k: keyof PeriodFacts) => sumOf(now, k);
   const p = (k: keyof PeriodFacts) => (before ? sumOf(before, k) : null);
@@ -89,11 +95,13 @@ export function companyMetrics(f: CompanyFinancials | null | undefined): Company
   const opNow = pct(n("operating_income"), revenue);
   const gmNow = pct(n("gross_profit"), revenue);
 
-  const latest = useQuarters ? q[0] : y[0];
-  const lastYear = yearBefore(useQuarters ? q : y, latest.end);
+  const byQuarter = useQuarters || single;
+  const months = single ? 3 : 12;
+  const latest = byQuarter ? q[0] : y[0];
+  const lastYear = yearBefore(byQuarter ? q : y, latest.end);
   // Basic shares: the diluted count jumps by itself when a company moves from loss to profit.
   const rawShare = growth(latest.basic_shares, lastYear?.basic_shares ?? null) ?? growth(latest.diluted_shares, lastYear?.diluted_shares ?? null);
-  const prevQ = useQuarters ? q[1] : null;
+  const prevQ = byQuarter && q[1] && gap(q[0].end, q[1].end) < 100 ? q[1] : null;
   const prevQYear = prevQ ? yearBefore(q, prevQ.end) : null;
 
   const bal: BalanceFacts | null = f.balances[0] ?? null;
@@ -101,16 +109,19 @@ export function companyMetrics(f: CompanyFinancials | null | undefined): Company
   const cash = bal?.cash ?? null;
   const interest = n("interest_expense");
   // No debt line and no interest paid = no borrowings. No debt line but interest is paid = unknown, never "zero".
-  const debt = bal ? (bal.debt ?? (interest ? null : 0)) : null;
+  // Interest far above any normal rate on the reported debt means some borrowings are tagged elsewhere: unknown too.
+  const known = bal?.debt ?? (interest ? null : 0);
+  const debt = !bal || known === null || (interest !== null && (interest * 12) / months > known * 0.25 && interest > 0) ? null : known;
   const op = n("operating_income");
 
   return {
     currency: f.currency,
-    basis: useQuarters ? "quarters" : "year",
+    basis: useQuarters ? "quarters" : single ? "latest_quarter" : "year",
+    months,
     as_of: latest.end,
     revenue,
     revenue_growth: growth(revenue, p("revenue")),
-    quarter_growth: useQuarters ? growth(q[0].revenue, lastYear?.revenue ?? null) : null,
+    quarter_growth: byQuarter ? growth(q[0].revenue, lastYear?.revenue ?? null) : null,
     prev_quarter_growth: prevQ ? growth(prevQ.revenue, prevQYear?.revenue ?? null) : null,
     gross_margin: gmNow,
     gross_margin_change: minus(gmNow, pct(p("gross_profit"), p("revenue"))),
@@ -136,6 +147,9 @@ export function companyMetrics(f: CompanyFinancials | null | undefined): Company
     current_ratio: bal ? ratio(bal.current_assets, bal.current_liabilities) : null,
     current_ratio_year_ago: balYear ? ratio(balYear.current_assets, balYear.current_liabilities) : null,
     receivables_growth: bal && balYear ? growth(bal.receivables, balYear.receivables) : null,
-    runway_months: fcf !== null && fcf < 0 && cash !== null ? (cash / -fcf) * 12 : null,
+    runway_months: fcf !== null && fcf < 0 && cash !== null ? (cash / -fcf) * months : null,
   };
 }
+
+/** "ב-12 החודשים האחרונים" / "ברבעון האחרון": what the sums in the metrics cover. */
+export const periodHe = (m: CompanyMetrics) => (m.basis === "quarters" ? "ב-12 החודשים האחרונים" : m.basis === "year" ? "בשנת הדיווח האחרונה" : "ברבעון האחרון");

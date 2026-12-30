@@ -88,6 +88,7 @@ export function ReportView({ c }: { c: CompanyPayload }) {
       <p className="text-xs text-muted">
         התקופה שהסתיימה ב-{formatDateHe(r.period_end)}
         {r.filed ? `, הדוח הוגש ב-${formatDateHe(r.filed)}` : ""}
+        {r.annual ? ". החברה מגישה בארה\"ב דוח מלא רק פעם בשנה, ולכן ייתכנו תוצאות חדשות יותר." : ""}
       </p>
       <Bullets title="העיקר" items={r.takeaways} tone="none" />
       <div className="overflow-hidden rounded-xl border border-line">
@@ -108,7 +109,7 @@ export function ReportView({ c }: { c: CompanyPayload }) {
                   <span className="block text-xs leading-snug text-muted">{x.why}</span>
                 </td>
                 <td className="p-2">
-                  <bdi>{x.latest}</bdi>
+                  <bdi className="whitespace-nowrap">{x.latest}</bdi>
                 </td>
                 <td className="p-2 text-muted">
                   <bdi>{x.prior}</bdi>

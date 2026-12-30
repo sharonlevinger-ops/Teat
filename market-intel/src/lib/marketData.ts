@@ -434,6 +434,7 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 }
 
 const QUOTE_CONCURRENCY = 4;
+const SAVED_AFTER_MS = 3 * 60_000;
 /** One minute while trading (matches the device's polling and the free Finnhub quota), 5 minutes when closed. */
 const quoteTtl = (session: MarketSession) => (session === "CLOSED" ? 5 * 60_000 : 60_000);
 
@@ -454,11 +455,13 @@ export async function getEquityQuotes(
         maxStaleMs: 7 * 24 * 3600_000,
         keepLastGood: true,
       });
-      if (r.status === "stale") anyStale = true;
+      // One missed refresh (busy source) is not an outage: the price is called saved only after 3 minutes.
+      const old = r.status === "stale" && Date.now() - r.storedAt > SAVED_AFTER_MS;
+      if (old) anyStale = true;
       if (r.value.origin === "fallback") usedFallback = true;
       const origin: DataOrigin =
         r.value.origin === "demo" ? "demo" : r.status === "live" ? (r.value.origin === "fallback" ? "fallback" : "live") : "cached";
-      return { ...r.value, session, origin, is_stale: r.status === "stale" };
+      return { ...r.value, session, origin, is_stale: old };
     } catch (err) {
       failures++;
       console.error(`[quotes] all providers failed for ${s}: ${(err as Error).message}`);

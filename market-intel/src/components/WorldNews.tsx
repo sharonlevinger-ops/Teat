@@ -70,7 +70,11 @@ export function WorldCard() {
   const { data } = useWorld();
   if (!data) return null;
   const signals = data.topics.map((t) => ({ t, s: topicSignal(t, data.gauges) })).filter((x) => x.s && x.s.dir !== "mixed");
-  const latest = data.topics.flatMap((t) => t.headlines).sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? "")).slice(0, 2);
+  const hebrew = (h: WorldHeadline) => (/[\u0590-\u05FF]/.test(h.title) ? 1 : 0);
+  const latest = data.topics
+    .flatMap((t) => t.headlines)
+    .sort((a, b) => hebrew(b) - hebrew(a) || (b.published_at ?? "").localeCompare(a.published_at ?? ""))
+    .slice(0, 2);
   if (!signals.length && !latest.length && data.gauges.every((g) => g.change_pct === null)) return null;
   return (
     <Card className="mt-3 !p-3">
