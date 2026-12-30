@@ -74,7 +74,10 @@ export function buildDebate(d: AssetIntelPayload, c: CompanyPayload | null): Deb
       );
     }
     const comp = d.profile.moat_notes;
-    if (comp && !comp.startsWith("נכס שהוספת")) add("תחרות", comp, "מתחרות גדולות יכולות להוריד מחירים או לחקות את המוצר.", 0);
+    if (comp && !comp.startsWith("נכס שהוספת")) {
+      const fund = comp.startsWith("קרן ש");
+      add(fund ? "פיזור" : "תחרות", comp, fund ? "כשכל התחום יורד, גם הקרן יורדת, ויש דמי ניהול." : "מתחרות גדולות יכולות להוריד מחירים או לחקות את המוצר.", 0);
+    }
     const flags = c?.applicable ? redFlags(c, d) : null;
     if (flags?.score != null) {
       const top = flags.flags[0];
