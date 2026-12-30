@@ -9,7 +9,7 @@ import { isoDate, zonedParts } from "./timeZones.ts";
  */
 
 /** Bump when the scoring changes: the current week's list is then built again. */
-export const SCORE_VERSION = 2;
+export const SCORE_VERSION = 3;
 export const TOP_N = 10;
 export const BASE_IDS = ["bitcoin", "ethereum"] as const;
 
@@ -205,7 +205,7 @@ export function gainerWarning(r: MarketRow): string | null {
   return null;
 }
 
-const NOISE = /^convert\b|predict|exchange rate|\bto (usd|eur|inr)\b|price today|prediction|forecast|could (reach|hit)|will (reach|hit)|presale|best (crypto|altcoin|coin)|top \d+|to (buy|watch)|price analysis|technical analysis|\d+x\b|how to buy|casino|airdrop guide/i;
+const NOISE = /\bconvert\b|\bconverter\b|predict|exchange rate|\bto (usd|eur|inr)\b|price today|prediction|forecast|could (reach|hit)|will (reach|hit)|presale|best (crypto|altcoin|coin)|top \d+|to (buy|watch)|price analysis|technical analysis|\d+x\b|how to buy|casino|airdrop guide/i;
 const CAUSE = /\bwhy\b|launch|listing|lists?\b|etf|upgrade|mainnet|partner|acqui|buyback|burn|integrat|approv|unveil|hack|exploit|surge|soar|rall|jump|record|inflow|treasury/i;
 
 /** The headline most likely to explain the move, or null. Predictions and ads are skipped. */
@@ -271,7 +271,7 @@ function whyText(part: PartId, r: MarketRow, u: Usage | undefined, btc: MarketRo
       return `גדול וקל לקנות ולמכור: שווי ${formatCompact(r.market_cap)}, ונסחרים ${formatCompact(r.total_volume)} ביום.`;
     case "supply":
       if (share === null || share < 0.7) return null;
-      if (noCap(r)) return `${share >= 0.995 ? "כל המטבעות הקיימים" : `${abs(share * 100)} מהמטבעות הקיימים`} כבר בשוק. אין תקרה קבועה, אז נוצרים עוד בהדרגה.`;
+      if (noCap(r)) return `${share >= 0.995 ? "כל המטבעות הקיימים" : `${abs(share * 100)} מהמטבעות הקיימים`} כבר בשוק. אין תקרה קבועה, אז ייתכן שייווצרו עוד.`;
       if (share >= 0.995) return "כל המטבעות כבר בשוק, אז לא צפוי היצע חדש שילחץ על המחיר.";
       return share >= 0.9 ? `${abs(share * 100)} מהמטבעות כבר בשוק, אז אין הרבה היצע חדש שילחץ על המחיר.` : `רוב המטבעות (${abs(share * 100)}) כבר בשוק.`;
     case "resilience":
@@ -510,6 +510,6 @@ export const COIN_ABOUT: Record<string, { he: string; about: string }> = {
   starknet: { he: "סטארקנט", about: "רשת הרחבה לאת'ריום, של החברה הישראלית StarkWare." },
   "redstone-oracles": { he: "רדסטון", about: "מעביר מחירים ונתונים מהעולם לאפליקציות קריפטו." },
   "jito-governance-token": { he: "ג'יטו", about: "שירות להפקת ריבית על סולאנה." },
-  "venice-token": { he: "ונציה", about: "שירות בינה מלאכותית ששם דגש על פרטיות." },
+  "venice-token": { he: "Venice", about: "שירות בינה מלאכותית ששם דגש על פרטיות." },
   dash: { he: "דאש", about: "מטבע תשלומים ותיק, עם אפשרות לפרטיות." },
 };
