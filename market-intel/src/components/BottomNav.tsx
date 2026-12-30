@@ -17,7 +17,7 @@ const TABS = [
 /** Fixed bottom tab bar (thumb-reachable on iPhone; respects the home-indicator safe area). */
 export function BottomNav() {
   const pathname = usePathname();
-  const active = (href: string) => (href === "/" ? pathname === "/" || pathname.startsWith("/asset") : pathname.startsWith(href));
+  const active = (href: string) => (href === "/" ? pathname === "/" || pathname.startsWith("/asset") || pathname.startsWith("/coins") : pathname.startsWith(href));
   return (
     <nav aria-label="ניווט ראשי" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
       <ul className="mx-auto grid max-w-xl grid-cols-3">

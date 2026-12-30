@@ -34,7 +34,7 @@ const BINANCE_HOSTS = ["https://data-api.binance.vision", "https://api.binance.c
 const YAHOO_HOSTS = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"];
 const COINGECKO = "https://api.coingecko.com/api/v3";
 
-function coingeckoHeaders(): Record<string, string> {
+export function coingeckoHeaders(): Record<string, string> {
   const key = process.env.COINGECKO_DEMO_API_KEY;
   return key ? { "x-cg-demo-api-key": key } : {};
 }

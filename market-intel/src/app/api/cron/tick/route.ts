@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ensureWeeklyCoins } from "@/lib/coinRankLoad";
 import { runAlertsJob, runHourly } from "@/lib/cronJobs";
 
 export const maxDuration = 60;
@@ -19,7 +20,11 @@ export async function GET(req: NextRequest) {
   const force = forceParam === "morning" || forceParam === "earnings" || forceParam === "journal" || forceParam === "weekly" || forceParam === "evening" || forceParam === "event" ? forceParam : undefined;
   try {
     if (job === "alerts") return NextResponse.json(await runAlertsJob());
-    if (job === "hourly") return NextResponse.json(await runHourly(force));
+    if (job === "hourly") {
+      const out = await runHourly(force);
+      const coins = force ? undefined : await ensureWeeklyCoins().catch((err: Error) => `failed: ${err.message}`);
+      return NextResponse.json(coins ? { ...out, coins } : out);
+    }
     return NextResponse.json({ error: "unknown job" }, { status: 400 });
   } catch (err) {
     console.error(`[cron] ${job} failed: ${(err as Error).message}`);
