@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, RotateCcw } from "lucide-react";
+import { ListChecks, Plus, RotateCcw } from "lucide-react";
 import type { WatchlistEntry } from "@/types/assetIntel";
 import { DEFAULT_WATCHLIST, sanitizeTicker } from "@/lib/assets";
 import { searchByName, type NameHit } from "@/lib/hebrewNames";
+import { QuickCheck, type CheckTarget } from "./QuickCheck";
 import { Segmented, Sheet } from "./ui";
 
 interface Props {
@@ -20,15 +21,18 @@ export function AddAssetSheet({ open, onClose, list, onAdd, onReset }: Props) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<{ kind: "idle" | "loading" | "error" | "ok"; msg?: string }>({ kind: "idle" });
 
+  const [check, setCheck] = useState<CheckTarget | null>(null);
+
   const missingDefaults = DEFAULT_WATCHLIST.filter((d) => !list.some((e) => e.ticker === d.ticker && e.asset_type === d.asset_type));
 
   const hebrew = /[\u0590-\u05FF]/.test(query);
   const hits = query.trim() ? searchByName(query) : [];
 
-  const submit = async (pick?: NameHit) => {
+  /** mode "check": show the 6-question check first, and add only if the user confirms. */
+  const submit = async (pick?: NameHit, mode: "add" | "check" = "add"): Promise<void> => {
     const typ = pick?.asset_type ?? type;
     if (!pick && hebrew) {
-      if (hits[0]) return submit(hits[0]);
+      if (hits[0]) return submit(hits[0], mode);
       setStatus({ kind: "error", msg: "לא מצאנו נכס בשם הזה. נסו שם אחר או את הסימול באנגלית." });
       return;
     }
@@ -39,11 +43,17 @@ export function AddAssetSheet({ open, onClose, list, onAdd, onReset }: Props) {
       return;
     }
     setStatus({ kind: "loading" });
+    setCheck(null);
     try {
       const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&type=${typ}`);
       if (!res.ok) throw new Error("not found");
       const data = (await res.json()) as { ticker: string; name: string; asset_type: "crypto" | "equity"; coingecko_id: string | null };
       const name = pick?.name_he ?? data.name;
+      if (mode === "check") {
+        setCheck({ ticker: data.ticker, name, asset_type: data.asset_type, coingecko_id: data.coingecko_id ?? undefined });
+        setStatus({ kind: "idle" });
+        return;
+      }
       onAdd({ ticker: data.ticker, asset_type: data.asset_type, name, coingecko_id: data.coingecko_id ?? undefined });
       setStatus({ kind: "ok", msg: `${name} נוסף לרשימה.` });
       setQuery("");
@@ -84,6 +94,26 @@ export function AddAssetSheet({ open, onClose, list, onAdd, onReset }: Props) {
             <Plus className="size-4" /> {status.kind === "loading" ? "בודק…" : "הוספה"}
           </button>
         </form>
+        <button
+          type="button"
+          disabled={status.kind === "loading" || !query.trim()}
+          onClick={() => void submit(undefined, "check")}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-line bg-card text-sm disabled:opacity-50"
+        >
+          <ListChecks className="size-4 text-accent" /> בדיקה מהירה לפני ההוספה
+        </button>
+        {check ? (
+          <QuickCheck
+            target={check}
+            onClose={() => setCheck(null)}
+            onAdd={() => {
+              onAdd({ ticker: check.ticker, asset_type: check.asset_type, name: check.name, coingecko_id: check.coingecko_id });
+              setStatus({ kind: "ok", msg: `${check.name} נוסף לרשימה.` });
+              setCheck(null);
+              setQuery("");
+            }}
+          />
+        ) : null}
         {hits.length ? (
           <ul className="space-y-1.5" aria-label="תוצאות חיפוש">
             {hits.map((h) => {

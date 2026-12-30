@@ -12,6 +12,7 @@ import { MorningPulseView } from "@/components/MorningPulseView";
 import { PushLostBanner } from "@/components/PushLostBanner";
 import { EveningTrialBanner } from "@/components/EveningTrialBanner";
 import { WeekCard } from "@/components/WeekCard";
+import { WorldCard } from "@/components/WorldNews";
 import { QuickCompareModal } from "@/components/QuickCompareModal";
 import { SectorCard } from "@/components/SectorCard";
 import { SectorCompareCard } from "@/components/SectorCompareCard";
@@ -97,6 +98,7 @@ export default function WatchlistPage() {
       <PushLostBanner />
       <EveningTrialBanner />
       <MarketMoodBar list={list} />
+      <WorldCard />
       <AttentionCard list={list} summaries={summaries} />
 
       <div className="mt-3 grid grid-cols-2 gap-2">

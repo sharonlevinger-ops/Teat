@@ -7,6 +7,7 @@ import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { TREND_LABEL_HE } from "@/lib/analysis";
 import { deltaClass, formatPct, formatPrice } from "@/lib/format";
 import { btcCorrelation } from "@/lib/correlation";
+import { MoatCompare } from "./MoatCompare";
 import { Sheet, Skeleton } from "./ui";
 
 interface Props {
@@ -173,6 +174,7 @@ export function QuickCompareModal({ open, onClose, list, initialA }: Props) {
     };
   }, [open, aKey, bKey, data, list]);
 
+  const nameOf = (k: string, p: AssetIntelPayload) => list.find((e) => keyOf(e) === k)?.name ?? p.profile.name_he;
   const a = data[aKey];
   const b = data[bKey];
 
@@ -256,6 +258,9 @@ export function QuickCompareModal({ open, onClose, list, initialA }: Props) {
               </table>
             </div>
             <CompareChart a={a} b={b} />
+            {a.asset_type === "equity" && b.asset_type === "equity" && a.ticker !== b.ticker ? (
+              <MoatCompare a={{ ticker: a.ticker, name: nameOf(aKey, a) }} b={{ ticker: b.ticker, name: nameOf(bKey, b) }} />
+            ) : null}
             <div className="rounded-2xl bg-card p-3 text-sm leading-relaxed">
               <p className="mb-1 font-medium">בקצרה</p>
               {buildSummaryHe(a, b)}

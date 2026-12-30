@@ -39,9 +39,10 @@ interface RssItem {
   source?: unknown;
 }
 
-export async function fetchNewsHeadlines(query: string, limit = 8): Promise<NewsItem[]> {
+export async function fetchNewsHeadlines(query: string, limit = 8, lang: "en" | "he" = "en"): Promise<NewsItem[]> {
   if (isMockMode()) return mockNews(query);
-  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(`${query} when:2d`)}&hl=en-US&gl=US&ceid=US:en`;
+  const edition = lang === "he" ? "hl=he&gl=IL&ceid=IL:he" : "hl=en-US&gl=US&ceid=US:en";
+  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(`${query} when:2d`)}&${edition}`;
   const xml = await fetchTextRetry(url, { timeoutMs: 8000, headers: { "User-Agent": DESKTOP_UA } });
   const doc = parser.parse(xml) as { rss?: { channel?: { item?: RssItem | RssItem[] } } };
   const items = asArray(doc.rss?.channel?.item);

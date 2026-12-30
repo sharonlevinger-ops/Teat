@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { List, Settings } from "lucide-react";
+import { Globe2, List, Settings } from "lucide-react";
 
 /**
  * The portfolio, earnings and weekly-review screens are not in the bar (1.10.0): they still exist, so the
@@ -10,6 +10,7 @@ import { List, Settings } from "lucide-react";
  */
 const TABS = [
   { href: "/", label: "רשימה", icon: List },
+  { href: "/world", label: "עולם", icon: Globe2 },
   { href: "/settings", label: "הגדרות", icon: Settings },
 ] as const;
 
@@ -19,7 +20,7 @@ export function BottomNav() {
   const active = (href: string) => (href === "/" ? pathname === "/" || pathname.startsWith("/asset") : pathname.startsWith(href));
   return (
     <nav aria-label="ניווט ראשי" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-      <ul className="mx-auto grid max-w-xl grid-cols-2">
+      <ul className="mx-auto grid max-w-xl grid-cols-3">
         {TABS.map(({ href, label, icon: Icon }) => (
           <li key={href}>
             <Link
