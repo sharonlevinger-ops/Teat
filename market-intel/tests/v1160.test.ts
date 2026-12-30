@@ -52,7 +52,7 @@ test("facts: burned, uncapped and renamed coins are described correctly", () => 
   assert.match(text(row("near", { circulating_supply: 100, total_supply: 100, max_supply: null })), /אין תקרה/);
   assert.doesNotMatch(text(row("sky", { ath_date: "2024-12-01T00:00:00Z", atl_date: "2025-02-01T00:00:00Z", market_cap: 9e8 })), /צעיר/);
   assert.doesNotMatch(text(row("uniswap", { ath_change_percentage: -90 })), /החזיק טוב/);
-  assert.equal(pickHeadline([{ title: "Convert 10 COP (Colombian Peso) to JTO (JITO)", published_at: null }, { title: "Jito is Predicted to Drop", published_at: null }], "Jito", "jto"), null);
+  assert.equal(pickHeadline([{ title: "Convert 10 COP (Colombian Peso) to JTO (JITO)", published_at: null }, { title: "100 JTO to CAD: Convert Jito", published_at: null }, { title: "Jito is Predicted to Drop", published_at: null }], "Jito", "jto"), null);
 });
 
 test("score stays within its limits and rewards real usage", () => {

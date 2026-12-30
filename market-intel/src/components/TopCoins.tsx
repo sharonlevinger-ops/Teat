@@ -136,7 +136,7 @@ function StrongCard({ c, place, now }: { c: StrongCoin; place?: number; now?: { 
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <span className="min-w-0">
-              {place ? <span className="num text-muted">{place}. </span> : null}
+              {place ? <span className="num me-1.5 text-muted">#{place}</span> : null}
               <Name id={c.id} name={c.name} symbol={c.symbol} />
               {c.is_new ? <span className="ms-1.5 rounded-full bg-accent/20 px-2 py-0.5 text-xs text-accent">חדש השבוע</span> : null}
             </span>

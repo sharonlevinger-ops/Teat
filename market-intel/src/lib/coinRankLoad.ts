@@ -185,7 +185,7 @@ const coinTopics = (title: string): string[] =>
 
 async function headlineFor(r: MarketRow): Promise<CoinHeadline | null> {
   const c = await cached(
-    `coins:news2:${r.id}`,
+    `coins:news3:${r.id}`,
     6 * H,
     async () => {
       const items = (await fetchNewsHeadlines(`"${r.name}" ${r.symbol.toUpperCase()} crypto`, 25, "en", 7)).filter((i) => !isQuotePage(i.title));
