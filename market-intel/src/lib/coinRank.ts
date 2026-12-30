@@ -9,7 +9,7 @@ import { isoDate, zonedParts } from "./timeZones.ts";
  */
 
 /** Bump when the scoring changes: the current week's list is then built again. */
-export const SCORE_VERSION = 1;
+export const SCORE_VERSION = 2;
 export const TOP_N = 10;
 export const BASE_IDS = ["bitcoin", "ethereum"] as const;
 
@@ -180,12 +180,11 @@ export function gainerReasons(r: MarketRow, market: { btc_7d: number | null; med
   const out: string[] = [];
   const mid = market.median_7d;
   if (mid !== null) {
-    const btc = market.btc_7d !== null ? `, וביטקוין ${pct(market.btc_7d, true)}` : "";
-    if (mid > 2 && mid >= c * 0.5) out.push(`חלק גדול מהעלייה הוא של השוק כולו: המטבע האמצעי ${pct(mid, true)}${btc}.`);
-    else out.push(`עלה הרבה יותר מהשוק (המטבע האמצעי ${pct(mid, true)}${btc}), אז הסיבה כנראה קשורה אליו.`);
+    if (mid > 2 && mid >= c * 0.5) out.push(`חלק גדול מהעלייה הוא של השוק כולו: גם המטבע האמצעי עלה ${pct(mid)}.`);
+    else out.push("עלה הרבה יותר מהשוק, אז הסיבה כנראה קשורה אליו ולא לשוק כולו.");
   }
   if (volumeRatio !== null) {
-    if (volumeRatio >= 1.3) out.push(`המסחר השבוע גדול פי ${volumeRatio.toFixed(1)} מהשבוע שלפניו: נכנסו קונים חדשים.`);
+    if (volumeRatio >= 1.3) out.push(`המסחר השבוע גדול פי ${volumeRatio.toFixed(1)} מהשבוע שלפניו: יש בו הרבה יותר עניין.`);
     else if (volumeRatio <= 0.8) out.push(`המסחר השבוע קטן ב-${abs((1 - volumeRatio) * 100)} מהשבוע שלפניו. עלייה בלי יותר מסחר נחשבת חלשה יותר.`);
     else out.push("המסחר השבוע דומה לשבוע שלפניו.");
   }
@@ -206,7 +205,7 @@ export function gainerWarning(r: MarketRow): string | null {
   return null;
 }
 
-const NOISE = /prediction|forecast|could (reach|hit)|will (reach|hit)|presale|best (crypto|altcoin|coin)|top \d+|to (buy|watch)|price analysis|technical analysis|\d+x\b|how to buy|casino|airdrop guide/i;
+const NOISE = /^convert\b|predict|exchange rate|\bto (usd|eur|inr)\b|price today|prediction|forecast|could (reach|hit)|will (reach|hit)|presale|best (crypto|altcoin|coin)|top \d+|to (buy|watch)|price analysis|technical analysis|\d+x\b|how to buy|casino|airdrop guide/i;
 const CAUSE = /\bwhy\b|launch|listing|lists?\b|etf|upgrade|mainnet|partner|acqui|buyback|burn|integrat|approv|unveil|hack|exploit|surge|soar|rall|jump|record|inflow|treasury/i;
 
 /** The headline most likely to explain the move, or null. Predictions and ads are skipped. */
@@ -228,9 +227,15 @@ const CRISIS = "2022-05-01";
 
 const oldest = (r: MarketRow): string | null => [r.ath_date, r.atl_date].filter((d): d is string => !!d).sort()[0]?.slice(0, 10) ?? null;
 export const inMarketShare = (r: MarketRow): number | null => {
-  const full = r.max_supply ?? r.total_supply;
+  const full = BURNED.has(r.id) ? r.total_supply : (r.max_supply ?? r.total_supply);
   return r.circulating_supply && full ? Math.min(1, r.circulating_supply / full) : null;
 };
+/** Coins whose supply shrinks: the original maximum no longer says how many can still come. */
+const BURNED = new Set(["binancecoin"]);
+/** Renamed coins: the price history starts at the rename, but the project is older. */
+const OLDER = new Set(["sky", "polygon-ecosystem-token", "render-token", "vaulta", "sonic-3"]);
+const passedCrisis = (r: MarketRow): boolean => OLDER.has(r.id) || (oldest(r) ?? "9") < CRISIS;
+const noCap = (r: MarketRow): boolean => !r.max_supply && !BURNED.has(r.id);
 /** Return against bitcoin, in %: +20 = did 20% better. */
 const versus = (c?: number | null, b?: number | null): number | null => (typeof c === "number" && typeof b === "number" ? ((1 + c / 100) / (1 + b / 100) - 1) * 100 : null);
 
@@ -240,12 +245,11 @@ export function scoreParts(r: MarketRow, u: Usage | undefined, btc: MarketRow): 
   const share = inMarketShare(r);
   const y = versus(r.price_change_percentage_1y_in_currency, btc.price_change_percentage_1y_in_currency);
   const h = versus(r.price_change_percentage_200d_in_currency, btc.price_change_percentage_200d_in_currency);
-  const first = oldest(r);
   return {
     size: lin(log(r.market_cap ?? 0), 8.7, 11, 12) + lin(log(r.total_volume ?? 0), 7, 9.5, 8),
     usage: Math.max(chain, app),
-    supply: share === null ? 0 : lin(share, 0.3, 1, 20),
-    resilience: lin(r.ath_change_percentage ?? -100, -95, -45, 9) + (first && first < CRISIS ? 6 : 0),
+    supply: share === null ? 0 : Math.min(noCap(r) ? 16 : 20, lin(share, 0.3, 1, 20)),
+    resilience: lin(r.ath_change_percentage ?? -100, -95, -45, 9) + (passedCrisis(r) ? 6 : 0),
     strength: (y === null ? 0 : lin(y, -50, 75, 9)) + (h === null ? 0 : lin(h, -40, 50, 6)),
   };
 }
@@ -266,9 +270,13 @@ function whyText(part: PartId, r: MarketRow, u: Usage | undefined, btc: MarketRo
     case "size":
       return `גדול וקל לקנות ולמכור: שווי ${formatCompact(r.market_cap)}, ונסחרים ${formatCompact(r.total_volume)} ביום.`;
     case "supply":
-      return share === null ? null : share >= 0.995 ? "כל המטבעות כבר בשוק, אז אין היצע חדש שילחץ על המחיר." : `${abs(share * 100)} מהמטבעות כבר בשוק, אז אין הרבה היצע חדש שילחץ על המחיר.`;
+      if (share === null || share < 0.7) return null;
+      if (noCap(r)) return `${share >= 0.995 ? "כל המטבעות הקיימים" : `${abs(share * 100)} מהמטבעות הקיימים`} כבר בשוק. אין תקרה קבועה, אז נוצרים עוד בהדרגה.`;
+      if (share >= 0.995) return "כל המטבעות כבר בשוק, אז לא צפוי היצע חדש שילחץ על המחיר.";
+      return share >= 0.9 ? `${abs(share * 100)} מהמטבעות כבר בשוק, אז אין הרבה היצע חדש שילחץ על המחיר.` : `רוב המטבעות (${abs(share * 100)}) כבר בשוק.`;
     case "resilience":
-      return `החזיק טוב יחסית: ${abs(r.ath_change_percentage ?? 0)} מתחת לשיא${(oldest(r) ?? "9") < CRISIS ? ", וכבר עבר את משבר 2022" : ""}.`;
+      if ((r.ath_change_percentage ?? -100) >= -70) return `החזיק טוב יחסית: ${abs(r.ath_change_percentage ?? 0)} מתחת לשיא${passedCrisis(r) ? ", וכבר עבר את משבר 2022" : ""}.`;
+      return passedCrisis(r) ? "ותיק: כבר עבר את משבר 2022 ועדיין פעיל." : null;
     case "strength":
       return y !== null && y > 0 ? `בשנה האחרונה עשה טוב יותר מביטקוין, ב-${abs(y)}.` : null;
   }
@@ -284,13 +292,13 @@ function riskText(part: PartId, r: MarketRow, u: Usage | undefined, btc: MarketR
       return `השימוש קטן ביחס לשווי: כ-${formatCompact(best)} בשנה, מול שווי של ${formatCompact(r.market_cap)}.`;
     }
     case "size":
-      return `קטן יחסית (${formatCompact(r.market_cap)}), ולכן תנודתי יותר.`;
+      return (r.market_cap ?? 0) < 5e9 ? `קטן יחסית (${formatCompact(r.market_cap)}), ולכן תנודתי יותר.` : null;
     case "supply":
       return share === null
         ? "אין תקרה או נתון ברור על כמות המטבעות, אז ייתכן היצע חדש."
         : `רק ${abs(share * 100)} מהמטבעות בשוק. השאר ייכנסו עם הזמן ועלולים ללחוץ על המחיר.`;
     case "resilience":
-      return (oldest(r) ?? "9") < CRISIS ? `ירד ${abs(r.ath_change_percentage ?? 0)} מהשיא, ולא בטוח שיחזור אליו.` : "מטבע צעיר: לא מצאנו שנסחר לפני משבר 2022, אז לא יודעים איך יתנהג במשבר דומה.";
+      return passedCrisis(r) ? `ירד ${abs(r.ath_change_percentage ?? 0)} מהשיא, ולא בטוח שיחזור אליו.` : "מטבע צעיר: לא מצאנו שנסחר לפני משבר 2022, אז לא יודעים איך יתנהג במשבר דומה.";
     case "strength":
       return y !== null && y < 0 ? `בשנה האחרונה עשה פחות טוב מביטקוין, ב-${abs(y)}.` : null;
   }
@@ -306,16 +314,16 @@ function explain(r: MarketRow, u: Usage | undefined, btc: MarketRow, parts: Reco
     .map((k) => whyText(k, r, u, btc))
     .filter((x): x is string => !!x)
     .slice(0, 3);
-  const risks: string[] = [];
-  if (exchange) risks.push("קשור לבורסה אחת: בעיה בחברה או ברגולציה עליה תפגע ישר במטבע.");
+  const risks: string[] = COIN_RISK[r.id] ? [COIN_RISK[r.id]] : [];
+  if (exchange && !risks.length) risks.push("קשור לבורסה אחת: בעיה בחברה או ברגולציה עליה תפגע ישר במטבע.");
   const lost = [...order]
     .sort((a, b) => PARTS[b].max - parts[b] - (PARTS[a].max - parts[a]))
-    .filter((k) => share(k) < 0.7)
+    .filter((k) => share(k) < 0.7 && !(isBtc && k === "usage"))
     .map((k) => riskText(k, r, u, btc))
     .filter((x): x is string => !!x);
   risks.push(...lost);
   const paid = Math.max(u?.chain_fees ?? 0, u?.app_revenue ?? 0);
-  if (risks.length < 2 && paid > 0 && r.market_cap && r.market_cap / paid > 100)
+  if (risks.length < 2 && !isBtc && paid > 0 && r.market_cap && r.market_cap / paid > 100)
     risks.push(`יקר: השווי הוא פי ${Math.round(r.market_cap / paid).toLocaleString("en-US")} ממה שמשלמים בשנה על שימוש בו.`);
   if (!risks.length) risks.push("כמו כל מטבע, הוא יורד חזק כשביטקוין יורד.");
   return { why, risks: risks.slice(0, 2) };
@@ -380,8 +388,8 @@ export function buildStrong(input: StrongInput, now: Date, previous: StrongRecor
       strength: "תקופה ארוכה של חולשה מול ביטקוין",
     }[lead];
     const exit = next
-      ? `${gap <= 3 ? "קרוב לגבול" : "יוצא"} אם יאבד ${gap === 1 ? "נקודה אחת" : `כ-${gap} נקודות`}${gap <= 3 ? "" : `, למשל בגלל ${drop}`}. במקום ה-11 נמצא ${next.r.name} עם ${bar}.`
-      : `יוצא בגלל ${drop}.`;
+      ? `${gap <= 3 ? "קרוב לגבול: ייצא" : "ייצא"} אם יאבד ${gap === 1 ? "נקודה אחת" : `כ-${gap} נקודות`}${gap <= 3 ? "" : `, למשל בגלל ${drop}`}. במקום ה-11 נמצא ${next.r.name} עם ${bar}.`
+      : `ייצא בגלל ${drop}.`;
     return { ...make(r, parts, exit), ...(before && !before.has(r.id) ? { is_new: true } : {}) };
   });
   const now10 = new Set(coins.map((c) => c.id));
@@ -424,6 +432,31 @@ export function pastWeek(rec: StrongRecord, priceOf: (id: string) => number | nu
 export const priceHe = (v: number | null | undefined) => formatPrice(v);
 
 /* ----------------------------- What each coin is ----------------------------- */
+
+/** The risk that is special to the coin, which the numbers do not show. Checked December 2026. */
+export const COIN_RISK: Record<string, string> = {
+  bitcoin: "אין לו הכנסות: הערך תלוי באמון ובביקוש, והוא כבר ירד יותר מ-50% כמה פעמים.",
+  ethereum: "רשתות הרחבה זולות לוקחות חלק גדול מהשימוש ומהעמלות.",
+  tron: "רוב השימוש הוא העברות של USDT, והפרויקט מזוהה מאוד עם אדם אחד, ג'סטין סאן.",
+  solana: "הרשת נעצרה כמה פעמים בעבר, וחלק גדול מהפעילות הוא מסחר במטבעות מם.",
+  binancecoin: "קשור לבייננס: בעיה בחברה או ברגולציה עליה תפגע ישר במטבע.",
+  ripple: "הרבה מהמטבעות אצל חברת Ripple, והשימוש ברשת לא תמיד יוצר ביקוש למטבע.",
+  hyperliquid: "תלוי במסחר ממונף, שמתכווץ כשהשוק נרגע ועלול למשוך רגולציה.",
+  aave: "הלוואות בקריפטו רגישות לפריצות ולנפילות מחיר חדות.",
+  sky: "הדולר הדיגיטלי שלו חייב להישאר צמוד. פגיעה באמון בו תפגע גם במטבע.",
+  uniswap: "תחרות חזקה מבורסות מבוזרות אחרות, ורוב העמלות הולכות למי שמספק נזילות.",
+  chainlink: "הצלחה של המוצר לא מגיעה תמיד למחזיקי המטבע.",
+  near: "תחרות קשה מול רשתות גדולות ממנו, כמו סולאנה ואת'ריום.",
+  "pump-fun": "ההכנסות תלויות בגל של מטבעות מם, שיכול להיגמר מהר.",
+  monero: "הוסר מחלק מהבורסות בגלל הפרטיות, ולכן קשה יותר לקנות ולמכור.",
+  zcash: "מטבעות פרטיות נמצאים בסיכון להסרה מבורסות ולהגבלות.",
+  cardano: "השימוש ברשת נמוך ביחס לגודל שלו.",
+  sui: "רשת צעירה, עם שחרור שוטף של מטבעות חדשים לשוק.",
+  "avalanche-2": "השימוש נחלש מול רשתות מתחרות.",
+  mantle: "קשור מאוד לבורסת Bybit.",
+  ethena: "המודל תלוי ברווח מעסקאות גידור, שיכול להיעלם בשוק יורד.",
+  bittensor: "קשה למדוד כמה מהשימוש אמיתי וכמה נתמך בחלוקת מטבעות חדשים.",
+};
 
 /** One plain sentence per coin, for coins that are not in the app's own list. */
 export const COIN_ABOUT: Record<string, { he: string; about: string }> = {
@@ -474,5 +507,9 @@ export const COIN_ABOUT: Record<string, { he: string; about: string }> = {
   blockstack: { he: "סטאקס", about: "רשת שמוסיפה אפליקציות מעל ביטקוין." },
   celestia: { he: "סלסטיה", about: "רשת ששומרת נתונים עבור רשתות אחרות." },
   tezos: { he: "טזוס", about: "רשת חוזים חכמים ותיקה." },
+  starknet: { he: "סטארקנט", about: "רשת הרחבה לאת'ריום, של החברה הישראלית StarkWare." },
+  "redstone-oracles": { he: "רדסטון", about: "מעביר מחירים ונתונים מהעולם לאפליקציות קריפטו." },
+  "jito-governance-token": { he: "ג'יטו", about: "שירות להפקת ריבית על סולאנה." },
+  "venice-token": { he: "ונציה", about: "שירות בינה מלאכותית ששם דגש על פרטיות." },
   dash: { he: "דאש", about: "מטבע תשלומים ותיק, עם אפשרות לפרטיות." },
 };
