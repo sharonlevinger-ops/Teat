@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { CalendarDays } from "lucide-react";
 import type { EarningsInfo } from "@/types/assetIntel";
 import { earningsSymbolsFor, useEarnings } from "@/hooks/useEarnings";
 import { useWatchlist } from "@/hooks/useWatchlist";
+import { useCompany } from "@/hooks/useCompany";
 import { usePositions } from "@/lib/portfolio";
 import { daysLabelHe, daysUntil, isoDateHe as dateHe } from "@/lib/dates";
 import { CalendarSubscribe } from "./CalendarSubscribe";
+import { ReportView } from "./CompanyPanel";
 import { Card, Skeleton } from "./ui";
 
 const TIME_HE: Record<EarningsInfo["time"], string> = {
@@ -112,8 +115,8 @@ function EarningsRow({ e, held }: { e: EarningsInfo; held: boolean }) {
   const basis = BASIS_HE[e.date_basis];
   const last = e.last_report;
   return (
-    <li>
-      <Link href={`/asset/${encodeURIComponent(e.ticker)}?type=equity`} className="flex gap-3 rounded-2xl border border-line bg-card p-3">
+    <li className="rounded-2xl border border-line bg-card p-3">
+      <Link href={`/asset/${encodeURIComponent(e.ticker)}?type=equity`} className="flex gap-3">
         <div className={`flex w-16 shrink-0 flex-col items-center justify-center rounded-xl ${d <= 1 ? "bg-amber-400/15 text-amber-200" : "bg-card-2"}`}>
           <span className="text-sm font-bold">{daysLabelHe(d)}</span>
         </div>
@@ -148,6 +151,31 @@ function EarningsRow({ e, held }: { e: EarningsInfo; held: boolean }) {
           ) : null}
         </div>
       </Link>
+      <LastReport ticker={e.ticker} />
     </li>
+  );
+}
+
+/** "מה היה בדוח האחרון?": loads the breakdown only when opened. */
+function LastReport({ ticker }: { ticker: string }) {
+  const [open, setOpen] = useState(false);
+  const { data, loading, error, retry } = useCompany(open ? ticker : null);
+  return (
+    <div className="mt-2 border-t border-line pt-1">
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="min-h-11 text-sm text-accent">
+        {open ? "לסגור" : "מה היה בדוח האחרון?"}
+      </button>
+      {!open ? null : loading ? (
+        <Skeleton className="h-40" />
+      ) : error ? (
+        <button onClick={retry} className="min-h-11 text-sm text-rose-300">
+          {error} לחצו כדי לנסות שוב.
+        </button>
+      ) : data?.applicable ? (
+        <ReportView c={data} />
+      ) : data ? (
+        <p className="text-sm text-muted">אין דוח שאפשר לנתח.</p>
+      ) : null}
+    </div>
   );
 }

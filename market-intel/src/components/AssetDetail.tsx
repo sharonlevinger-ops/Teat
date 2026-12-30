@@ -7,6 +7,7 @@ import type { AssetType, HistoryRange, WatchlistEntry } from "@/types/assetIntel
 import { HISTORY_RANGES } from "@/types/assetIntel";
 import { useAiSummary } from "@/hooks/useAiSummary";
 import { useAssetIntel } from "@/hooks/useAssetIntel";
+import { useCompany } from "@/hooks/useCompany";
 import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import { getAssetMeta, getSectorMeta } from "@/lib/assets";
@@ -17,11 +18,14 @@ import { BenchmarkChart } from "./BenchmarkChart";
 import { BtcLinkCard } from "./BtcLinkCard";
 import { CatalystsPanel } from "./CatalystsPanel";
 import { ChartAlertBar } from "./ChartAlertBar";
+import { CompanyPanel, CryptoFlagsCard } from "./CompanyPanel";
+import { DebateCard } from "./DebateCard";
 import { DecisionJournalPanel } from "./DecisionJournalPanel";
 import { HypeFilterCalculator } from "./HypeFilterCalculator";
 import { KeyStatsPanel } from "./KeyStatsPanel";
 import { MoveExplainCard } from "./MoveExplainCard";
 import { NewsPanel } from "./NewsPanel";
+import { OnDemandTools } from "./OnDemandTools";
 import { PortfolioNotesPanel } from "./PortfolioNotesPanel";
 import { PriceChart, type ChartMode } from "./PriceChart";
 import { QuickCompareModal } from "./QuickCompareModal";
@@ -31,6 +35,7 @@ import { TechnicalsPanel } from "./TechnicalsPanel";
 import { Term } from "./Term";
 import { ThresholdAlertsPanel } from "./ThresholdAlertsPanel";
 import { Card, Delta, OriginNote, Segmented, Skeleton, TickPrice } from "./ui";
+import { WorldImpactCard } from "./WorldNews";
 import { YoutubePanel } from "./YoutubePanel";
 
 const RANGE_LABEL: Record<HistoryRange, string> = { "6M": "חצי שנה", "1Y": "שנה", "3Y": "3 שנים", "5Y": "5 שנים" };
@@ -39,6 +44,7 @@ const RANGE_SHORT: Record<HistoryRange, string> = { "6M": "6ח׳", "1Y": "1ש׳"
 export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetType; cg?: string }) {
   const { data, loading, refreshing, error, refresh } = useAssetIntel(ticker, type, cg);
   const ai = useAiSummary(ticker, type, cg);
+  const company = useCompany(type === "equity" ? ticker : null);
   const { quotes, session, setExtraEntries, reportHealth } = useLiveMarket();
   const { list, add, remove } = useWatchlist();
   const [range, setRange] = useState<HistoryRange>("1Y");
@@ -194,6 +200,7 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
           </Card>
 
           <MoveExplainCard data={data} change={change} name={displayName} />
+          <WorldImpactCard data={data} />
 
           {data.benchmark && benchSeries.length > 1 && benchAsset.length > 1 ? (
             <Card className="!p-3">
@@ -217,12 +224,16 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
           {type !== "crypto" && data.btc_link ? <BtcLinkCard link={data.btc_link} /> : null}
 
           <TechnicalsPanel data={data} />
+          {type === "equity" ? <CompanyPanel data={data} company={company.data} loading={company.loading} error={company.error} onRetry={company.retry} /> : null}
+          {type === "crypto" ? <CryptoFlagsCard data={data} /> : null}
+          {type !== "sector" ? <OnDemandTools data={data} company={company.data} price={price} name={displayName} /> : null}
           <ScenariosPanel data={data} />
           <NewsPanel data={data} ai={ai} />
           <YoutubePanel data={data} ai={ai} />
           <CatalystsPanel data={data} />
           {type !== "sector" ? <HypeFilterCalculator data={data} livePrice={livePrice} /> : null}
           <ThresholdAlertsPanel data={data} livePrice={livePrice} />
+          <DebateCard data={data} company={company.data} />
           <DecisionJournalPanel data={data} livePrice={price} />
           <PortfolioNotesPanel data={data} livePrice={livePrice} coingeckoId={cg ?? meta?.coingecko_id ?? undefined} />
           <KeyStatsPanel data={data} />

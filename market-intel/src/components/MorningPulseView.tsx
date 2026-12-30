@@ -11,6 +11,7 @@ import { nextSlotLabelHe } from "@/lib/schedule";
 import { AiSummaryButton, fetchAiJson } from "./AiSummaryButton";
 import { Delta, OriginNote, Skeleton } from "./ui";
 import { assetHref } from "./WatchlistRow";
+import { WorldCard } from "./WorldNews";
 
 const TONE: Record<PulseItem["tone"], { icon: ReactNode; cls: string; label: string }> = {
   positive: { icon: <TrendingUp className="size-4" aria-hidden />, cls: "text-emerald-300 bg-emerald-500/10", label: "חיובי" },
@@ -112,6 +113,8 @@ export function MorningPulseView() {
           ))}
         </div>
       ) : null}
+
+      <WorldCard />
 
       <ol className="space-y-2">
         {data.items.map((it, i) => {
