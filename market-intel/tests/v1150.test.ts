@@ -267,10 +267,10 @@ test("1.15.2: no negative zero, and one hacked company is not a world shock", ()
 });
 
 test("1.15.4: a late report that was filed since is a milder flag (Nvidia, December 2026)", () => {
-  const c = company(parseCompanyFacts(RAW({})));
+  const fin = parseCompanyFacts(RAW({}));
   const nt = { date: "2026-12-04", form: "NT 10-Q", items: "", url: "" };
   const now = Date.parse("2026-12-30");
-  const late = (filings: unknown[]) => redFlags({ ...c, filings } as typeof c, intel(), now).flags.find((f) => f.id === "late")!;
+  const late = (filings: unknown[]) => redFlags(company(fin, { filings }), intel(), now).flags.find((f) => f.id === "late")!;
   assert.equal(late([nt]).severity, 7);
   const done = late([{ date: "2026-12-09", form: "10-Q", items: "", url: "" }, nt, { date: "2026-08-26", form: "10-Q", items: "", url: "" }]);
   assert.equal(done.severity, 4);

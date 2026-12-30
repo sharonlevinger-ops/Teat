@@ -76,7 +76,7 @@ export function redFlags(c: CompanyPayload, d: AssetIntelPayload | null, nowMs =
 
   const rg = m?.receivables_growth ?? null;
   check("איכות ההכנסות", rg !== null && g !== null, rg !== null && g !== null && rg > 15 && rg - g > 20
-    ? { id: "quality", title: "לקוחות חייבים יותר ויותר כסף", severity: rg - g > 50 ? 7 : 5, issue: `החובות של הלקוחות גדלו ב-${p0(rg)}, אבל ההכנסות השתנו רק ב-${formatPct(g, 0)}.`, why: "זה יכול לרמז שהחברה רושמת מכירות לפני שהכסף מגיע. לפעמים הסיבה תמימה, למשל עסקאות גדולות בסוף הרבעון.", evidence: asOf }
+    ? { id: "quality", title: "לקוחות חייבים יותר ויותר כסף", severity: rg - g > 50 ? 7 : 5, issue: `החובות של הלקוחות גדלו ב-${p0(rg)}, ${g >= 0 ? `וההכנסות גדלו רק ב-${p0(g)}` : `אבל ההכנסות ירדו ב-${p0(g)}`}.`, why: "זה יכול לרמז שהחברה רושמת מכירות לפני שהכסף מגיע. לפעמים הסיבה תמימה, למשל עסקאות גדולות בסוף הרבעון.", evidence: asOf }
     : null);
 
   const cfoPositive = m?.cfo != null && m.cfo > 0;
