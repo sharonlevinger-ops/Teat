@@ -214,6 +214,11 @@ function Gainers({ data }: { data: CoinsPayload }) {
       <p className="text-sm leading-relaxed text-muted">
         המטבעות שעלו הכי הרבה ב-7 הימים האחרונים, מתוך {data.market.count} המטבעות הגדולים. בלי מטבעות שצמודים לדולר, בלי עותקים של מטבעות אחרים ובלי מטבעות שכמעט לא נסחרים.
       </p>
+      {data.market.median_7d !== null && data.market.btc_7d !== null ? (
+        <p className="rounded-xl bg-card-2 p-2.5 text-sm">
+          לשם השוואה: המטבע האמצעי בשוק <Delta value={data.market.median_7d} />, וביטקוין <Delta value={data.market.btc_7d} />.
+        </p>
+      ) : null}
       {data.gainers.length < TOP_N ? <p className="text-sm">השבוע רק {data.gainers.length} מטבעות עלו ועמדו בתנאים.</p> : null}
       {data.gainers.map((g, i) => (
         <GainerCard key={g.id} g={g} place={i + 1} />

@@ -163,7 +163,7 @@ async function usageMap(rows: MarketRow[]): Promise<Map<string, Usage>> {
 
 /* ----------------------------- Gainers ----------------------------- */
 
-/** Trading in the last 7 full days against the 7 before, from Binance. null when it is not traded there. */
+/** Trading in the last 7 days against the 7 before, from Binance. null when it is not traded there. */
 async function volumeRatio(r: MarketRow): Promise<number | null> {
   if (!/^[a-z0-9]{2,12}$/i.test(r.symbol)) return null;
   const k = await fetchBinanceKlines(`${r.symbol.toUpperCase()}USDT`, "1d", 15);
@@ -171,18 +171,26 @@ async function volumeRatio(r: MarketRow): Promise<number | null> {
   // Same ticker, different coin: the prices would not match.
   if (k.length < 15 || !last || !r.current_price || Math.abs(last.close / r.current_price - 1) > 0.15) return null;
   const sum = (xs: typeof k) => xs.reduce((s, c) => s + c.close * (c.volume ?? 0), 0);
-  const before = sum(k.slice(0, 7));
-  return before > 0 ? sum(k.slice(7, 14)) / before : null;
+  // Today is included: a jump often happens in the last hours.
+  const before = sum(k.slice(-14, -7));
+  return before > 0 ? sum(k.slice(-7)) / before : null;
 }
+
+/** The stock-market labels, adjusted: a coin is listed on an exchange, not issued; and a fall elsewhere in the title only confuses. */
+const coinTopics = (title: string): string[] =>
+  headlineTopicsHe(title, 4)
+    .filter((t) => t !== "ירידה חדה")
+    .map((t) => (t === "הנפקה" ? "רישום למסחר בבורסה" : t))
+    .slice(0, 2);
 
 async function headlineFor(r: MarketRow): Promise<CoinHeadline | null> {
   const c = await cached(
-    `coins:news:${r.id}`,
+    `coins:news2:${r.id}`,
     6 * H,
     async () => {
       const items = (await fetchNewsHeadlines(`"${r.name}" ${r.symbol.toUpperCase()} crypto`, 25, "en", 7)).filter((i) => !isQuotePage(i.title));
       const h = pickHeadline(items, r.name, r.symbol);
-      return { h: h ? { title: h.title, link: h.link, source: h.source, published_at: h.published_at, topics: headlineTopicsHe(h.title) } : null };
+      return { h: h ? { title: h.title, link: h.link, source: h.source, published_at: h.published_at, topics: coinTopics(h.title) } : null };
     },
     { persist: true },
   );
@@ -195,7 +203,7 @@ async function gainers(rows: MarketRow[], g: Groups): Promise<Pick<CoinsPayload,
   const list = await Promise.all(
     picked.rows.map(async (r): Promise<Gainer> => {
       const [vol, headline] = await Promise.all([
-        cached(`coins:vol:${r.id}`, 6 * H, async () => ({ v: await volumeRatio(r).catch(() => null) }), { persist: true }).then((x) => x.value.v, () => null),
+        cached(`coins:vol2:${r.id}`, 6 * H, async () => ({ v: await volumeRatio(r).catch(() => null) }), { persist: true }).then((x) => x.value.v, () => null),
         headlineFor(r).catch(() => null),
       ]);
       return {

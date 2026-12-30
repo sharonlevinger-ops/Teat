@@ -43,6 +43,18 @@ test("headline: about this coin, not a prediction", () => {
   assert.equal(pickHeadline([h("Best crypto to buy now: Zcash")], "Zcash", "zec"), null);
 });
 
+test("facts: burned, uncapped and renamed coins are described correctly", () => {
+  const u = new Map<string, Usage>();
+  const base = [BTC, ETH, ...Array.from({ length: 10 }, (_, i) => row(`z${i}`, { market_cap: 6e8 }))];
+  const one = (r: MarketRow) => buildStrong({ rows: [...base, r], usage: u, copyIds: none, memeIds: none, exchangeIds: none }, new Date("2026-12-30T10:00:00Z"), null)!.coins.find((c) => c.id === r.id)!;
+  const text = (r: MarketRow) => JSON.stringify(one(r));
+  assert.doesNotMatch(text(row("binancecoin", { circulating_supply: 132, total_supply: 132, max_supply: 200 })), /ייכנסו עם הזמן/);
+  assert.match(text(row("near", { circulating_supply: 100, total_supply: 100, max_supply: null })), /אין תקרה/);
+  assert.doesNotMatch(text(row("sky", { ath_date: "2024-12-01T00:00:00Z", atl_date: "2025-02-01T00:00:00Z", market_cap: 9e8 })), /צעיר/);
+  assert.doesNotMatch(text(row("uniswap", { ath_change_percentage: -90 })), /החזיק טוב/);
+  assert.equal(pickHeadline([{ title: "Convert 10 COP (Colombian Peso) to JTO (JITO)", published_at: null }, { title: "Jito is Predicted to Drop", published_at: null }], "Jito", "jto"), null);
+});
+
 test("score stays within its limits and rewards real usage", () => {
   const max: Usage = { chain_fees: 1e12, tvl: 1e12, app_revenue: 1e12 };
   const best = scoreParts(row("m", { market_cap: 1e13, total_volume: 1e12, circulating_supply: 100, ath_change_percentage: 0, price_change_percentage_1y_in_currency: 900, price_change_percentage_200d_in_currency: 900 }), max, BTC);
