@@ -130,11 +130,13 @@ export function redFlags(c: CompanyPayload, d: AssetIntelPayload | null, nowMs =
   const fl = c.filings;
   const bad = fl?.filter((f) => within(f.date, 400, nowMs) && (hasItem(f, "4.02") || /^NT 10/.test(f.form) || hasItem(f, "3.01") || hasItem(f, "4.01"))) ?? [];
   const worst = bad.find((f) => hasItem(f, "4.02")) ?? bad.find((f) => /^NT 10/.test(f.form)) ?? bad.find((f) => hasItem(f, "3.01")) ?? bad[0];
+  // "NT 10-Q" is a notice of delay; the matching 10-Q filed afterwards means the delay is over.
+  const lateFiled = worst && /^NT 10/.test(worst.form) ? fl?.filter((f) => f.form.startsWith(worst.form.slice(3, 7)) && f.date >= worst.date).at(-1) : undefined;
   check("אמינות הדיווח", fl !== null, worst
     ? hasItem(worst, "4.02")
       ? { id: "restate", title: "דוחות קודמים לא אמינים", severity: 10, issue: "החברה הודיעה שאי אפשר להסתמך על דוחות שכבר פרסמה.", why: "זה אחד מסימני האזהרה החמורים ביותר בחשבונאות.", evidence: `דיווח 8-K מ-${formatDateHe(worst.date)}`, url: worst.url }
       : /^NT 10/.test(worst.form)
-        ? { id: "late", title: "איחור בהגשת דוח", severity: 7, issue: "החברה הודיעה שלא תגיש דוח בזמן.", why: "איחור מרמז לפעמים על בעיה בחשבונות או במערכות הבקרה.", evidence: `טופס ${worst.form} מ-${formatDateHe(worst.date)}`, url: worst.url }
+        ? { id: "late", title: "איחור בהגשת דוח", severity: lateFiled ? 4 : 7, issue: lateFiled ? `החברה הודיעה על איחור, והגישה את הדוח ב-${formatDateHe(lateFiled.date)}.` : "החברה הודיעה שלא תגיש דוח בזמן, והוא עדיין לא הוגש.", why: "איחור מרמז לפעמים על בעיה בחשבונות או במערכות הבקרה.", evidence: `טופס ${worst.form} מ-${formatDateHe(worst.date)}`, url: worst.url }
         : hasItem(worst, "3.01")
           ? { id: "listing", title: "אזהרה מהבורסה", severity: 7, issue: "החברה דיווחה על הודעה בנוגע לתנאי הרישום שלה בבורסה, או על מעבר בורסה.", why: "אם זו אזהרה ולא מעבר מתוכנן, המניה עלולה להימחק מהמסחר.", evidence: `דיווח 8-K מ-${formatDateHe(worst.date)}`, url: worst.url }
           : { id: "auditor", title: "החלפת רואה חשבון", severity: 4, issue: "החברה החליפה את רואה החשבון שמבקר אותה.", why: "לרוב זה שגרתי, אבל כדאי לקרוא אם הייתה מחלוקת.", evidence: `דיווח 8-K מ-${formatDateHe(worst.date)}`, url: worst.url }
