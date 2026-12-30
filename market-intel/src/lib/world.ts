@@ -82,7 +82,7 @@ export const WORLD_TOPICS: Record<WorldTopicId, TopicMeta> = {
   economy: {
     title: "כלכלה עולמית",
     icon: "📊",
-    query: 'מיתון OR "שוק העבודה האמריקאי" OR "כלכלת סין" OR "צמיחה כלכלית" OR אבטלה וול סטריט',
+    query: 'מיתון OR "שוק העבודה האמריקאי" OR "כלכלת סין" OR "צמיחה כלכלית" OR "וול סטריט" OR "כלכלה עולמית"',
     query_en: "recession jobs report GDP global economy",
     why: "כלכלה חזקה מגדילה רווחים של חברות. חשש ממיתון גורם למשקיעים למכור.",
     up: { label: "סימני חוזק", re: /(צמיחה.{0,20}(מעל|חזקה|האיצה|גבוהה)|(האבטלה|אבטלה).{0,15}(ירד|יורד)|התאוששות|gdp.{0,20}(grow|beat|rise)|strong (jobs|economy)|jobless claims.{0,12}(fall|drop))/i, effects: fx(0, 1, 0, 1, 1), text: "כלכלה חזקה טובה לרווחי חברות, אבל לפעמים דוחה הורדת ריבית." },
@@ -100,12 +100,18 @@ export const WORLD_TOPICS: Record<WorldTopicId, TopicMeta> = {
 };
 /** Words that tie a headline to markets or to a big world event; the rest is mostly local news. */
 const MARKET_WORDS = /(שווק|בורס|נפט|כלכל|מניות|משקיע|וול סטריט|דולר|זהב|ריבית|אינפלציה|הורמוז|טראמפ|מכס|סנקצי|סחר|אנרגיה|מיתון|צמיחה|אבטלה|אספקה|בנק|market|stock|oil|econom|invest|trade|tariff|fed\b|rate|bank)/i;
-const LOCAL_NOISE = /(מאסר|הורשע|נעצר|מענק|דירה|דירות|משכנת|תחזית מזג|כדורגל|מתכון|ביטוח לאומי|קצב[הת]|שכר מינימום)/;
+const LOCAL_NOISE = /(רעידת אדמה ב(בנק|פוליטי|ליגה|מערכת)|עישון|תרגיל חירום|פאלון|נתניהו|מתנחל|חופשה|פרישת|חקלאות|ספרינט|מאסר|הורשע|נעצר|מענק|דירה|דירות|משכנת|תחזית מזג|כדורגל|מתכון|ביטוח לאומי|קצב[הת]|שכר מינימום)/;
+
+/** Known news and business outlets. Others are used only when these have too little. */
+const GOOD_SOURCE = /(גלובס|כלכליסט|themarker|ביזפורטל|bizportal|ynet|וואלה|מעריב|ישראל היום|^היום$|n12|mako|חדשות 13|כאן|i24|הארץ|אתר החדשות דבר|israel defense|אייס|sponser|ספונסר|funder|investing|reuters|bloomberg|cnbc|cnn|bbc|wsj|wall street journal|financial times|yahoo|marketwatch|barron|axios|politico|associated press|ap news|new york times|guardian|npr)/i;
+const BAD_SOURCE = /(vietnam|tasnim|nournews|sputnik|[\u0600-\u06FF])/i;
 
 /** Relevant headlines first filtered, newest first. Falls back to what there is when almost nothing passes. */
 export function pickWorldHeadlines(id: WorldTopicId, items: WorldHeadline[], max: number): WorldHeadline[] {
   const t = WORLD_TOPICS[id];
-  const clean = items.filter((h) => !LOCAL_NOISE.test(h.title));
+  const ok = items.filter((h) => !LOCAL_NOISE.test(h.title) && !BAD_SOURCE.test(h.source));
+  const known = ok.filter((h) => GOOD_SOURCE.test(h.source));
+  const clean = known.length >= 3 ? known : ok;
   const good = clean.filter((h) => t.up.re.test(h.title) || t.down.re.test(h.title) || MARKET_WORDS.test(h.title));
   const list = good.length >= 2 ? good : clean;
   return [...list].sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? "")).slice(0, max);
@@ -134,7 +140,7 @@ export interface TopicSignal {
 
 const NONE = fx(0, 0, 0, 0, 0);
 
-/** Direction of a topic: oil by its real price move; the rest by which phrases dominate the headlines. */
+/** Direction of a topic: oil by its real price move; the rest by which phrases dominate at least two headlines. */
 export function topicSignal(t: WorldTopic, gauges: WorldGauge[] = []): TopicSignal | null {
   const meta = WORLD_TOPICS[t.id];
   const ups = t.headlines.filter((h) => meta.up.re.test(h.title) && !meta.down.re.test(h.title));
@@ -147,7 +153,8 @@ export function topicSignal(t: WorldTopic, gauges: WorldGauge[] = []): TopicSign
       return { dir: oil > 0 ? "up" : "down", label: side.label, text: side.text, effects: side.effects, headline: (oil > 0 ? ups : downs)[0] ?? null, basis: "price" };
     }
   }
-  if (!ups.length && !downs.length) return null;
+  // One headline is not a trend.
+  if (ups.length + downs.length < 2) return null;
   if (ups.length >= 2 * downs.length || downs.length >= 2 * ups.length) {
     const up = ups.length > downs.length;
     const side = up ? meta.up : meta.down;

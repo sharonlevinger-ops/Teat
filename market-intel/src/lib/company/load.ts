@@ -112,5 +112,5 @@ async function load(ticker: string): Promise<CompanyPayload> {
 
 /** Cached for 12 hours; the last good copy is served for up to 30 days if the SEC is unreachable. */
 export async function getCompany(ticker: string): Promise<CompanyPayload> {
-  return (await cached(`company:${ticker}`, 12 * HOUR, () => load(ticker), { persist: true, keepLastGood: true, maxStaleMs: 30 * 24 * HOUR })).value;
+  return (await cached(`company2:${ticker}`, 12 * HOUR, () => load(ticker), { persist: true, keepLastGood: true, maxStaleMs: 30 * 24 * HOUR })).value;
 }

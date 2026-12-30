@@ -11,6 +11,7 @@ import { useCompany } from "@/hooks/useCompany";
 import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import { getAssetMeta, getSectorMeta } from "@/lib/assets";
+import { companyMetrics } from "@/lib/company/metrics";
 import { formatNumber, relativeTimeHe } from "@/lib/format";
 import { SESSION_LABEL_HE } from "@/lib/marketSession";
 import { evaluateNewsRules } from "@/lib/thresholdAlerts";
@@ -236,7 +237,7 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
           <DebateCard data={data} company={company.data} />
           <DecisionJournalPanel data={data} livePrice={price} />
           <PortfolioNotesPanel data={data} livePrice={livePrice} coingeckoId={cg ?? meta?.coingecko_id ?? undefined} />
-          <KeyStatsPanel data={data} />
+          <KeyStatsPanel data={data} operatingMargin={companyMetrics(company.data?.financials)?.operating_margin ?? null} />
 
           <div className="flex flex-wrap justify-center gap-2 pt-2">
             <OriginNote label={`ניתוח עודכן ${relativeTimeHe(data.last_updated)}`} />

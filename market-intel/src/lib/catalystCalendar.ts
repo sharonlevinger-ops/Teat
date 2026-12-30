@@ -10,6 +10,7 @@ export interface Catalyst {
   title: string;
   kind: "earnings" | "rates" | "inflation" | "expiry" | "competitor";
   strength: 1 | 2 | 3;
+  /** Empty when the event has no usual direction. */
   good: string;
   bad: string;
   note?: string;
@@ -46,7 +47,7 @@ export function buildCatalysts(d: AssetIntelPayload, competitors: Array<{ name: 
     all.push({ date: c.info.next_date, title: `דוח של ${c.name}`, kind: "competitor", strength: 1, good: "ביקוש חזק בתחום כולו", bad: "חולשה בתחום, או מתחרה שלוקחת לקוחות" });
   }
   for (const e of d.sentiment_and_catalysts.upcoming_events) {
-    if (e.kind === "event" && e.date && e.date >= today && e.date <= end) all.push({ date: e.date, title: "פקיעת אופציות חודשית", kind: "expiry", strength: 1, good: "אין כיוון קבוע", bad: "תנודות חדות לזמן קצר" });
+    if (e.kind === "event" && e.date && e.date >= today && e.date <= end) all.push({ date: e.date, title: "פקיעת אופציות חודשית", kind: "expiry", strength: 1, good: "", bad: "", note: "אין כיוון קבוע, אבל ייתכנו תנודות חדות לזמן קצר" });
   }
   all.sort((a, b) => a.date.localeCompare(b.date) || b.strength - a.strength);
   const cut3 = addDays(today, 91);

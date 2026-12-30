@@ -26,7 +26,7 @@ export interface CompanyMetrics {
   rnd_pct: number | null;
   buybacks: number | null;
   interest_coverage: number | null;
-  /** Diluted share count against a year earlier. Null when it looks like a share split. */
+  /** Share count against a year earlier. Null when it looks like a share split. */
   share_growth: number | null;
   diluted_shares: number | null;
   cash: number | null;
@@ -91,7 +91,8 @@ export function companyMetrics(f: CompanyFinancials | null | undefined): Company
 
   const latest = useQuarters ? q[0] : y[0];
   const lastYear = yearBefore(useQuarters ? q : y, latest.end);
-  const rawShare = growth(latest.diluted_shares, lastYear?.diluted_shares ?? null);
+  // Basic shares: the diluted count jumps by itself when a company moves from loss to profit.
+  const rawShare = growth(latest.basic_shares, lastYear?.basic_shares ?? null) ?? growth(latest.diluted_shares, lastYear?.diluted_shares ?? null);
   const prevQ = useQuarters ? q[1] : null;
   const prevQYear = prevQ ? yearBefore(q, prevQ.end) : null;
 

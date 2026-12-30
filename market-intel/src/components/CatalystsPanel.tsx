@@ -63,12 +63,16 @@ export function CatalystsPanel({ data }: { data: AssetIntelPayload }) {
                 {formatDateHe(e.date)}
                 {e.note ? ` · ${e.note}` : ""}
               </p>
-              <p className="mt-1 leading-snug">
-                <span className="text-emerald-300">חיובי:</span> {e.good}
-              </p>
-              <p className="leading-snug">
-                <span className="text-rose-300">שלילי:</span> {e.bad}
-              </p>
+              {e.good ? (
+                <>
+                  <p className="mt-1 leading-snug">
+                    <span className="text-emerald-300">חיובי:</span> {e.good}
+                  </p>
+                  <p className="leading-snug">
+                    <span className="text-rose-300">שלילי:</span> {e.bad}
+                  </p>
+                </>
+              ) : null}
             </li>
           ))}
         </ul>

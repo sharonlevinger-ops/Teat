@@ -11,6 +11,7 @@ import { moatDirection, moatRatings } from "../src/lib/company/moat.ts";
 import { buildCatalysts } from "../src/lib/catalystCalendar.ts";
 import { assetGroup, groupImpact, pickWorldHeadlines, topicSignal, WORLD_ORDER, WORLD_TOPICS } from "../src/lib/world.ts";
 import { EQUITY_ASSETS } from "../src/lib/assets.ts";
+import { liveFacts } from "../src/lib/assetFacts.ts";
 
 /* CrowdStrike's real cash-flow rows (SEC, fiscal year from February): year-to-date numbers only. */
 const CF = [
@@ -174,12 +175,13 @@ test("catalysts: three separate windows, good and bad for each", () => {
   assert.deepEqual(w.map((x) => x.id), ["3m", "6m", "12m"]);
   assert.ok(w[0].items.some((i) => i.kind === "competitor") && w[0].items.some((i) => i.kind === "earnings" && i.date === "2027-03-02"));
   assert.ok(w[2].items.length > 0);
-  for (const i of w.flatMap((x) => x.items)) assert.ok(i.good && i.bad && i.date >= "2026-12-30");
+  for (const i of w.flatMap((x) => x.items)) assert.ok((i.kind === "expiry" || (i.good && i.bad)) && i.date >= "2026-12-30");
 });
 
 const H = (title: string, published_at = "2026-12-30T10:00:00Z") => ({ title, link: title, source: "x", published_at });
 test("world: direction from real Hebrew headlines", () => {
-  const sig = (id: never, ...t: string[]) => topicSignal({ id, headlines: t.map((x) => H(x)) });
+  const sig = (id: never, ...t: string[]) => topicSignal({ id, headlines: (t.length === 1 ? [t[0], t[0]] : t).map((x) => H(x)) });
+  assert.equal(topicSignal({ id: "war", headlines: [H("תקיפה באיראן")] }), null, "one headline is not a trend");
   assert.equal(sig("war" as never, "היעדים המסתמנים לתקיפה באיראן - והחשש מהסלמה במפרץ")?.dir, "up");
   assert.equal(sig("war" as never, "טראמפ: הפסקת אש נוספת בין רוסיה לאוקראינה לקראת השנה החדשה")?.dir, "down");
   assert.equal(sig("war" as never, "חשש מהסלמה", "הפסקת אש באוקראינה")?.dir, "mixed");
@@ -199,8 +201,33 @@ test("world: relevance filter, groups and impact", () => {
   assert.equal(assetGroup("sector", "DEFENSE"), "defense");
   assert.equal(assetGroup("equity", "CRWD", "סייבר"), "tech");
   assert.equal(assetGroup("equity", "NVDA", "מניות"), "stocks");
-  const p = { topics: [{ id: "war" as const, headlines: [H("תקיפה באיראן")] }], gauges: [], failed: [], fetched_at: "" };
+  const p = { topics: [{ id: "war" as const, headlines: [H("תקיפה באיראן"), H("הסלמה במפרץ")] }], gauges: [], failed: [], fetched_at: "" };
   assert.deepEqual(groupImpact(p, "defense"), { helps: ["המתיחות עולה"], hurts: [] });
   assert.deepEqual(groupImpact(p, "crypto").hurts, ["המתיחות עולה"]);
   for (const id of WORLD_ORDER) assert.equal((WORLD_TOPICS[id].query.match(/"/g) ?? []).length % 2, 0, id);
+});
+
+test("1.15.1: one-time profit is not shown as a profitable business", () => {
+  const f = parseCompanyFacts(RAW({ OperatingIncomeLoss: { units: { USD: scale(-1.5) } }, NetIncomeLoss: { units: { USD: scale(1) } } }));
+  const d = intel({ fundamentals: { net_margin_pct: 67, revenue_growth_yoy_pct: 30, beta: 1 } });
+  assert.equal(quickChecklist(d, company(f)).find((i) => i.q.startsWith("מרוויחה"))!.ok, false);
+  const lf = liveFacts(d, companyMetrics(f)!.operating_margin);
+  assert.ok(!lf.strengths.some((x) => x.includes("רווחית מאוד")) && lf.risks.some((x) => x.includes("הרווח המדווח")));
+  assert.ok(liveFacts(d).strengths.some((x) => x.includes("רווחית מאוד")), "unchanged without filings");
+  assert.match(buildDebate(d, company(f)).rounds.find((r) => r.topic === "תמחור")!.bear, /מההכנסות/);
+});
+
+test("1.15.1: long-term investments count, basic shares measure dilution", () => {
+  const m = companyMetrics(parseCompanyFacts(RAW({
+    LongTermInvestments: { units: { USD: inst({ "2026-10-31": 1e9 }) } },
+    WeightedAverageNumberOfSharesOutstandingBasic: { units: { shares: quarters({ "2025-10-31": 1000, "2026-10-31": 1010 }) } },
+  })))!;
+  assert.equal(m.cash, 6e9);
+  assert.ok(Math.abs(m.share_growth! - 1) < 1e-6);
+});
+
+test("1.15.1: weak sources and metaphors are dropped", () => {
+  const h = (title: string, source: string) => ({ ...H(title), source });
+  const got = pickWorldHeadlines("shock", [h("רעידת אדמה בבנק ישראל: פרישת הנגיד", "מעריב"), h("הוריקן פגע בנמל", "Vietnam.vn"), h("שיבוש בשרשרת האספקה", "גלובס"), h("סנקציות", "شبكة"), h("מתקפת סייבר על בנק", "כלכליסט")], 6);
+  assert.deepEqual(got.map((x) => x.source), ["גלובס", "כלכליסט"]);
 });

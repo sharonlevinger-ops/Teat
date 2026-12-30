@@ -99,7 +99,7 @@ function GuideDetails({ guide, live }: { guide: AssetGuide | null; live: LiveFac
 }
 
 /** Profile + fundamentals (equities) or on-chain market data (crypto). Facts only. */
-export function KeyStatsPanel({ data }: { data: AssetIntelPayload }) {
+export function KeyStatsPanel({ data, operatingMargin = null }: { data: AssetIntelPayload; operatingMargin?: number | null }) {
   const p = data.profile;
   const v = data.valuation;
   const f = data.fundamentals;
@@ -116,7 +116,7 @@ export function KeyStatsPanel({ data }: { data: AssetIntelPayload }) {
         {p.sector} · {p.industry}
       </p>
       {data.peak ? <PeakLine peak={data.peak} isSector={data.asset_type === "sector"} /> : null}
-      <GuideDetails guide={guide} live={liveFacts(data)} />
+      <GuideDetails guide={guide} live={liveFacts(data, operatingMargin)} />
       <div className="mt-3 divide-y divide-line">
         {p.market_cap !== null ? <Row label={<Term id="market_cap">שווי שוק</Term>} value={formatCompact(p.market_cap)} hint="מחיר × כמות היחידות שבמחזור" /> : null}
 
