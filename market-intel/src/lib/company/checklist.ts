@@ -48,9 +48,11 @@ export function quickChecklist(d: AssetIntelPayload, c: CompanyPayload | null): 
   const ps = d.valuation.ps_ratio;
   const fl = c ? redFlags(c, d) : null;
   out.push({ q: "ההכנסות גדלות?", ok: g === null ? null : g > 3, a: g === null ? "אין נתון." : `${g >= 0 ? "עלו" : "ירדו"} ב-${Math.abs(g).toFixed(0)}% בשנה.` });
-  out.push({ q: "מרוויחה כסף?", ok: nm === null ? null : nm > 0, a: nm === null ? "אין נתון." : nm > 0 ? `נשארים ${nm.toFixed(0)}$ מכל 100$ הכנסות.` : `מפסידה ${Math.abs(nm).toFixed(0)}$ על כל 100$ הכנסות.` });
+  const om = m?.operating_margin ?? null;
+  const oneOff = om !== null && om < 0 && nm !== null && nm > 0;
+  out.push({ q: "מרוויחה כסף?", ok: nm === null ? null : nm > 0 && !oneOff, a: oneOff ? `מהפעילות עצמה מפסידה ${Math.abs(om!).toFixed(0)}$ על כל 100$ הכנסות. הרווח המדווח לא הגיע מהעסק עצמו.` : nm === null ? "אין נתון." : nm > 0 ? `נשארים ${nm.toFixed(0)}$ מכל 100$ הכנסות.` : `מפסידה ${Math.abs(nm).toFixed(0)}$ על כל 100$ הכנסות.` });
   out.push({ q: "עומדת בתשלומים?", ok: !h || h.verdict === "unknown" ? null : h.verdict !== "weak", a: h ? `${h.verdict_he}.` : "אין נתון." });
-  out.push({ q: "המחיר לא קיצוני?", ok: pe !== null && pe > 0 ? pe < 50 : ps !== null ? ps < 15 : null, a: pe !== null && pe > 0 ? `מכפיל רווח ${pe.toFixed(0)}.` : ps !== null ? `אין רווח. השווי הוא פי ${ps.toFixed(0)} מההכנסות.` : "אין נתון." });
+  out.push({ q: "המחיר לא קיצוני?", ok: pe !== null && pe > 0 && !(oneOff && ps !== null) ? pe < 50 : ps !== null ? ps < 15 : null, a: pe !== null && pe > 0 && !(oneOff && ps !== null) ? `מכפיל רווח ${pe.toFixed(0)}.` : ps !== null ? `אין רווח מהפעילות. השווי הוא פי ${ps.toFixed(0)} מההכנסות.` : "אין נתון." });
   out.push({ q: "בלי סימני אזהרה חמורים?", ok: fl?.score == null ? null : fl.score < 6, a: fl?.score == null ? "אין מספיק נתונים." : fl.flags[0] ? `${fl.label}. הבולט: ${fl.flags[0].title}.` : "לא נמצאו במה שנבדק." });
   out.push(volItem);
   return out;

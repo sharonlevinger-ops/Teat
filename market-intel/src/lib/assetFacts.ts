@@ -11,7 +11,8 @@ export interface LiveFacts {
 
 const pct = (v: number) => `${Math.abs(v).toFixed(0)}%`;
 
-export function liveFacts(d: AssetIntelPayload): LiveFacts {
+/** `operatingMargin` (from the official filings, when loaded) tells a real profit from a one-time gain. */
+export function liveFacts(d: AssetIntelPayload, operatingMargin: number | null = null): LiveFacts {
   const strengths: string[] = [];
   const risks: string[] = [];
   const crypto = d.asset_type === "crypto";
@@ -50,6 +51,7 @@ export function liveFacts(d: AssetIntelPayload): LiveFacts {
   const ps = d.valuation.ps_ratio;
   if (f) {
     if (f.net_margin_pct !== null && f.net_margin_pct < 0) risks.push(`מפסידה כסף כרגע (שולי רווח ${f.net_margin_pct.toFixed(0)}%).`);
+    else if (f.net_margin_pct !== null && f.net_margin_pct > 0 && operatingMargin !== null && operatingMargin < 0) risks.push("הרווח המדווח לא הגיע מהעסק עצמו: מהפעילות השוטפת החברה מפסידה.");
     else if (f.net_margin_pct !== null && f.net_margin_pct >= 20) strengths.push(`רווחית מאוד: מכל 100$ הכנסות נשארים כ-${f.net_margin_pct.toFixed(0)}$ רווח.`);
     if (pe !== null && pe >= 60) risks.push(`יקרה יחסית לרווחים: מכפיל רווח ${pe.toFixed(0)} (משלמים ${pe.toFixed(0)} שנות רווח).`);
     else if ((pe === null || pe <= 0) && ps !== null && ps >= 20) risks.push(`יקרה יחסית להכנסות: השווי הוא פי ${ps.toFixed(0)} מההכנסות השנתיות.`);

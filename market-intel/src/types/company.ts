@@ -14,11 +14,12 @@ export interface PeriodFacts {
   interest_expense: number | null;
   buybacks: number | null;
   diluted_shares: number | null;
+  basic_shares: number | null;
 }
 
 export interface BalanceFacts {
   end: string;
-  /** Cash plus short-term investments. */
+  /** Cash plus short- and long-term investments. */
   cash: number | null;
   /** All reported borrowings, short and long term. */
   debt: number | null;

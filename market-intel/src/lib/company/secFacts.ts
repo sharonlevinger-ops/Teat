@@ -39,12 +39,14 @@ const TAGS = {
   rnd: ["ResearchAndDevelopmentExpense", "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost"],
   interest_expense: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt"],
   buybacks: ["PaymentsForRepurchaseOfCommonStock", "PaymentsToAcquireOrRedeemEntitysShares"],
+  basic_shares: ["WeightedAverageNumberOfSharesOutstandingBasic", "WeightedAverageNumberOfShareOutstandingBasicAndDiluted", "WeightedAverageShares"],
   diluted_shares: ["WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAverageNumberOfShareOutstandingBasicAndDiluted", "WeightedAverageNumberOfSharesOutstandingBasic", "AdjustedWeightedAverageShares"],
 } as const;
 
 const BALANCE_TAGS = {
   cash: ["CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "CashAndCashEquivalents"],
   st_investments: ["ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"],
+  lt_investments: ["LongTermInvestments", "MarketableSecuritiesNoncurrent", "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent"],
   cash_and_st: ["CashCashEquivalentsAndShortTermInvestments"],
   debt_long: ["LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations", "ConvertibleNotesPayableNoncurrent", "ConvertibleDebtNoncurrent", "SeniorLongTermNotes", "LongtermBorrowings"],
   debt_total: ["LongTermDebt", "DebtLongtermAndShorttermCombinedAmount", "Borrowings"],
@@ -147,6 +149,7 @@ export function parseCompanyFacts(raw: RawCompanyFacts): CompanyFinancials | nul
       interest: flow(TAGS.interest_expense, fn),
       buybacks: flow(TAGS.buybacks, fn),
       shares: flow(TAGS.diluted_shares, sharesFn, "shares"),
+      basic: flow(TAGS.basic_shares, sharesFn, "shares"),
     };
     const ends = [...new Set([...s.revenue.keys(), ...s.net.keys()])].sort().reverse().slice(0, 12);
     const get = (m: Series, k: string) => m.get(k) ?? null;
@@ -167,6 +170,7 @@ export function parseCompanyFacts(raw: RawCompanyFacts): CompanyFinancials | nul
         interest_expense: interest === null ? null : Math.abs(interest),
         buybacks: get(s.buybacks, end) === null ? null : Math.abs(get(s.buybacks, end)!),
         diluted_shares: get(s.shares, end),
+        basic_shares: get(s.basic, end),
       };
     });
   };
@@ -179,6 +183,7 @@ export function parseCompanyFacts(raw: RawCompanyFacts): CompanyFinancials | nul
     cash: inst(BALANCE_TAGS.cash),
     st: inst(BALANCE_TAGS.st_investments),
     both: inst(BALANCE_TAGS.cash_and_st),
+    lt: inst(BALANCE_TAGS.lt_investments),
     dl: inst(BALANCE_TAGS.debt_long),
     dt: inst(BALANCE_TAGS.debt_total),
     ds: inst(BALANCE_TAGS.debt_short),
@@ -199,7 +204,7 @@ export function parseCompanyFacts(raw: RawCompanyFacts): CompanyFinancials | nul
     const borrowings = parts === null ? total : total === null ? parts : Math.max(parts, total);
     return {
       end,
-      cash: g(b.both) ?? (cashOnly === null ? null : cashOnly + (g(b.st) ?? 0)),
+      cash: sum(g(b.both) ?? (cashOnly === null ? null : cashOnly + (g(b.st) ?? 0)), g(b.lt)),
       debt: sum(borrowings, g(b.sb)),
       equity: g(b.equity),
       current_assets: g(b.ca),

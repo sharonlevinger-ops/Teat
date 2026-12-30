@@ -77,10 +77,19 @@ export function redFlags(c: CompanyPayload, d: AssetIntelPayload | null, nowMs =
     ? { id: "quality", title: "לקוחות חייבים יותר ויותר כסף", severity: rg - g > 50 ? 7 : 5, issue: `החובות של הלקוחות גדלו ב-${p0(rg)}, אבל ההכנסות השתנו רק ב-${formatPct(g, 0)}.`, why: "זה יכול לרמז שהחברה רושמת מכירות לפני שהכסף מגיע. לפעמים הסיבה תמימה, למשל עסקאות גדולות בסוף הרבעון.", evidence: asOf }
     : null);
 
+  const cfoPositive = m?.cfo != null && m.cfo > 0;
   const om = m?.operating_margin ?? null;
   const omc = m?.operating_margin_change ?? null;
   check("רווחיות", om !== null, om !== null && om < 0
-    ? { id: "loss", title: "מפסידה כסף מהפעילות", severity: om < -100 ? 8 : om < -25 ? 6 : 4, issue: `על כל 100$ הכנסות החברה מפסידה ${Math.abs(om).toFixed(0)}$ מהפעילות השוטפת.`, why: "חברה מפסידה תלויה בקופה שלה או בגיוס כסף, עד שתהיה רווחית.", evidence: asOf }
+    ? {
+        id: "loss",
+        title: om > -3 ? "כמעט באיזון, עדיין לא ברווח" : "מפסידה כסף מהפעילות",
+        // A loss while cash still comes in is milder than one that empties the bank account.
+        severity: Math.max(2, (om < -100 ? 8 : om < -25 ? 6 : om < -3 ? 4 : 2) - (cfoPositive && om < -3 ? 1 : 0)),
+        issue: `על כל 100$ הכנסות החברה מפסידה ${Math.max(1, Math.abs(om)).toFixed(0)}$ מהפעילות השוטפת.`,
+        why: cfoPositive ? "בפועל הפעילות מכניסה מזומן. הפער נובע בדרך כלל משכר שמשולם במניות ומהוצאות שאינן במזומן." : "חברה מפסידה תלויה בקופה שלה או בגיוס כסף, עד שתהיה רווחית.",
+        evidence: asOf,
+      }
     : om !== null && omc !== null && omc <= -5
       ? { id: "margin", title: "הרווחיות נשחקת", severity: omc <= -12 ? 6 : 4, issue: `שיעור הרווח התפעולי ירד מ-${(om - omc).toFixed(0)}% ל-${om.toFixed(0)}%.`, why: "העלויות גדלות מהר יותר מההכנסות, או שהחברה נאלצת להוריד מחירים.", evidence: asOf }
       : null);
@@ -113,7 +122,7 @@ export function redFlags(c: CompanyPayload, d: AssetIntelPayload | null, nowMs =
 
   const ins = c.insiders;
   check("מכירות של בכירים", ins !== null, ins && ins.sells >= 5 && ins.sell_value > 5e6 && ins.sell_value > ins.buy_value * 10
-    ? { id: "insiders", title: "בכירים מוכרים מניות", severity: ins.sell_value > 100e6 ? 4 : 3, issue: `בחצי השנה האחרונה: ${ins.sells} מכירות בשווי ${money(ins.sell_value)}, מול ${ins.buys} קניות.`, why: "זה סימן חלש: בכירים מוכרים גם מסיבות אישיות ובתוכניות שנקבעו מראש. קניות שלהם אומרות יותר.", evidence: `דיווחי בכירים מאז ${formatDateHe(ins.since)} (Finnhub)` }
+    ? { id: "insiders", title: "בכירים מוכרים מניות", severity: ins.sell_value > 100e6 ? 4 : 3, issue: `בחצי השנה האחרונה: ${ins.sells} עסקאות מכירה בשווי ${money(ins.sell_value)}, מול ${ins.buys} קניות.`, why: "זה סימן חלש: בכירים מוכרים גם מסיבות אישיות ובתוכניות שנקבעו מראש. קניות שלהם אומרות יותר.", evidence: `דיווחי בכירים מאז ${formatDateHe(ins.since)} (Finnhub)` }
     : null);
 
   const fl = c.filings;
@@ -312,7 +321,7 @@ export function healthReport(c: CompanyPayload, nowMs = Date.now()): HealthRepor
     label: "קופה מול חוב",
     value: m.net_cash === null ? "—" : m.net_cash >= 0 ? `עודף ${money(m.net_cash, C)}` : `חוב נטו ${money(-m.net_cash, C)}`,
     level: m.net_cash === null ? "unknown" : m.net_cash >= 0 ? "good" : m.cfo !== null && m.cfo > 0 && -m.net_cash < m.cfo * 4 ? "ok" : "bad",
-    explain: m.net_cash === null ? "לא מצאנו את סכום החוב בדוח." : `קופה: ${money(m.cash, C)}. חוב: ${m.debt === 0 ? "לא דווח" : money(m.debt, C)}.${m.net_cash < 0 && m.cfo && m.cfo > 0 ? ` בקצב המזומן הנוכחי, כ-${(-m.net_cash / m.cfo).toFixed(1)} שנים להחזיר.` : ""}`,
+    explain: m.net_cash === null ? "לא מצאנו את סכום החוב בדוח." : `קופה, כולל השקעות: ${money(m.cash, C)}. חוב: ${m.debt === 0 ? "לא דווח" : money(m.debt, C)}.${m.net_cash < 0 && m.cfo && m.cfo > 0 ? ` בקצב המזומן הנוכחי, כ-${(-m.net_cash / m.cfo).toFixed(1)} שנים להחזיר.` : ""}`,
   });
   rows.push({
     label: "חוב ביחס להון",

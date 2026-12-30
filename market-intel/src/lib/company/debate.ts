@@ -43,7 +43,7 @@ export function buildDebate(d: AssetIntelPayload, c: CompanyPayload | null): Deb
       const omc = m!.operating_margin_change;
       add(
         "רווחיות",
-        om >= 0 ? `מכל 100$ הכנסות נשארים ${n0(om)}$ רווח תפעולי.${omc !== null && omc > 1 ? " והמצב משתפר." : ""}` : omc !== null && omc > 0 ? "עדיין מפסידה, אבל ההפסד קטן ביחס להכנסות." : "החברה משקיעה עכשיו כדי לגדול.",
+        om >= 0 ? `מכל 100$ הכנסות נשארים ${n0(om)}$ רווח תפעולי.${omc !== null && omc > 1 ? " והמצב משתפר." : ""}` : omc !== null && omc > 0 ? "עדיין מפסידה, אבל ההפסד ביחס להכנסות מצטמצם." : "החברה משקיעה עכשיו כדי לגדול.",
         om < 0 ? `מפסידה ${n0(om)}$ על כל 100$ הכנסות.` : omc !== null && omc < -1 ? `שולי הרווח ירדו ב-${n0(omc)} נקודות בשנה.` : "תחרות או עליית עלויות יכולות לשחוק את הרווח.",
         om >= 12 ? 1 : om < 0 ? -1 : 0,
       );
@@ -51,7 +51,8 @@ export function buildDebate(d: AssetIntelPayload, c: CompanyPayload | null): Deb
     const pe = d.valuation.pe_trailing;
     const ps = d.valuation.ps_ratio;
     if ((pe !== null && pe > 0) || ps !== null) {
-      const usePe = pe !== null && pe > 0;
+      // A profit that did not come from the business itself makes the P/E meaningless.
+      const usePe = pe !== null && pe > 0 && !(om !== null && om < 0 && ps !== null);
       const rich = usePe ? pe! > 45 : ps! > 15;
       const cheap = usePe ? pe! < 18 : ps! < 3;
       add(
@@ -64,10 +65,11 @@ export function buildDebate(d: AssetIntelPayload, c: CompanyPayload | null): Deb
     }
     const h = c ? healthReport(c) : null;
     if (h && h.verdict !== "unknown") {
+      const burns = m?.fcf != null && m.fcf < 0;
       add(
         "חוסן פיננסי",
-        h.verdict === "weak" ? "גיוס כסף בתנאים טובים יכול לפתור את זה." : h.funding_he,
-        h.verdict === "weak" ? h.funding_he : h.rows.find((r) => r.level === "bad") ? `נקודה חלשה: ${h.rows.find((r) => r.level === "bad")!.label}.` : "קופה מלאה לא מבטיחה שהכסף יושקע טוב.",
+        burns ? (m?.net_cash != null && m.net_cash > 0 ? "יש יותר מזומן והשקעות מחוב, וזה נותן זמן." : "גיוס כסף בתנאים טובים יכול לפתור את זה.") : h.verdict === "weak" ? "יש זמן להקטין את החוב אם העסק ישתפר." : h.funding_he,
+        burns || h.verdict === "weak" ? h.funding_he : h.rows.find((r) => r.level === "bad") ? `נקודה חלשה: ${h.rows.find((r) => r.level === "bad")!.label}.` : "קופה מלאה לא מבטיחה שהכסף יושקע טוב.",
         h.verdict === "strong" ? 1 : h.verdict === "weak" ? -1 : 0,
       );
     }
@@ -94,12 +96,10 @@ export function buildDebate(d: AssetIntelPayload, c: CompanyPayload | null): Deb
   const s = d.execution_plan.overall_score;
   add(
     "מגמת המחיר",
-    s >= 50 ? `ציון המומנטום ${s} מתוך 100, והקונים חזקים יותר.` : t.rsi_14 !== null && t.rsi_14 < 35 ? "המחיר ירד מהר, ולפעמים יש אחרי זה תיקון למעלה." : t.support_levels[0] ? "המחיר מעל אזור שבו קונים נכנסו בעבר." : "מגמות יורדות מסתיימות בסוף.",
-    s < 50 ? `ציון המומנטום ${s} מתוך 100, והמוכרים חזקים יותר.` : t.rsi_14 !== null && t.rsi_14 > 68 ? "המחיר עלה מהר מאוד, וזה מגדיל סיכוי לירידה זמנית." : "מומנטום יכול להתהפך מהר.",
+    s > 55 ? `ציון המומנטום ${s} מתוך 100, והקונים חזקים יותר.` : s >= 45 ? `ציון המומנטום ${s} מתוך 100: אין כיוון ברור, ופריצה למעלה אפשרית.` : t.rsi_14 !== null && t.rsi_14 < 35 ? "המחיר ירד מהר, ולפעמים יש אחרי זה תיקון למעלה." : t.support_levels[0] ? "המחיר מעל אזור שבו קונים נכנסו בעבר." : "מגמות יורדות מסתיימות בסוף.",
+    s < 45 ? `ציון המומנטום ${s} מתוך 100, והמוכרים חזקים יותר.` : t.rsi_14 !== null && t.rsi_14 > 68 ? "המחיר עלה מהר מאוד, וזה מגדיל סיכוי לירידה זמנית." : "מומנטום יכול להתהפך מהר.",
     s >= 60 ? 1 : s <= 40 ? -1 : 0,
   );
-  const v = t.volatility_annual_pct;
-  if (v !== null) add("תנודתיות", v < 35 ? "יציב יחסית." : "תנודות גדולות פועלות גם כלפי מעלה.", `בשנה רגילה המחיר זז בערך ${v.toFixed(0)}% לכל כיוון.`, v > 80 ? -1 : v < 30 ? 1 : 0);
   if (t.support_levels[0]) change_mind.push("שבירה של הרצפה הקרובה");
 
   const bull = rounds.filter((r) => r.lean === 1).map((r) => r.topic);
