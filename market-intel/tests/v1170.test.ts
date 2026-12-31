@@ -5,7 +5,7 @@ import { breadth } from "../src/lib/breadth.ts";
 import { applyDeal, dealFor, dealInfo, openDealFiling } from "../src/lib/deals.ts";
 import { headlineTopicsHe, isQuotePage, reasonHeadline } from "../src/lib/headlineHe.ts";
 import { rollingChange } from "../src/lib/indicators.ts";
-import { alignToLastSession } from "../src/lib/lastSession.ts";
+import { alignToLastSession, averageChange } from "../src/lib/lastSession.ts";
 import { MACRO_EVENTS } from "../src/lib/macroEvents.ts";
 import { explainMove } from "../src/lib/moveExplain.ts";
 import { fullSupply } from "../src/lib/supply.ts";
@@ -162,6 +162,7 @@ test("sector: a history that ends early is completed from the quote, an older on
   assert.equal(b![2].timestamp, day("2026-12-30"));
   assert.equal(o, null);
   assert.equal(none, null);
+  assert.equal(averageChange([fresh, b!], 2)!.toFixed(2), "3.50");
   // Alone and one session behind, over a weekend.
   const [w] = alignToLastSession([[c("2026-12-24", 20), c("2026-12-25", 20)]], [{ price: 21, change_24h_pct: 5 }]);
   assert.equal(w![2].timestamp, day("2026-12-28"));
