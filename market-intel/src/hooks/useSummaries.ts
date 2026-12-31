@@ -23,6 +23,9 @@ export function useSummaries(list: WatchlistEntry[]) {
   const [items, setItems] = useState<Record<string, AssetSummary>>({});
   const [loading, setLoading] = useState(false);
   const inflight = useRef(false);
+  /** The watchlist changed during a request (the saved list, with the added coins, arrives right after the default one). */
+  const again = useRef(false);
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     setItems(readStore<StoredSummaries>(STORAGE_KEYS.summaries, { slot_id: "", items: {} }).items);
@@ -30,7 +33,10 @@ export function useSummaries(list: WatchlistEntry[]) {
 
   const load = useCallback(
     async (force = false) => {
-      if (inflight.current) return;
+      if (inflight.current) {
+        again.current = true;
+        return;
+      }
       const stored = readStore<StoredSummaries>(STORAGE_KEYS.summaries, { slot_id: "", items: {} });
       const slot = stamp(currentSlotId());
       const missing = list.filter((e) => force || stored.slot_id !== slot || !stored.items[keyOf(e)]?.ok);
@@ -52,6 +58,10 @@ export function useSummaries(list: WatchlistEntry[]) {
       } finally {
         inflight.current = false;
         setLoading(false);
+        if (again.current) {
+          again.current = false;
+          setRound((n) => n + 1);
+        }
       }
     },
     [list],
@@ -61,7 +71,7 @@ export function useSummaries(list: WatchlistEntry[]) {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listKey]);
+  }, [listKey, round]);
 
   return { summaries: items, loading, reload: load, keyOf };
 }

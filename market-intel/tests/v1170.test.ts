@@ -140,3 +140,9 @@ test("headlines: an event explains a move, a network upgrade is not an analyst",
   assert.equal(reasonHeadline([h("Bitcoin jumps above $51,000", 4), h("Bitcoin holds steady", 1)])!.published_at, "2026-12-31T04:00:00Z");
   assert.equal(reasonHeadline([]), null);
 });
+
+test("move: a small market move does not explain a huge one, also with no history", () => {
+  const m = (change: number, rc: number) => explainMove({ type: "crypto", change, usualPct: null, ref: { label: "ביטקוין", change: rc }, beta: null })!;
+  assert.equal(m(43.4, 6.8).summary, "זז יותר מהשוק");
+  assert.equal(m(5, 4.6).summary, "כל השוק עלה");
+});
