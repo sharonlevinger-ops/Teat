@@ -10,7 +10,7 @@ import { openViewer } from './documents.js';
 import { openVoice } from '../voice.js';
 import { openNavigate } from '../maps.js';
 import { pickAddress, editAddress } from './addresses.js';
-import { remindOptionsFor, remindOf, dueReminders, showReminders } from '../reminders.js';
+import { markEventSeen, remindOptionsFor, remindOf, dueReminders, showReminders } from '../reminders.js';
 
 const START_H = 6, END_H = 23;
 // rotating the iPhone to landscape shows the whole week automatically
@@ -336,6 +336,7 @@ export function openEventSheet(evOrDraft = {}) {
       keep.add(t.id);
     }
     for (const t of tasksOfEvent(saved.id)) if (!keep.has(t.id)) await deleteTask(t.id);
+    markEventSeen(saved);
     await saveEvent(saved); // emit once more so views refresh
     sheet.close();
     toast(existing ? 'האירוע עודכן' : 'האירוע נוסף ליומן');
