@@ -16,18 +16,20 @@ import type {
   YoutubeBrief,
 } from "@/types/assetIntel";
 import { HISTORY_RANGES } from "@/types/assetIntel";
-import { computeExecutionPlan, computeScenarios, computeScore, computeTechnicals } from "./analysis";
-import { BENCHMARKS, getSectorMeta, resolveMeta, type AssetMeta } from "./assets";
+import { completeDays, computeExecutionPlan, computeScenarios, computeScore, computeTechnicals } from "./analysis";
+import { BENCHMARKS, CRYPTO_ASSETS, getSectorMeta, resolveMeta, type AssetMeta } from "./assets";
 import { cached, invalidateKey, invalidatePrefix, peekCache } from "./cache";
 import { formatDateHe } from "./format";
-import { pctChangeOver, toWeekly } from "./indicators";
+import { applyDeal, dealFor, dealInfo } from "./deals";
+import { pctChangeOver, rollingChange, toWeekly } from "./indicators";
+import { fullSupply } from "./supply";
 import {
   fetchBtcDominance,
   fetchCryptoHistory,
   fetchEquityFundamentals,
   fetchEquityHistory,
   fetchFearGreed,
-  getCoinGeckoMarketsCached,
+  getCoinMarket,
   getEquityQuotes,
   getHistoryCached,
   toHistorySeries,
@@ -56,11 +58,11 @@ export async function getNewsDigest(
   const slot = currentSlotId();
   try {
     const r = await cached(
-      `news2:${key}:${slot}`,
+      `news3:${key}:${slot}`,
       SLOT_TTL,
       async (): Promise<DailyNews> => {
         // Quote pages are dropped; ask for a few extra so the list still has up to 8 real headlines.
-        const headlines = (await fetchNewsHeadlines(query, 14)).filter((h) => !isQuotePage(h.title)).slice(0, 8);
+        const headlines = (await fetchNewsHeadlines(query, 20)).filter((h) => !isQuotePage(h.title)).slice(0, 8);
         const s = await summarizeNewsHe(label, headlines);
         return { headlines, summary_he: s.bullets, summary_origin: s.origin, generated_at: new Date().toISOString() };
       },
@@ -254,9 +256,9 @@ function assemble(p: CoreParts): AssetIntelPayload {
   const daily = p.raw.daily;
   const history: HistorySeries = toHistorySeries(p.raw);
   const technicals = computeTechnicals(daily, p.asset_type);
-  const score = computeScore(technicals, daily);
+  const score = computeScore(technicals, daily, completeDays(daily, p.asset_type));
   const price = p.price ?? daily[daily.length - 1]?.close ?? null;
-  const plan = computeExecutionPlan(technicals, score, price);
+  const plan = computeExecutionPlan(technicals, score, price, p.asset_type);
   const scenarios = computeScenarios(price, technicals, score);
 
   const events: UpcomingEvent[] = [];
@@ -315,11 +317,13 @@ const NO_VALUATION_EXTRAS = { pe_trailing: null, pe_forward: null, peg_ratio: nu
 
 /* ----------------------------- Crypto ----------------------------- */
 
+const OWN_COINS = CRYPTO_ASSETS.map((a) => a.coingecko_id).filter((x): x is string => !!x);
+
 async function buildCrypto(meta: AssetMeta, force: boolean, lite = false): Promise<AssetIntelPayload> {
   const [hist, market, dominance, fng, news, youtube, benchmark] = await Promise.all([
     getHistoryCached(`crypto:${meta.ticker}`, () => fetchCryptoHistory(meta), force),
     meta.coingecko_id && !isMockMode()
-      ? getCoinGeckoMarketsCached([meta.coingecko_id]).then((r) => r.value[0] ?? null).catch(() => null)
+      ? getCoinMarket(meta.coingecko_id, OWN_COINS).catch(() => null)
       : Promise.resolve(null),
     isMockMode() ? Promise.resolve(null) : fetchBtcDominance(),
     fetchFearGreed(),
@@ -332,7 +336,10 @@ async function buildCrypto(meta: AssetMeta, force: boolean, lite = false): Promi
   const behavior = await loadBehavior(daily, meta.ticker === "BTC" ? "SPX" : "BTC", force);
   const lastClose = daily[daily.length - 1]?.close ?? null;
   const price = market?.current_price ?? lastClose;
-  const change = market?.price_change_percentage_24h ?? pctChangeOver(daily.map((c) => c.close), 1);
+  const change = market?.price_change_percentage_24h ?? rollingChange(daily, 1);
+  const change_7d_pct = market?.price_change_percentage_7d_in_currency ?? rollingChange(daily, 7);
+  // CoinGecko's own full value leaves out coins that were not mined yet (Bitcoin, Zcash), so it is computed here.
+  const full = fullSupply(meta.coingecko_id, market?.max_supply, market?.total_supply);
 
   const domNote =
     dominance !== null
@@ -355,7 +362,7 @@ async function buildCrypto(meta: AssetMeta, force: boolean, lite = false): Promi
       circulating_supply: market?.circulating_supply ?? null,
       max_supply: market?.max_supply ?? null,
       total_supply: market?.total_supply ?? null,
-      fdv: market?.fully_diluted_valuation ?? null,
+      fdv: full && price ? full * price : (market?.fully_diluted_valuation ?? null),
       volume_24h: market?.total_volume ?? null,
       market_cap_rank: market?.market_cap_rank ?? null,
       btc_dominance_note: domNote,
@@ -369,7 +376,7 @@ async function buildCrypto(meta: AssetMeta, force: boolean, lite = false): Promi
     fundamentalsOrigin: isMockMode() ? "demo" : market ? "live" : "unavailable",
   });
   const peak = peakFromAth(market?.ath, market?.ath_date, price) ?? peakFromCandles(hist.raw.weekly, daily, price);
-  return { ...payload, behavior, peak };
+  return { ...payload, behavior, peak, change_7d_pct };
 }
 
 /* ----------------------------- Equity ----------------------------- */
@@ -430,7 +437,12 @@ async function buildEquity(meta: AssetMeta, force: boolean, lite = false): Promi
     priceOrigin: q?.origin ?? "unavailable",
     fundamentalsOrigin: fund ? fund.origin : isMockMode() ? "demo" : "unavailable",
   });
-  return { ...payload, btc_link, behavior, peak: peakFromCandles(hist.raw.weekly, daily, price) };
+  const full = { ...payload, btc_link, behavior, peak: peakFromCandles(hist.raw.weekly, daily, price) };
+  const deal = dealFor(meta.ticker);
+  if (!deal) return full;
+  const other = deal.target === meta.ticker ? deal.acquirer : deal.target;
+  const otherPrice = await getEquityQuotes([other]).then((r) => r.quotes[0]?.price ?? null).catch(() => null);
+  return applyDeal(full, dealInfo(deal, meta.ticker, price, otherPrice));
 }
 
 /* ----------------------------- Sector ----------------------------- */

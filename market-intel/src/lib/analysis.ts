@@ -20,6 +20,7 @@ import {
   volumeVsAverage,
 } from "./indicators.ts";
 import { formatPrice } from "./format.ts";
+import { isoDate, zonedParts } from "./timeZones.ts";
 
 /**
  * Algorithmic interpretation layer. Everything produced here is an estimate derived from
@@ -68,13 +69,23 @@ function macdSignalOf(m: ReturnType<typeof macd>): MacdSignal | null {
   return m.histogram >= 0 ? "ABOVE_SIGNAL" : "BELOW_SIGNAL";
 }
 
+/** Daily candles without today's open one: half a day of trading must not be compared with full days. */
+export function completeDays<T extends { timestamp: number }>(daily: T[], assetType: AssetType, nowMs = Date.now()): T[] {
+  const last = daily[daily.length - 1];
+  if (!last) return daily;
+  if (assetType === "crypto") return (last.timestamp + 86400) * 1000 > nowMs ? daily.slice(0, -1) : daily;
+  const ny = zonedParts(new Date(nowMs), "America/New_York");
+  const open = new Date(last.timestamp * 1000).toISOString().slice(0, 10) === isoDate(ny) && ny.hour * 60 + ny.minute < 16 * 60 + 15;
+  return open ? daily.slice(0, -1) : daily;
+}
+
 export const TREND_LABEL_HE: Record<Trend, string> = {
   BULLISH: "מגמה עולה",
   BEARISH: "מגמה יורדת",
   NEUTRAL: "דשדוש / ללא כיוון ברור",
 };
 
-function buildTechnicalSummaryHe(t: Omit<Technicals, "plain_hebrew_summary">): string {
+function buildTechnicalSummaryHe(t: Omit<Technicals, "plain_hebrew_summary">, assetType: AssetType): string {
   const parts: string[] = [];
 
   if (t.trend === "BULLISH") {
@@ -105,20 +116,20 @@ function buildTechnicalSummaryHe(t: Omit<Technicals, "plain_hebrew_summary">): s
   }
 
   if (t.volume_vs_avg !== null) {
-    if (t.volume_vs_avg >= 1.5) parts.push(`היום נסחר בערך פי ${t.volume_vs_avg.toFixed(1)} מהממוצע. יש עניין מוגבר בנכס.`);
-    else if (t.volume_vs_avg <= 0.6) parts.push("היום נסחר פחות מהרגיל. יש מעט עניין, ולכן קשה לסמוך על התנועה האחרונה.");
+    if (t.volume_vs_avg >= 1.5) parts.push(`ביום המסחר המלא האחרון נסחר בערך פי ${t.volume_vs_avg.toFixed(1)} מהממוצע. יש עניין מוגבר בנכס.`);
+    else if (t.volume_vs_avg <= 0.6) parts.push("ביום המסחר המלא האחרון נסחר פחות מהרגיל. יש מעט עניין, ולכן קשה לסמוך על התנועה האחרונה.");
   }
 
   if (t.volatility_annual_pct !== null) {
     const v = t.volatility_annual_pct;
     const label = v >= 80 ? "תנודתי מאוד" : v >= 45 ? "תנודתי" : v >= 25 ? "תנודתי במידה בינונית" : "יציב יחסית";
-    parts.push(`הנכס ${label}: בשנה רגילה המחיר זז בערך ${Math.round(v)}% למעלה או למטה.`);
+    parts.push(`הנכס ${label}: ביום רגיל המחיר זז בערך ${(v / Math.sqrt(periodsPerYear(assetType))).toFixed(1)}%.`);
   }
 
   return parts.join(" ");
 }
 
-export function computeTechnicals(daily: Candle[], assetType: AssetType): Technicals {
+export function computeTechnicals(daily: Candle[], assetType: AssetType, nowMs = Date.now()): Technicals {
   const closes = daily.map((c) => c.close);
   const price = closes[closes.length - 1] ?? 0;
   const sma50 = sma(closes, 50);
@@ -137,7 +148,7 @@ export function computeTechnicals(daily: Candle[], assetType: AssetType): Techni
     macd: m ? { macd: m.macd, signal: m.signal, histogram: m.histogram } : null,
     support_levels: sr.support.map(roundPrice),
     resistance_levels: sr.resistance.map(roundPrice),
-    volume_vs_avg: round(volumeVsAverage(daily.map((c) => c.volume)), 2),
+    volume_vs_avg: round(volumeVsAverage(completeDays(daily, assetType, nowMs).map((c) => c.volume)), 2),
     volatility_annual_pct: round(annualizedVolatility(closes.slice(-periodsPerYear(assetType)), periodsPerYear(assetType)), 1),
     max_drawdown_1y_pct: round(maxDrawdown(lastYear.map((c) => c.close)), 1),
   };
@@ -147,12 +158,12 @@ export function computeTechnicals(daily: Candle[], assetType: AssetType): Techni
     plain_hebrew_summary:
       daily.length < 30
         ? "אין מספיק היסטוריית מחירים לניתוח טכני מלא (למשל, נכס שהתחיל להיסחר רק לאחרונה)."
-        : buildTechnicalSummaryHe(base),
+        : buildTechnicalSummaryHe(base, assetType),
   };
 }
 
 /** 1–100 momentum score. 50 = neutral. */
-export function computeScore(t: Technicals, daily: Candle[]): number {
+export function computeScore(t: Technicals, daily: Candle[], full_days?: Candle[]): number {
   const closes = daily.map((c) => c.close);
   const price = closes[closes.length - 1];
   if (!price) return 50;
@@ -171,7 +182,8 @@ export function computeScore(t: Technicals, daily: Candle[]): number {
   const mom3m = pctChangeOver(closes, Math.min(63, closes.length - 1));
   if (mom3m !== null) score += Math.max(-12, Math.min(12, mom3m / 3));
   if (t.volume_vs_avg !== null && t.volume_vs_avg > 1.3) {
-    const lastChange = closes.length > 1 ? price - closes[closes.length - 2] : 0;
+    const full = full_days ?? daily;
+    const lastChange = full.length > 1 ? full[full.length - 1].close - full[full.length - 2].close : 0;
     score += lastChange >= 0 ? 3 : -3;
   }
   return Math.max(1, Math.min(100, Math.round(score)));
@@ -183,7 +195,10 @@ export const SIGNAL_LABEL_HE: Record<ExecutionPlan["signal"], string> = {
   CAUTION: "זהירות: מומנטום חלש",
 };
 
-export function computeExecutionPlan(t: Technicals, score: number, price: number | null): ExecutionPlan {
+/** Below this, a plan risks too much for what it can gain. */
+export const MIN_REWARD_RISK = 1.5;
+
+export function computeExecutionPlan(t: Technicals, score: number, price: number | null, assetType: AssetType = "crypto"): ExecutionPlan {
   let signal: ExecutionPlan["signal"] = "WAIT";
   if (score >= 65 && (t.rsi_14 === null || t.rsi_14 < 72)) signal = "ACCUMULATE_ZONE";
   else if (score <= 35) signal = "CAUTION";
@@ -202,29 +217,47 @@ export function computeExecutionPlan(t: Technicals, score: number, price: number
   }
 
   const s1 = t.support_levels[0];
-  const s2 = t.support_levels[1];
   const r1 = t.resistance_levels[0];
   const vol = (t.volatility_annual_pct ?? 50) / 100;
 
   const entryLow = s1 ?? price * (1 - vol / 6);
   const entryHigh = s1 ? Math.min(price, s1 * 1.03) : price;
-  const stop = s2 && s1 && s2 < s1 * 0.97 ? s2 * 0.98 : entryLow * (1 - Math.max(0.04, vol / 8));
+  // The exit sits just under the floor, by one and a half usual days: far enough for noise, close enough to limit the loss.
+  const daily = vol / Math.sqrt(periodsPerYear(assetType));
+  const stop = entryLow * (1 - Math.max(0.02, Math.min(0.12, daily * 1.5)));
   const target = r1 ?? price * (1 + vol / 3);
+
+  const mid = (entryLow + entryHigh) / 2;
+  const risk = ((mid - stop) / mid) * 100;
+  const reward = ((target - mid) / mid) * 100;
+  const ratio = risk > 0 ? reward / risk : null;
+  const pays = ratio !== null && ratio >= MIN_REWARD_RISK;
+  const strongButPoor = signal === "ACCUMULATE_ZONE" && !pays;
+  if (strongButPoor) signal = "WAIT";
 
   const thesisParts: string[] = [];
   thesisParts.push(`ציון המומנטום הוא ${score} מתוך 100.`);
   if (signal === "ACCUMULATE_ZONE") thesisParts.push("המגמה והמומנטום תומכים. אם רוצים להיכנס, הכי סביר לעשות את זה בירידות לכיוון הרצפה, ולא ברדיפה אחרי המחיר.");
-  if (signal === "WAIT") thesisParts.push("התמונה מעורבת. כדאי לחכות לפריצה של התקרה, או לירידה לאזור הרצפה, לפני שמחליטים.");
+  if (strongButPoor) thesisParts.push("המגמה והמומנטום תומכים, אבל התקרה קרובה מדי. עדיף לחכות לפריצה של התקרה, או למחיר נמוך יותר.");
+  else if (signal === "WAIT") thesisParts.push("התמונה מעורבת. כדאי לחכות לפריצה של התקרה, או לירידה לאזור הרצפה, לפני שמחליטים.");
   if (signal === "CAUTION") thesisParts.push("המומנטום חלש והמוכרים שולטים. מומלץ לחכות שהמגמה תתייצב לפני כל החלטה.");
+  thesisParts.push(
+    pays
+      ? `ביחס לסיכון: מסכנים כ-${risk.toFixed(0)}% כדי להרוויח כ-${reward.toFixed(0)}%.`
+      : `היחס לא משתלם כרגע: מסכנים כ-${risk.toFixed(0)}% כדי להרוויח כ-${Math.max(0, reward).toFixed(0)}%.`,
+  );
   thesisParts.push(`שימו לב: אם המחיר שובר את ${formatPrice(roundPrice(stop))} כלפי מטה, התרחיש החיובי כבר לא תקף.`);
 
   return {
     overall_score: score,
     signal,
-    signal_he: SIGNAL_LABEL_HE[signal],
+    signal_he: strongButPoor ? "מגמה חזקה, אבל הכניסה לא משתלמת כרגע" : SIGNAL_LABEL_HE[signal],
     entry_zone: { low: roundPrice(Math.min(entryLow, entryHigh)), high: roundPrice(Math.max(entryLow, entryHigh)) },
     target_price: roundPrice(target),
     stop_loss: roundPrice(stop),
+    risk_pct: round(risk, 1),
+    reward_pct: round(reward, 1),
+    reward_risk: round(ratio, 2),
     thesis: thesisParts.join(" "),
     disclaimer_he: ESTIMATE_DISCLAIMER_HE,
   };

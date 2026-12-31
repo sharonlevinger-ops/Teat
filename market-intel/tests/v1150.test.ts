@@ -175,7 +175,7 @@ test("catalysts: three separate windows, good and bad for each", () => {
   assert.deepEqual(w.map((x) => x.id), ["3m", "6m", "12m"]);
   assert.ok(w[0].items.some((i) => i.kind === "competitor") && w[0].items.some((i) => i.kind === "earnings" && i.date === "2027-03-02"));
   assert.ok(w[2].items.length > 0);
-  for (const i of w.flatMap((x) => x.items)) assert.ok((i.kind === "expiry" || (i.good && i.bad)) && i.date >= "2026-12-30");
+  for (const i of w.flatMap((x) => x.items)) assert.ok((i.kind === "expiry" || i.kind === "jobs" ? i.note : i.good && i.bad) && i.date >= "2026-12-30");
 });
 
 const H = (title: string, published_at = "2026-12-30T10:00:00Z") => ({ title, link: title, source: "x", published_at });

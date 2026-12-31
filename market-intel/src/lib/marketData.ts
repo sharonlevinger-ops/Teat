@@ -77,6 +77,7 @@ export interface CoinGeckoMarket {
   name: string;
   current_price: number | null;
   price_change_percentage_24h: number | null;
+  price_change_percentage_7d_in_currency?: number | null;
   market_cap: number | null;
   market_cap_rank: number | null;
   total_volume: number | null;
@@ -90,7 +91,7 @@ export interface CoinGeckoMarket {
 
 export async function fetchCoinGeckoMarkets(ids: string[]): Promise<CoinGeckoMarket[]> {
   if (ids.length === 0) return [];
-  const url = `${COINGECKO}/coins/markets?vs_currency=usd&ids=${encodeURIComponent(ids.join(","))}&price_change_percentage=24h&per_page=250`;
+  const url = `${COINGECKO}/coins/markets?vs_currency=usd&ids=${encodeURIComponent(ids.join(","))}&price_change_percentage=24h,7d&per_page=250`;
   return fetchJson<CoinGeckoMarket[]>(url, { headers: coingeckoHeaders() });
 }
 
@@ -98,6 +99,12 @@ export async function fetchCoinGeckoMarkets(ids: string[]): Promise<CoinGeckoMar
 export async function getCoinGeckoMarketsCached(ids: string[]) {
   const key = `cg:markets:${[...ids].sort().join(",")}`;
   return cached(key, 60_000, () => fetchCoinGeckoMarkets(ids));
+}
+
+/** One coin's market row. The app's own coins share one request, so a full list does not use up the free quota. */
+export async function getCoinMarket(id: string, own: string[]): Promise<CoinGeckoMarket | null> {
+  const ids = own.includes(id) ? own : [id];
+  return (await getCoinGeckoMarketsCached(ids)).value.find((r) => r.id === id) ?? null;
 }
 
 export async function fetchBtcDominance(): Promise<number | null> {
@@ -665,7 +672,8 @@ export async function fetchEquityFundamentals(symbol: string): Promise<EquityFun
       market_cap: num(profile?.marketCapitalization) !== null ? (profile!.marketCapitalization as number) * 1e6 : null,
       pe_trailing: num(m.peTTM) ?? num(m.peBasicExclExtraTTM),
       ps_ratio: num(m.psTTM),
-      peg_ratio: num(m.pegTTM),
+      // A negative PEG (a loss, or falling profit) has no meaning, and would read as "cheap".
+      peg_ratio: (num(m.pegTTM) ?? 0) > 0 ? num(m.pegTTM) : null,
       ev_to_ebitda: num(m["enterpriseValueOverEBITDATTM"]) ?? num(m.evEbitdaTTM),
       next_earnings_date: earnings?.earningsCalendar?.map((e) => e.date).sort()[0] ?? null,
       analyst_target_mean: num(target?.targetMean),

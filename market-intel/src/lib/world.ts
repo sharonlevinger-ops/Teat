@@ -15,11 +15,15 @@ export interface WorldHeadline {
 export interface WorldTopic {
   id: WorldTopicId;
   headlines: WorldHeadline[];
+  /** English headlines used only to read the direction; not shown. */
+  evidence?: WorldHeadline[];
 }
 export interface WorldGauge {
   id: "oil" | "gas" | "gold" | "dollar" | "bonds" | "fear";
   ticker: string;
   change_pct: number | null;
+  /** The price of right now (futures), not of the last trading day. */
+  live?: boolean;
 }
 export interface WorldPayload {
   topics: WorldTopic[];
@@ -48,9 +52,9 @@ export const WORLD_TOPICS: Record<WorldTopicId, TopicMeta> = {
     icon: "🛢️",
     query: '"מחירי הנפט" OR "מחיר הנפט" OR OPEC OR "חבית נפט" OR "גז טבעי"',
     query_en: "oil prices OPEC crude",
-    why: "נפט יקר מייקר הובלה, חשמל ומוצרים. זה מעלה אינפלציה ומקשה על הורדת ריבית.",
-    up: { label: "הנפט עולה", re: /(נפט|חבית|ברנט).{0,40}(עולה|עולים|עלה|עלו|זינק|מזנק|מתייקר|התייקר|טיפס|מטפס|שיא)|(זינוק|עלייה|עליית|התייקרות).{0,20}(נפט|חבית)|oil.{0,30}(rise|jump|surge|climb|gain|soar|rall)/i, effects: fx(-1, -1, 0, 1, -1), text: "נפט יקר טוב בדרך כלל לחברות אנרגיה, ולוחץ על שאר המניות ועל קריפטו." },
-    down: { label: "הנפט יורד", re: /(נפט|חבית|ברנט).{0,40}(יורד|ירד|צונח|צנח|נופל|נפל|הוזל|מוזל|שפל)|(ירידה|ירידת|צניחה|צניחת).{0,20}(נפט|חבית)|oil.{0,30}(fall|drop|slip|slide|tumble|plunge|sink|ease)/i, effects: fx(1, 1, 0, -1, 1), text: "נפט זול מוריד עלויות ואינפלציה. זה עוזר לרוב המניות ופוגע ביצרניות אנרגיה." },
+    why: "נפט יקר מייקר הובלה, חשמל ומוצרים. זה מעלה אינפלציה, ואינפלציה גבוהה דוחפת את הריבית למעלה.",
+    up: { label: "הנפט עולה", re: /(נפט|חבית|ברנט).{0,40}(עולה|עולים|עלה|עלו|זינק|מזנק|קפץ|קופץ|מתייקר|התייקר|טיפס|מטפס|שיא)|(זינוק|עלייה|עליית|התייקרות|מקפיצ?|הקפיצ|מזניק|הזניק).{0,20}(נפט|חבית)|(oil|crude|brent).{0,30}(rise|rose|jump|surge|climb|gain|soar|rall|rebound|bounc)/i, effects: fx(-1, -1, 0, 1, -1), text: "נפט יקר טוב בדרך כלל לחברות אנרגיה, ולוחץ על שאר המניות ועל קריפטו." },
+    down: { label: "הנפט יורד", re: /(נפט|חבית|ברנט).{0,40}(יורד|ירד|צונח|צנח|נופל|נפל|הוזל|מוזל|שפל)|(ירידה|ירידת|צניחה|צניחת|הפיל|מפיל).{0,20}(נפט|חבית)|(oil|crude|brent).{0,30}(fall|fell|drop|slip|slid|tumble|plunge|sink|sank|ease)/i, effects: fx(1, 1, 0, -1, 1), text: "נפט זול מוריד עלויות ואינפלציה. זה עוזר לרוב המניות ופוגע ביצרניות אנרגיה." },
   },
   war: {
     title: "מלחמות ומתיחות",
@@ -58,7 +62,7 @@ export const WORLD_TOPICS: Record<WorldTopicId, TopicMeta> = {
     query: '(מלחמה OR תקיפה OR "הפסקת אש" OR איראן OR אוקראינה OR טייוואן) (שווקים OR בורסה OR נפט OR כלכלה)',
     query_en: "war conflict markets investors geopolitical",
     why: "מלחמה מגדילה אי-ודאות. משקיעים עוברים לזהב ולדולר, ומוכרים נכסים מסוכנים.",
-    up: { label: "המתיחות עולה", re: /(הסלמה|תקפ|תקיפ|מתקפ|פלישה|פלש|איום|מאיימ|מתיחות|טילים|חיסול|מוקשים|סגירת מצר|escalat|attack|strike[sd]?\b|invasion|missile|threat|tension)/i, effects: fx(-1, -1, 1, 1, -1), text: "בטווח הקצר מתיחות לוחצת על מניות ועל קריפטו, ותומכת בחברות ביטחון ובנפט." },
+    up: { label: "המתיחות עולה", re: /(הסלמה|תקפ|תקיפ|מתקפ(?!ת סייבר)|פלישה|פלש|איום|מאיימ|מתיחות|טילים|חיסול|מוקש|סגירת מצר|עלו באש|מצור|לחימה|המערכה הצבאית|מערכה צבאית|הפצצ|הופצצ|ממלחמה|למלחמה|escalat|(?<!cyber ?-?)attack|(?<!labou?r |hunger )strikes?\b|struck|invasion|missile|threat|tension|blockade|tankers? (hit|burn|ablaze))/i, effects: fx(-1, -1, 1, 1, -1), text: "בטווח הקצר מתיחות לוחצת על מניות ועל קריפטו, ותומכת בחברות ביטחון ובנפט." },
     down: { label: "יש רגיעה", re: /(הפסקת אש|הפסקת האש|רגיעה|הסכם שלום|הסכם הפסקה|שיחות שלום|נסיגה|ceasefire|truce|peace (deal|talks)|de-?escalat)/i, effects: fx(1, 1, -1, -1, 1), text: "רגיעה מחזירה משקיעים לנכסים מסוכנים. מניות ביטחון ונפט נוטים להיחלש." },
   },
   rates: {
@@ -67,8 +71,8 @@ export const WORLD_TOPICS: Record<WorldTopicId, TopicMeta> = {
     query: '"הבנק הפדרלי" OR "הפדרל ריזרב" OR "הורדת ריבית" OR "העלאת ריבית" OR "אינפלציה"',
     query_en: "Federal Reserve interest rates inflation",
     why: "הריבית קובעת כמה שווה כסף. ריבית גבוהה מושכת כסף לפיקדונות ולאגרות חוב, ומחלישה מניות וקריפטו.",
-    up: { label: "לחץ לריבית גבוהה", re: /((העלאת|יעלה|העלה|תעלה|מעלה).{0,15}ריבית|אינפלציה.{0,25}(עלתה|עולה|האיצה|גבוהה|זינקה)|תשואות.{0,20}(עולות|עלו|זינק|מזנק)|rate hike|hikes? rates|inflation.{0,25}(rise|jump|accelerat|hot|higher)|yields.{0,15}(rise|jump|climb))/i, effects: fx(-1, -1, 0, -1, -1), text: "ציפייה לריבית גבוהה לוחצת בעיקר על קריפטו, טכנולוגיה וחברות עם חוב גדול." },
-    down: { label: "לחץ לריבית נמוכה", re: /((הורדת|יוריד|הוריד|תוריד|מוריד|הפחתת|הפחית).{0,15}ריבית|אינפלציה.{0,25}(ירדה|יורדת|התמתנה|נמוכה)|rate cut|cuts? rates|inflation.{0,25}(ease|cool|fall|slow)|yields.{0,15}(fall|drop|slip))/i, effects: fx(1, 1, 0, 1, 1), text: "ציפייה לריבית נמוכה טובה בדרך כלל לקריפטו ולמניות צמיחה." },
+    up: { label: "לחץ לריבית גבוהה", re: /((העלאת|העלאות|יעלה|העלה|תעלה|מעלה|יעלו|להעלות).{0,15}ריבית|(הפד|הנגיד|פדרל).{0,20}(ניצי|נצי)|אינפלציה.{0,25}(עלתה|עולה|האיצה|גבוהה|זינקה)|תשואות.{0,20}(עולות|עלו|זינק|מזנק)|rate[- ]hikes?|(hikes?|raises?|raised|hiking) (interest )?rates?|hawkish|higher rates|inflation.{0,25}(rise|jump|accelerat|hot|higher)|yields.{0,15}(rise|jump|climb))/i, effects: fx(-1, -1, 0, -1, -1), text: "ציפייה לריבית גבוהה לוחצת בעיקר על קריפטו, טכנולוגיה וחברות עם חוב גדול." },
+    down: { label: "לחץ לריבית נמוכה", re: /((הורדת|הורדות|יוריד|הוריד|תוריד|מוריד|יורידו|להוריד|הפחתת|הפחית).{0,15}ריבית|(הפד|הנגיד|פדרל).{0,20}(יוני)|אינפלציה.{0,25}(ירדה|יורדת|התמתנה|נמוכה)|rate[- ]cuts?|(cuts?|cutting) (interest )?rates?|dovish|lower rates|inflation.{0,25}(ease|cool|fall|slow)|yields.{0,15}(fall|drop|slip))/i, effects: fx(1, 1, 0, 1, 1), text: "ציפייה לריבית נמוכה טובה בדרך כלל לקריפטו ולמניות צמיחה." },
   },
   trade: {
     title: "מכסים וסנקציות",
@@ -85,8 +89,8 @@ export const WORLD_TOPICS: Record<WorldTopicId, TopicMeta> = {
     query: 'מיתון OR "שוק העבודה האמריקאי" OR "כלכלת סין" OR "צמיחה כלכלית" OR "וול סטריט" OR "כלכלה עולמית"',
     query_en: "recession jobs report GDP global economy",
     why: "כלכלה חזקה מגדילה רווחים של חברות. חשש ממיתון גורם למשקיעים למכור.",
-    up: { label: "סימני חוזק", re: /(צמיחה.{0,20}(מעל|חזקה|האיצה|גבוהה)|(האבטלה|אבטלה).{0,15}(ירד|יורד)|התאוששות|gdp.{0,20}(grow|beat|rise)|strong (jobs|economy)|jobless claims.{0,12}(fall|drop))/i, effects: fx(0, 1, 0, 1, 1), text: "כלכלה חזקה טובה לרווחי חברות, אבל לפעמים דוחה הורדת ריבית." },
-    down: { label: "סימני חולשה", re: /(מיתון|האטה|(האבטלה|אבטלה).{0,15}(עלתה|עולה)|פיטורים|התכווצ|recession|slowdown|unemployment.{0,12}(rise|jump)|layoffs|contract(s|ed|ion))/i, effects: fx(-1, -1, 0, -1, -1), text: "חשש מהאטה לוחץ על מניות ועל קריפטו. מנגד, הוא מקרב הורדת ריבית." },
+    up: { label: "סימני חוזק", re: /(צמיחה.{0,20}(מעל|חזקה|האיצה|גבוהה)|(האבטלה|אבטלה).{0,15}(ירד|יורד)|התאוששות|gdp.{0,20}(grow|beat|rise)|strong (jobs|economy)|jobless claims.{0,12}(fall|drop))/i, effects: fx(0, 1, 0, 1, 1), text: "כלכלה חזקה טובה לרווחי חברות, אבל לפעמים מחזקת את הסיכוי לריבית גבוהה." },
+    down: { label: "סימני חולשה", re: /(מיתון|האטה|(האבטלה|אבטלה).{0,15}(עלתה|עולה)|פיטורים|התכווצ|recession|slowdown|unemployment.{0,12}(rise|jump)|layoffs|contract(s|ed|ion))/i, effects: fx(-1, -1, 0, -1, -1), text: "חשש מהאטה לוחץ על מניות ועל קריפטו. מנגד, הוא מקטין את הלחץ לריבית גבוהה." },
   },
   shock: {
     title: "אירועים חריגים",
@@ -120,7 +124,7 @@ export const WORLD_ORDER: WorldTopicId[] = ["energy", "war", "rates", "trade", "
 
 /** Exchange-traded funds that follow each thing: they are on the same free quote source as the stocks. */
 export const WORLD_GAUGES: Array<{ id: WorldGauge["id"]; ticker: string; label: string; explain: string }> = [
-  { id: "oil", ticker: "BNO", label: "נפט", explain: "קרן סל שעוקבת אחרי נפט מסוג ברנט" },
+  { id: "oil", ticker: "BNO", label: "נפט", explain: "נפט מסוג ברנט: החוזה שנסחר עכשיו, ואם הוא לא זמין, קרן סל שעוקבת אחריו" },
   { id: "gas", ticker: "UNG", label: "גז", explain: "קרן סל שעוקבת אחרי גז טבעי בארה\"ב" },
   { id: "gold", ticker: "GLD", label: "זהב", explain: "עולה לרוב כשיש פחד" },
   { id: "dollar", ticker: "UUP", label: "דולר", explain: "הדולר מול מטבעות אחרים. דולר חזק לוחץ לרוב על קריפטו" },
@@ -140,26 +144,46 @@ export interface TopicSignal {
 
 const NONE = fx(0, 0, 0, 0, 0);
 
-/** Direction of a topic: oil by its real price move; the rest by which phrases dominate at least two headlines. */
-export function topicSignal(t: WorldTopic, gauges: WorldGauge[] = []): TopicSignal | null {
+/** Topics whose phrases are specific enough to be read in any headline, wherever the story was listed. */
+const POOLED: WorldTopicId[] = ["energy", "rates"];
+const FRESH_MS = 12 * 3600_000;
+
+/**
+ * Direction of a topic: oil by its real price move; the rest by which phrases dominate at least two headlines.
+ * A price of the last trading day is dropped when the headlines of the last hours say the opposite.
+ */
+export function topicSignal(t: WorldTopic, gauges: WorldGauge[] = [], all: WorldTopic[] = [t], nowMs = Date.now()): TopicSignal | null {
   const meta = WORLD_TOPICS[t.id];
-  const ups = t.headlines.filter((h) => meta.up.re.test(h.title) && !meta.down.re.test(h.title));
-  const downs = t.headlines.filter((h) => meta.down.re.test(h.title) && !meta.up.re.test(h.title));
+  const own = [...t.headlines, ...(t.evidence ?? [])];
+  const seen = new Set<string>();
+  const pool = (POOLED.includes(t.id) ? [...own, ...all.filter((x) => x.id !== t.id).flatMap((x) => [...x.headlines, ...(x.evidence ?? [])])] : own).filter((h) => {
+    if (!own.includes(h) && seen.has(h.title)) return false;
+    seen.add(h.title);
+    return true;
+  });
+  const ups = pool.filter((h) => meta.up.re.test(h.title) && !meta.down.re.test(h.title));
+  const downs = pool.filter((h) => meta.down.re.test(h.title) && !meta.up.re.test(h.title));
+  const make = (up: boolean, list: WorldHeadline[], basis: TopicSignal["basis"]): TopicSignal => {
+    const side = up ? meta.up : meta.down;
+    return { dir: up ? "up" : "down", label: side.label, text: side.text, effects: side.effects, headline: list[0] ?? null, basis };
+  };
   if (t.id === "energy") {
-    const oil = gauges.find((g) => g.id === "oil")?.change_pct ?? null;
-    if (oil !== null) {
-      if (Math.abs(oil) < 1) return null;
-      const side = oil > 0 ? meta.up : meta.down;
-      return { dir: oil > 0 ? "up" : "down", label: side.label, text: side.text, effects: side.effects, headline: (oil > 0 ? ups : downs)[0] ?? null, basis: "price" };
+    const oil = gauges.find((g) => g.id === "oil");
+    const move = oil?.change_pct ?? null;
+    if (move !== null) {
+      if (!oil!.live) {
+        const recent = (l: WorldHeadline[]) => l.filter((h) => h.published_at && nowMs - Date.parse(h.published_at) < FRESH_MS);
+        const [u, d] = [recent(ups), recent(downs)];
+        if (move < 1 && u.length >= 2 && u.length > d.length) return make(true, u, "headlines");
+        if (move > -1 && d.length >= 2 && d.length > u.length) return make(false, d, "headlines");
+      }
+      if (Math.abs(move) < 1) return null;
+      return make(move > 0, move > 0 ? ups : downs, "price");
     }
   }
   // One headline is not a trend.
   if (ups.length + downs.length < 2) return null;
-  if (ups.length >= 2 * downs.length || downs.length >= 2 * ups.length) {
-    const up = ups.length > downs.length;
-    const side = up ? meta.up : meta.down;
-    return { dir: up ? "up" : "down", label: side.label, text: side.text, effects: side.effects, headline: (up ? ups : downs)[0], basis: "headlines" };
-  }
+  if (ups.length >= 2 * downs.length || downs.length >= 2 * ups.length) return make(ups.length > downs.length, ups.length > downs.length ? ups : downs, "headlines");
   return { dir: "mixed", label: "כותרות לשני הכיוונים", text: "אין כיוון ברור, ובמצב כזה השוק נוטה להיות עצבני.", effects: NONE, headline: null, basis: "headlines" };
 }
 
@@ -179,7 +203,7 @@ export function groupImpact(p: WorldPayload, group: AssetGroup): { helps: string
   const helps: string[] = [];
   const hurts: string[] = [];
   for (const t of p.topics) {
-    const s = topicSignal(t, p.gauges);
+    const s = topicSignal(t, p.gauges, p.topics);
     if (!s) continue;
     if (s.effects[group] > 0) helps.push(s.label);
     if (s.effects[group] < 0) hurts.push(s.label);

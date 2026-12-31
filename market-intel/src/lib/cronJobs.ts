@@ -7,6 +7,7 @@ const SENT_LOG_LIMIT = 50;
 const SENT_LOG_TTL_MS = 30 * 24 * 3600_000;
 import { SECTORS, getAssetMeta, resolveMeta } from "./assets";
 import { buildAssetIntel } from "./buildIntel";
+import { breadth } from "./breadth";
 import { getEarningsMany } from "./earnings";
 import { formatPct } from "./format";
 import { kv, userIdsFromKeys, userKeys } from "./kv";
@@ -224,6 +225,9 @@ export async function runSectorMoves(): Promise<{ users: number; sent: number }>
     for (const sec of sectors) {
       const avg = sectorMove(sec.constituents.map((t) => byTicker.get(t)?.change_24h_pct));
       if (avg === null || Math.abs(avg) < SECTOR_MOVE_PCT) continue;
+      // One stock that jumped is not "a whole sector".
+      const wide = breadth(sec.constituents.map((t) => ({ ticker: t, change: byTicker.get(t)?.change_24h_pct })));
+      if (wide && (!wide.broad || wide.driver)) continue;
       const key = `sec:${sec.id}:${avg > 0 ? "up" : "down"}`;
       if (state.sent.includes(key)) continue;
       const top = sec.constituents

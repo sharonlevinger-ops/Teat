@@ -137,8 +137,8 @@ export function explainMove(i: MoveInput): MoveExplanation | null {
         : {
             kind: "size",
             weight: 0,
-            short: "תנועה רגילה",
-            text: `זו תנועה רגילה לנכס הזה: ביום רגיל הוא זז כ-${i.usualPct.toFixed(1)}%, למעלה או למטה.`,
+            short: Math.abs(ch) >= 1.3 * i.usualPct ? "תנועה גדולה מהרגיל" : "תנועה רגילה",
+            text: `${Math.abs(ch) >= 1.3 * i.usualPct ? "תנועה גדולה מהרגיל, אבל עדיין לא חריגה" : "זו תנועה רגילה לנכס הזה"}: ביום רגיל הוא זז כ-${i.usualPct.toFixed(1)}%, למעלה או למטה.`,
           },
     );
   }
@@ -194,8 +194,8 @@ export function eveningBody(
 
 
 /** Push text on the morning of a macro event. */
-export function eventWarningBody(kind: "fomc" | "cpi", timeIsrael: string): string {
+export function eventWarningBody(kind: "fomc" | "cpi" | "jobs", timeIsrael: string): string {
   return kind === "fomc"
     ? `היום ב-${timeIsrael} הבנק המרכזי של ארה"ב מחליט על הריבית. בשעות שאחרי צפויות תנועות חדות במניות ובקריפטו.`
-    : `היום ב-${timeIsrael} יתפרסמו נתוני האינפלציה בארה"ב. בשעות שאחרי צפויות תנועות חדות במניות ובקריפטו.`;
+    : `היום ב-${timeIsrael} ${kind === "jobs" ? "יתפרסם דוח התעסוקה" : "יתפרסמו נתוני האינפלציה"} בארה"ב. בשעות שאחרי צפויות תנועות חדות במניות ובקריפטו.`;
 }

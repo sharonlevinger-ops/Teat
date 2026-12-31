@@ -1,5 +1,6 @@
 import { COIN_RISK } from "./coinNotes.ts";
 import { formatCompact, formatPrice } from "./format.ts";
+import { BURNED, fullSupply } from "./supply.ts";
 import { isoDate, zonedParts } from "./timeZones.ts";
 
 /**
@@ -230,11 +231,9 @@ const CRISIS = "2022-05-01";
 
 const oldest = (r: MarketRow): string | null => [r.ath_date, r.atl_date].filter((d): d is string => !!d).sort()[0]?.slice(0, 10) ?? null;
 export const inMarketShare = (r: MarketRow): number | null => {
-  const full = BURNED.has(r.id) ? r.total_supply : (r.max_supply ?? r.total_supply);
+  const full = fullSupply(r.id, r.max_supply, r.total_supply);
   return r.circulating_supply && full ? Math.min(1, r.circulating_supply / full) : null;
 };
-/** Coins whose supply shrinks: the original maximum no longer says how many can still come. */
-const BURNED = new Set(["binancecoin"]);
 /** Renamed coins: the price history starts at the rename, but the project is older. */
 const OLDER = new Set(["sky", "polygon-ecosystem-token", "render-token", "vaulta", "sonic-3"]);
 const passedCrisis = (r: MarketRow): boolean => OLDER.has(r.id) || (oldest(r) ?? "9") < CRISIS;

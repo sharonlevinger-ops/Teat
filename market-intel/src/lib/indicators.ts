@@ -121,6 +121,19 @@ export function pctChangeOver(closes: number[], bars: number): number | null {
 }
 
 /**
+ * Change over exactly `days` × 24 hours. The newest daily candle is still open, so the starting price is taken
+ * between the two closes around that hour. Candle timestamps are the start of the day (UTC).
+ */
+export function rollingChange(candles: Array<Pick<OhlcvLike, "timestamp" | "close">>, days: number, nowMs = Date.now()): number | null {
+  const n = candles.length;
+  if (n < days + 2) return null;
+  const last = candles[n - 1];
+  const f = Math.max(0, Math.min(1, (nowMs / 1000 - last.timestamp) / 86400));
+  const from = candles[n - 1 - days].close * f + candles[n - 2 - days].close * (1 - f);
+  return from ? (last.close / from - 1) * 100 : null;
+}
+
+/**
  * Support ("רצפה") and resistance ("תקרה") levels from swing pivots,
  * clustered within `tolerancePct`. Returns up to 3 of each, nearest first.
  */

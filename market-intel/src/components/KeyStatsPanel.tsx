@@ -140,9 +140,9 @@ export function KeyStatsPanel({ data, operatingMargin = null }: { data: AssetInt
 
         {f ? (
           <>
-            <Row label={<Term id="pe">מכפיל רווח (P/E)</Term>} value={formatNumber(v.pe_trailing, 1)} hint="כמה שנות רווח משלמים על המניה. גבוה = ציפיות גבוהות" />
+            <Row label={<Term id="pe">מכפיל רווח (P/E)</Term>} value={v.pe_trailing !== null && v.pe_trailing > 0 ? formatNumber(v.pe_trailing, 1) : "—"} hint={v.pe_trailing !== null && v.pe_trailing >= 300 ? "הרווח כמעט אפסי, ולכן המספר לא אומר הרבה" : "כמה שנות רווח משלמים על המניה. גבוה = ציפיות גבוהות"} />
             <Row label={<Term id="ps">מכפיל מכירות (P/S)</Term>} value={formatNumber(v.ps_ratio, 1)} />
-            {v.peg_ratio !== null ? <Row label={<Term id="peg">מכפיל צמיחה (PEG)</Term>} value={formatNumber(v.peg_ratio, 2)} hint="מתחת ל-1 נחשב זול ביחס לצמיחה" /> : null}
+            {v.peg_ratio !== null && v.peg_ratio > 0 && (v.pe_trailing ?? 0) < 300 ? <Row label={<Term id="peg">מכפיל צמיחה (PEG)</Term>} value={formatNumber(v.peg_ratio, 2)} hint="מתחת ל-1 נחשב זול ביחס לצמיחה" /> : null}
             <Row label="צמיחה בהכנסות (שנתי)" value={formatPct(f.revenue_growth_yoy_pct, 1)} />
             <Row label="שולי רווח נקי" value={formatPct(f.net_margin_pct, 1)} />
             <Row label="טווח 52 שבועות" value={`${formatPrice(f.week52_low)} – ${formatPrice(f.week52_high)}`} />

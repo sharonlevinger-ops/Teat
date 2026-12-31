@@ -53,7 +53,8 @@ export function liveFacts(d: AssetIntelPayload, operatingMargin: number | null =
     if (f.net_margin_pct !== null && f.net_margin_pct < 0) risks.push(`מפסידה כסף כרגע (שולי רווח ${f.net_margin_pct.toFixed(0)}%).`);
     else if (f.net_margin_pct !== null && f.net_margin_pct > 0 && operatingMargin !== null && operatingMargin < 0) risks.push("הרווח המדווח לא הגיע מהעסק עצמו: מהפעילות השוטפת החברה מפסידה.");
     else if (f.net_margin_pct !== null && f.net_margin_pct >= 20) strengths.push(`רווחית מאוד: מכל 100$ הכנסות נשארים כ-${f.net_margin_pct.toFixed(0)}$ רווח.`);
-    if (pe !== null && pe >= 60) risks.push(`יקרה יחסית לרווחים: מכפיל רווח ${pe.toFixed(0)} (משלמים ${pe.toFixed(0)} שנות רווח).`);
+    if (pe !== null && pe >= 300) risks.push("הרווח כמעט אפסי ביחס למחיר, ולכן מכפיל הרווח לא אומר כאן הרבה. עדיף להסתכל על מכפיל המכירות.");
+    else if (pe !== null && pe >= 60) risks.push(`יקרה יחסית לרווחים: מכפיל רווח ${pe.toFixed(0)} (משלמים ${pe.toFixed(0)} שנות רווח).`);
     else if ((pe === null || pe <= 0) && ps !== null && ps >= 20) risks.push(`יקרה יחסית להכנסות: השווי הוא פי ${ps.toFixed(0)} מההכנסות השנתיות.`);
     if (f.revenue_growth_yoy_pct !== null && f.revenue_growth_yoy_pct >= 25) strengths.push(`ההכנסות צומחות מהר: ${pct(f.revenue_growth_yoy_pct)} בשנה.`);
     else if (f.revenue_growth_yoy_pct !== null && f.revenue_growth_yoy_pct < 0) risks.push(`ההכנסות ירדו ב-${pct(f.revenue_growth_yoy_pct)} בשנה האחרונה.`);

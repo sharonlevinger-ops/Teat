@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { EarningsInfo } from "@/types/assetIntel";
 import { SPX_PROXY, useLiveMarket } from "@/hooks/useLiveMarket";
 import { SECTORS } from "@/lib/assets";
+import { breadth } from "@/lib/breadth";
 import { MACRO_TITLE_HE, recentEvent } from "@/lib/macroEvents";
 import { explainMove, type MoveExplanation } from "@/lib/moveExplain";
 import { isoDate, zonedParts } from "@/lib/timeZones";
@@ -74,15 +75,18 @@ export function useMoveExplain(a: ExplainArgs): MoveExplanation | null {
   const { quotes } = useLiveMarket();
   const mood = useMarketMood();
   const refTicker = a.type === "crypto" && a.ticker !== "BTC" ? "BTC" : SPX_PROXY;
-  const refChange = quotes[refTicker]?.change_24h_pct ?? null;
+  // With Wall Street closed, the S&P 500 change is from the last trading day and says nothing about a coin right now.
+  const refQuote = quotes[refTicker];
+  const refChange = a.type === "crypto" && refTicker !== "BTC" && refQuote?.session !== "REGULAR" ? null : (refQuote?.change_24h_pct ?? null);
 
   // A stock inside a sector: the other stocks' average move today.
   const sector = useMemo(() => {
     if (a.type !== "equity") return null;
     const s = SECTORS.find((x) => x.constituents.includes(a.ticker));
     if (!s) return null;
-    const ch = s.constituents.filter((t) => t !== a.ticker).map((t) => quotes[t]?.change_24h_pct).filter((x): x is number => typeof x === "number");
-    return { name: s.name_he, avg: ch.length >= 2 ? ch.reduce((x, y) => x + y, 0) / ch.length : null };
+    const b = breadth(s.constituents.filter((t) => t !== a.ticker).map((t) => ({ ticker: t, change: quotes[t]?.change_24h_pct })));
+    // "The whole sector moved" needs most of the stocks, not one that jumped.
+    return { name: s.name_he, avg: b && b.n >= 2 && b.broad && !b.driver ? b.avg : null };
   }, [a.type, a.ticker, quotes]);
 
   return useMemo(() => {

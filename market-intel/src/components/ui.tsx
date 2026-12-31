@@ -23,8 +23,9 @@ export function SectionTitle({ icon, children, hint }: { icon?: ReactNode; child
   );
 }
 
-export function Delta({ value, className = "" }: { value: number | null | undefined; className?: string }) {
-  return <span className={`num font-medium ${deltaClass(value)} ${className}`}>{formatPct(value)}</span>;
+/** inverse: a rise is bad news (fear), so the colors swap. */
+export function Delta({ value, inverse = false, className = "" }: { value: number | null | undefined; inverse?: boolean; className?: string }) {
+  return <span className={`num font-medium ${deltaClass(inverse && typeof value === "number" ? -value : value)} ${className}`}>{formatPct(value)}</span>;
 }
 
 /** Price that flashes green/red briefly on every tick. */

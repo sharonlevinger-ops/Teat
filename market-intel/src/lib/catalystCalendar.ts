@@ -8,7 +8,7 @@ import { MACRO_EVENTS, MACRO_TITLE_HE } from "./macroEvents.ts";
 export interface Catalyst {
   date: string;
   title: string;
-  kind: "earnings" | "rates" | "inflation" | "expiry" | "competitor";
+  kind: "earnings" | "rates" | "inflation" | "jobs" | "expiry" | "competitor";
   strength: 1 | 2 | 3;
   /** Empty when the event has no usual direction. */
   good: string;
@@ -38,8 +38,10 @@ export function buildCatalysts(d: AssetIntelPayload, competitors: Array<{ name: 
     if (e.date < today || e.date > end) continue;
     all.push(
       e.kind === "fomc"
-        ? { date: e.date, title: MACRO_TITLE_HE.fomc, kind: "rates", strength: crypto ? 3 : 2, good: "ריבית יורדת או רמז להורדה", bad: "ריבית עולה או רמז שתישאר גבוהה" }
-        : { date: e.date, title: MACRO_TITLE_HE.cpi, kind: "inflation", strength: 2, good: "אינפלציה נמוכה מהצפוי", bad: "אינפלציה גבוהה מהצפוי" },
+        ? { date: e.date, title: MACRO_TITLE_HE.fomc, kind: "rates", strength: crypto ? 3 : 2, good: "ריבית נמוכה מהצפוי, או מסר רגוע", bad: "ריבית גבוהה מהצפוי, או רמז לעוד העלאות" }
+        : e.kind === "jobs"
+          ? { date: e.date, title: MACRO_TITLE_HE.jobs, kind: "jobs", strength: 2, good: "", bad: "", note: "אין כיוון קבוע: נתון חזק מדי דוחף את הריבית למעלה, וחלש מדי מעורר חשש ממיתון" }
+          : { date: e.date, title: MACRO_TITLE_HE.cpi, kind: "inflation", strength: 2, good: "אינפלציה נמוכה מהצפוי", bad: "אינפלציה גבוהה מהצפוי" },
     );
   }
   for (const c of competitors) {
