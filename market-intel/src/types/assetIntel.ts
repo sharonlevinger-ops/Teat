@@ -240,8 +240,10 @@ export interface AssetIntelPayload {
   btc_link?: BtcLink | null;
   /** How daily moves follow the market reference (coins: Bitcoin; Bitcoin, stocks, sectors: S&P 500). */
   behavior?: MarketBehavior | null;
-  /** Change over exactly 7 days; coins only. */
+  /** Last week: exactly 7 days for coins, 5 sessions for stocks and sectors (null when it cannot be known). */
   change_7d_pct?: number | null;
+  /** Built while a price history was missing or old, so it is kept only for a few minutes (added in 1.17.4). */
+  partial?: boolean;
   deal?: DealInfo | null;
   /** Highest price and the distance from it (added in 1.13.0). */
   peak?: PeakInfo | null;
@@ -362,6 +364,8 @@ export interface AssetSummary {
   resistance?: number | null;
   /** Change over the last week (7 days crypto, 5 trading days equities). */
   change_7d_pct?: number | null;
+  /** Built while a price history was missing or old: worth asking again soon (added in 1.17.4). */
+  partial?: boolean;
   /** Usual daily move in % (from annualized volatility; added in 1.5.0). */
   vol_daily_pct?: number | null;
   /** Average move for a 1% move of the market reference (added in 1.10.0). */

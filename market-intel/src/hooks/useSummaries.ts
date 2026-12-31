@@ -39,7 +39,7 @@ export function useSummaries(list: WatchlistEntry[]) {
       }
       const stored = readStore<StoredSummaries>(STORAGE_KEYS.summaries, { slot_id: "", items: {} });
       const slot = stamp(currentSlotId());
-      const missing = list.filter((e) => force || stored.slot_id !== slot || !stored.items[keyOf(e)]?.ok);
+      const missing = list.filter((e) => force || stored.slot_id !== slot || !stored.items[keyOf(e)]?.ok || stored.items[keyOf(e)]?.partial);
       if (missing.length === 0) return;
       inflight.current = true;
       setLoading(true);
@@ -68,6 +68,18 @@ export function useSummaries(list: WatchlistEntry[]) {
   );
 
   const listKey = list.map(keyOf).join(",");
+  // The free history source fills up within a few minutes: ask again for the incomplete ones, a few times.
+  const retries = useRef(0);
+  const incomplete = list.some((e) => items[keyOf(e)]?.partial);
+  useEffect(() => {
+    if (!incomplete || loading || retries.current >= 3) return;
+    const t = setTimeout(() => {
+      retries.current++;
+      void load();
+    }, 11 * 60_000);
+    return () => clearTimeout(t);
+  }, [incomplete, loading, load]);
+
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps

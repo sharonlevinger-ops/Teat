@@ -24,6 +24,7 @@ import { applyDeal, dealFor, dealInfo } from "./deals";
 import { pctChangeOver, rollingChange, toWeekly } from "./indicators";
 import { fullSupply } from "./supply";
 import { APP_VERSION } from "./version";
+import { alignToLastSession } from "./lastSession";
 import {
   fetchBtcDominance,
   fetchCryptoHistory,
@@ -438,7 +439,15 @@ async function buildEquity(meta: AssetMeta, force: boolean, lite = false): Promi
     priceOrigin: q?.origin ?? "unavailable",
     fundamentalsOrigin: fund ? fund.origin : isMockMode() ? "demo" : "unavailable",
   });
-  const full = { ...payload, btc_link, behavior, peak: peakFromCandles(hist.raw.weekly, daily, price) };
+  const [aligned] = alignToLastSession([daily], [q]);
+  const full = {
+    ...payload,
+    btc_link,
+    behavior,
+    peak: peakFromCandles(hist.raw.weekly, daily, price),
+    change_7d_pct: aligned ? pctChangeOver(aligned.map((c) => c.close), 5) : null,
+    partial: hist.stale || !aligned,
+  };
   const deal = dealFor(meta.ticker);
   if (!deal) return full;
   const other = deal.target === meta.ticker ? deal.acquirer : deal.target;
@@ -490,8 +499,12 @@ async function buildSector(sectorId: string, force: boolean, lite = false): Prom
   ]);
 
   const dailySeries = hists.map((h) => h?.raw.daily ?? []);
+  // All members must end on the same session, or the index mixes different weeks.
+  const aligned = alignToLastSession(dailySeries, quotes.quotes);
+  const usable = aligned.filter((s): s is Candle[] => !!s);
+  const enough = usable.length >= 0.7 * metas.length;
   const weeklySeries = hists.map((h) => (h ? (h.raw.weekly.length ? h.raw.weekly : (toWeekly(h.raw.daily) as Candle[])) : []));
-  const daily = equalWeightIndex(dailySeries);
+  const daily = equalWeightIndex(enough ? usable : dailySeries);
   const weekly = equalWeightIndex(weeklySeries);
 
   const constituents: SectorConstituent[] = metas.map((m, i) => {
@@ -536,7 +549,14 @@ async function buildSector(sectorId: string, force: boolean, lite = false): Prom
     priceOrigin: quotes.allFailed ? "unavailable" : quotes.quotes[0]?.origin ?? "unavailable",
     fundamentalsOrigin: "unavailable",
   });
-  return { ...payload, btc_link, behavior, peak: peakFromCandles(weekly, daily, payload.valuation.current_price) };
+  return {
+    ...payload,
+    btc_link,
+    behavior,
+    peak: peakFromCandles(weekly, daily, payload.valuation.current_price),
+    change_7d_pct: enough ? pctChangeOver(daily.map((c) => c.close), 5) : null,
+    partial: usable.length < metas.length || hists.some((h) => !h || h.stale),
+  };
 }
 
 /* ----------------------------- On-demand AI summary ----------------------------- */
@@ -594,7 +614,7 @@ export async function buildAssetIntel(ticker: string, assetType: AssetType, opts
   if (opts.lite && !opts.force) {
     // A full build already has everything a lite one needs.
     const full = peekCache<AssetIntelPayload>(fullKey);
-    if (full && Date.now() - full.storedAt < SLOT_TTL) return full.value;
+    if (full && !full.value.partial && Date.now() - full.storedAt < SLOT_TTL) return full.value;
   }
   if (opts.force) {
     invalidatePrefix(`intel:${assetType}:${ticker}:`);
@@ -611,7 +631,8 @@ export async function buildAssetIntel(ticker: string, assetType: AssetType, opts
       const meta = resolveMeta(ticker, assetType, opts.coingeckoId);
       return assetType === "crypto" ? buildCrypto(meta, !!opts.force, lite) : buildEquity(meta, !!opts.force, lite);
     },
-    { force: opts.force, persist: true },
+    // Built from an incomplete history: try again soon, not only at the next slot.
+    { force: opts.force, persist: true, ttlOf: (v) => ((v as AssetIntelPayload).partial ? 10 * 60_000 : SLOT_TTL) },
   );
   return r.value;
 }
