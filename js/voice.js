@@ -1,5 +1,5 @@
 // Smart voice / text input: Hebrew speech (he-IL) → parser → one-tap confirm.
-import { remindOptionsFor } from './reminders.js';
+import { remindOptionsFor, markEventSeen } from './reminders.js';
 import { parseInput } from './parser.js';
 import { createFromParsed } from './store.js';
 import { icon } from './icons.js';
@@ -115,6 +115,7 @@ export function openVoice({ autoStart = true } = {}) {
     if (parsed.kind === 'event' && !parsed.title) { toast('נא להזין כותרת'); return; }
     if (parsed.kind === 'event' && !parsed.date) parsed.date = todayYmd();
     const res = await createFromParsed(parsed);
+    markEventSeen(res.event);
     haptic(20);
     sheet.close();
     toast(res.event ? `נוסף ליומן${res.tasks.length ? ` עם ${res.tasks.length} משימות` : ''} ✓` : 'המשימה נוספה ✓');

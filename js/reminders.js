@@ -55,6 +55,9 @@ function markSeen(items) {
   localStorage.setItem(SEEN_KEY, JSON.stringify({ day: todayStr(), keys: [...seen] }));
 }
 
+/** An event the user just created or edited doesn't need a popup the same day. */
+export function markEventSeen(ev) { if (ev?.id) markSeen([{ ev }]); }
+
 const whenText = (days) => (days === 0 ? 'היום' : days === 1 ? 'מחר' : days === 2 ? 'מחרתיים' : `בעוד ${days} ימים`);
 
 let openSheetRef = null;
