@@ -30,10 +30,10 @@ export function WeekCard({ list, summaries, keyOf }: { list: WatchlistEntry[]; s
     for (const e of assets) {
       const s = summaries[keyOf(e)];
       const ch = wk(e);
-      if (!s || ch === null) continue;
+      if (ch === null) continue;
       const crypto = e.asset_type === "crypto";
       // The usual weekly move, from the usual daily move.
-      const usual = typeof s.vol_daily_pct === "number" ? s.vol_daily_pct * Math.sqrt(crypto ? 7 : 5) : null;
+      const usual = typeof s?.vol_daily_pct === "number" ? s.vol_daily_pct * Math.sqrt(crypto ? 7 : 5) : null;
       const sec = crypto ? undefined : SECTORS.find((x) => x.constituents.includes(e.ticker));
       const peers = sec ? sec.constituents.filter((t) => t !== e.ticker).map((t) => wk({ ticker: t, asset_type: "equity" })).filter((v): v is number => v !== null) : [];
       const ex = explainMove({
@@ -41,7 +41,7 @@ export function WeekCard({ list, summaries, keyOf }: { list: WatchlistEntry[]; s
         change: ch,
         usualPct: usual,
         ref: crypto && e.ticker !== "BTC" ? { label: "ביטקוין", change: btc } : null,
-        beta: crypto && s.beta_ref === "BTC" ? (s.beta ?? null) : null,
+        beta: crypto && s?.beta_ref === "BTC" ? (s?.beta ?? null) : null,
         sector: sec && peers.length >= 2 ? { name: sec.name_he, avg: avg(peers) } : null,
       });
       rows.push({ e, ch, reason: ex && ex.reasons.some((r) => r.kind !== "size") ? ex.summary : null });

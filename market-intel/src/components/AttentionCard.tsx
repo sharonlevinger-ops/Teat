@@ -195,7 +195,7 @@ export function AttentionCard({ list, summaries }: { list: WatchlistEntry[]; sum
                   {it.reasonFor ? <ItemReason r={it.reasonFor} /> : null}
                   {it.reasonFor && reasons[it.reasonFor.ticker] ? (
                     <span className="mt-0.5 block text-xs text-muted">
-                      כותרת אחרונה ({reasons[it.reasonFor.ticker]!.source}
+                      כותרת שאולי קשורה ({reasons[it.reasonFor.ticker]!.source}
                       {reasons[it.reasonFor.ticker]!.published_at ? `, ${relativeTimeHe(Date.parse(reasons[it.reasonFor.ticker]!.published_at!))}` : ""}):{" "}
                       <span dir="auto">{reasons[it.reasonFor.ticker]!.title}</span>
                     </span>

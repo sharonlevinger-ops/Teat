@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { completeDays, computeExecutionPlan, computeTechnicals } from "../src/lib/analysis.ts";
 import { breadth } from "../src/lib/breadth.ts";
 import { applyDeal, dealFor, dealInfo, openDealFiling } from "../src/lib/deals.ts";
-import { isQuotePage } from "../src/lib/headlineHe.ts";
+import { headlineTopicsHe, isQuotePage, reasonHeadline } from "../src/lib/headlineHe.ts";
 import { rollingChange } from "../src/lib/indicators.ts";
 import { MACRO_EVENTS } from "../src/lib/macroEvents.ts";
 import { explainMove } from "../src/lib/moveExplain.ts";
@@ -130,4 +130,13 @@ test("calendar, headlines and wording", () => {
   for (const t of ["Why is Bitcoin price rallying, December 31?", "Bitcoin jumps above $51,000, and ZEC and DASH steal the show", "CrowdStrike to Acquire Zscaler"]) assert.ok(!isQuotePage(t), t);
   const m = explainMove({ type: "crypto", change: 5.1, usualPct: 2.6, ref: { label: "S&P 500", change: null }, beta: null })!;
   assert.match(m.reasons.find((r) => r.kind === "size")!.text, /גדולה מהרגיל/);
+});
+
+test("headlines: an event explains a move, a network upgrade is not an analyst", () => {
+  assert.ok(!headlineTopicsHe("ZEC Climbs Toward $1000 on ETF Inflows and Post-Quantum Upgrades", 4).includes("שדרוג של אנליסט"));
+  assert.ok(headlineTopicsHe("Morgan Stanley upgrades CrowdStrike").includes("שדרוג של אנליסט"));
+  const h = (title: string, hour: number) => ({ title, published_at: `2026-12-31T0${hour}:00:00Z` });
+  assert.equal(reasonHeadline([h("IonQ Inc. (IONQ) is Suddenly Surging. Here’s Why", 4), h("What IonQ to Joinning the S&P MidCap 400 Means for the Stock", 1)])!.published_at, "2026-12-31T01:00:00Z");
+  assert.equal(reasonHeadline([h("Bitcoin jumps above $51,000", 4), h("Bitcoin holds steady", 1)])!.published_at, "2026-12-31T04:00:00Z");
+  assert.equal(reasonHeadline([]), null);
 });
