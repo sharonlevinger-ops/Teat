@@ -31,7 +31,7 @@ interface Submissions {
   filings?: { recent?: { form?: string[]; filingDate?: string[]; items?: string[]; accessionNumber?: string[]; primaryDocument?: string[] } };
 }
 
-const KEEP = /^(10-K|10-Q|20-F|40-F|8-K|NT 10|S-3|S-1$|F-3|424B[2345]|DEF 14A)/;
+const KEEP = /^(10-K|10-Q|20-F|40-F|8-K|NT 10|S-3|S-1$|F-3|424B[2345]|DEF 14A|425|S-4|F-4|DEFM14A|PREM14A|SC TO-T|SC 14D9)/;
 
 async function loadFilings(cik: string): Promise<FilingEvent[]> {
   const s = await fetchJson<Submissions>(`https://data.sec.gov/submissions/CIK${cik}.json`, { timeoutMs: 12000, headers: SEC_HEADERS });
@@ -112,5 +112,5 @@ async function load(ticker: string): Promise<CompanyPayload> {
 
 /** Cached for 12 hours; the last good copy is served for up to 30 days if the SEC is unreachable. */
 export async function getCompany(ticker: string): Promise<CompanyPayload> {
-  return (await cached(`company2:${ticker}`, 12 * HOUR, () => load(ticker), { persist: true, keepLastGood: true, maxStaleMs: 30 * 24 * HOUR })).value;
+  return (await cached(`company3:${ticker}`, 12 * HOUR, () => load(ticker), { persist: true, keepLastGood: true, maxStaleMs: 30 * 24 * HOUR })).value;
 }

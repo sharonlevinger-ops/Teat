@@ -1,6 +1,6 @@
 import "server-only";
 import { cached } from "./cache";
-import { getEquityQuotes } from "./marketData";
+import { fetchYahooChart, getEquityQuotes } from "./marketData";
 import { isMockMode } from "./mock";
 import { fetchNewsHeadlines } from "./news";
 import { pickWorldHeadlines, WORLD_GAUGES, WORLD_ORDER, WORLD_TOPICS, type WorldGauge, type WorldHeadline, type WorldPayload, type WorldTopicId } from "./world";
@@ -8,31 +8,56 @@ import { pickWorldHeadlines, WORLD_GAUGES, WORLD_ORDER, WORLD_TOPICS, type World
 const TTL = 20 * 60_000;
 const PER_TOPIC = 6;
 
-async function topicHeadlines(id: WorldTopicId): Promise<WorldHeadline[]> {
+/** Topics where the direction matters most: English headlines are read too, for the direction only. */
+const WITH_EVIDENCE: WorldTopicId[] = ["energy", "war", "rates"];
+
+interface TopicLists {
+  shown: WorldHeadline[];
+  evidence: WorldHeadline[];
+}
+
+async function topicHeadlines(id: WorldTopicId): Promise<TopicLists> {
   const r = await cached(
-    `world2:${id}`,
+    `world3:${id}`,
     TTL,
     async () => {
       const t = WORLD_TOPICS[id];
       // Hebrew sources first; English fills in only when there are few.
       const he = pickWorldHeadlines(id, await fetchNewsHeadlines(t.query, 40, "he").catch(() => []), PER_TOPIC);
-      if (he.length >= 3) return he;
-      const en = pickWorldHeadlines(id, await fetchNewsHeadlines(t.query_en, 20), PER_TOPIC);
-      return [...he, ...en].slice(0, PER_TOPIC);
+      const need = he.length < 3;
+      if (!need && !WITH_EVIDENCE.includes(id)) return { shown: he, evidence: [] };
+      const load = fetchNewsHeadlines(t.query_en, 20).then((x) => pickWorldHeadlines(id, x, PER_TOPIC));
+      if (need) return { shown: [...he, ...(await load)].slice(0, PER_TOPIC), evidence: [] };
+      return { shown: he, evidence: await load.catch(() => []) };
     },
     { persist: true, maxStaleMs: 24 * 3600_000 },
   );
   return r.value;
 }
 
+/** Brent crude right now: it trades almost around the clock, unlike the fund. */
+async function liveOil(): Promise<number | null> {
+  const { meta } = await fetchYahooChart("BZ=F", "1d", "1d");
+  const now = meta.regularMarketPrice;
+  const before = meta.chartPreviousClose ?? meta.previousClose;
+  return now && before ? (now / before - 1) * 100 : null;
+}
+
 /** At most one round of quotes per 10 minutes, so the free quota stays with the user's own stocks. */
 async function loadGauges(): Promise<WorldGauge[]> {
   const r = await cached(
-    "world:gauges",
+    "world:gauges2",
     10 * 60_000,
     async () => {
-      const { quotes } = await getEquityQuotes(WORLD_GAUGES.map((g) => g.ticker));
-      const out = WORLD_GAUGES.map((g, i) => {
+      const [{ quotes }, oil] = await Promise.all([
+        getEquityQuotes(WORLD_GAUGES.map((g) => g.ticker)),
+        liveOil().catch((err: Error) => {
+          console.error(`[world] live oil: ${err.message}`);
+          return null;
+        }),
+      ]);
+      const out = WORLD_GAUGES.map((g, i): WorldGauge => {
+        if (g.id === "oil" && oil !== null) return { id: g.id, ticker: "BZ=F", change_pct: oil, live: true };
         const q = quotes[i];
         // A saved price is fine for a daily change while it is from the last few hours.
         const fresh = q && Date.now() - q.updated_at < 6 * 3600_000;
@@ -54,7 +79,7 @@ export async function getWorld(): Promise<WorldPayload> {
         topicHeadlines(id).catch((err: Error) => {
           console.error(`[world] ${id}: ${err.message}`);
           failed.push(id);
-          return [] as WorldHeadline[];
+          return { shown: [], evidence: [] } as TopicLists;
         }),
       ),
     ),
@@ -64,7 +89,8 @@ export async function getWorld(): Promise<WorldPayload> {
   const seen = new Set<string>();
   const topics = WORLD_ORDER.map((id, i) => ({
     id,
-    headlines: lists[i].filter((h) => {
+    evidence: lists[i].evidence,
+    headlines: lists[i].shown.filter((h) => {
       const k = h.title.slice(0, 50);
       if (seen.has(k)) return false;
       seen.add(k);

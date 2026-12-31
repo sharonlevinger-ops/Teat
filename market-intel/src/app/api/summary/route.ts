@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
           change_24h_pct: p.valuation.change_24h_pct,
           support: p.technicals.support_levels[0] ?? null,
           resistance: p.technicals.resistance_levels[0] ?? null,
-          change_7d_pct: pctChangeOver(closes, it.type === "crypto" ? 7 : 5),
+          change_7d_pct: p.change_7d_pct ?? pctChangeOver(closes, it.type === "crypto" ? 7 : 5),
           vol_daily_pct: dailyVolPct(p.technicals.volatility_annual_pct, it.type),
           beta: p.behavior?.beta ?? null,
           beta_ref: p.behavior?.ref ?? null,

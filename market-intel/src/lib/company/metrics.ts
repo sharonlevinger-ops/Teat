@@ -31,6 +31,8 @@ export interface CompanyMetrics {
   rnd_pct: number | null;
   buybacks: number | null;
   interest_coverage: number | null;
+  /** How many times the cash from operations (before interest) covers the interest. */
+  cash_interest_coverage: number | null;
   /** Share count against a year earlier. Null when it looks like a share split. */
   share_growth: number | null;
   diluted_shares: number | null;
@@ -136,6 +138,7 @@ export function companyMetrics(f: CompanyFinancials | null | undefined): Company
     rnd_pct: pct(n("rnd"), revenue),
     buybacks: n("buybacks"),
     interest_coverage: interest !== null && interest > 0 && op !== null ? op / interest : null,
+    cash_interest_coverage: interest !== null && interest > 0 && cfo !== null ? (cfo + interest) / interest : null,
     // More than doubling (or halving) in a year is almost always a split or a listing, not dilution.
     share_growth: rawShare !== null && rawShare < 100 && rawShare > -50 ? rawShare : null,
     diluted_shares: latest.diluted_shares,

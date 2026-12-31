@@ -18,14 +18,15 @@ const EFFECT = {
 } as const;
 
 function Gauges({ data }: { data: WorldPayload }) {
-  const rows = WORLD_GAUGES.map((g) => ({ ...g, change: data.gauges.find((x) => x.id === g.id)?.change_pct ?? null })).filter((g) => g.change !== null);
+  const rows = WORLD_GAUGES.map((g) => ({ ...g, change: data.gauges.find((x) => x.id === g.id)?.change_pct ?? null, live: data.gauges.find((x) => x.id === g.id)?.live ?? false })).filter((g) => g.change !== null);
   if (!rows.length) return null;
   return (
     <div className="grid grid-cols-3 gap-2">
       {rows.map((g) => (
         <div key={g.id} className="rounded-xl bg-card-2 px-2 py-1.5 text-center">
-          <div className="text-xs text-muted">{g.label}</div>
-          <Delta value={g.change} className="text-sm" />
+          <div className="text-xs text-muted">{g.live ? `${g.label} · עכשיו` : g.label}</div>
+          {/* More fear is bad news, so its colors are the other way round. */}
+          <Delta value={g.change} inverse={g.id === "fear"} className="text-sm" />
         </div>
       ))}
     </div>
@@ -69,7 +70,7 @@ function EffectChips({ s }: { s: TopicSignal }) {
 export function WorldCard() {
   const { data } = useWorld();
   if (!data) return null;
-  const signals = data.topics.map((t) => ({ t, s: topicSignal(t, data.gauges) })).filter((x) => x.s && x.s.dir !== "mixed");
+  const signals = data.topics.map((t) => ({ t, s: topicSignal(t, data.gauges, data.topics) })).filter((x) => x.s && x.s.dir !== "mixed");
   const hebrew = (h: WorldHeadline) => (/[\u0590-\u05FF]/.test(h.title) ? 1 : 0);
   const latest = data.topics
     .flatMap((t) => t.headlines)
@@ -150,7 +151,7 @@ export function WorldView() {
       ) : (
         <div className="space-y-3">
           <Card className="!p-3">
-            <h2 className="mb-2 text-sm font-semibold">מחירים ביום המסחר האחרון</h2>
+            <h2 className="mb-2 text-sm font-semibold">שינוי ביום המסחר האחרון</h2>
             <Gauges data={data} />
             <details className="mt-2 text-xs text-muted">
               <summary className="min-h-8 cursor-pointer py-1 text-accent">מה זה אומר?</summary>
@@ -161,7 +162,7 @@ export function WorldView() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-1">אלה קרנות סל שעוקבות אחרי המחיר, לא מחיר החבית או האונקיה עצמו.</p>
+              <p className="mt-1">{'מה שמסומן "עכשיו" הוא המחיר של הרגע. השאר הן קרנות סל שעוקבות אחרי המחיר, לא מחיר האונקיה עצמו. עלייה בפחד היא חדשות רעות, ולכן היא באדום.'}</p>
             </details>
           </Card>
 
@@ -188,7 +189,7 @@ export function WorldView() {
 
           {data.topics.map((t) => {
             const meta = WORLD_TOPICS[t.id];
-            const s = topicSignal(t, data.gauges);
+            const s = topicSignal(t, data.gauges, data.topics);
             return (
               <Card key={t.id}>
                 <SectionTitle icon={<span aria-hidden>{meta.icon}</span>}>{meta.title}</SectionTitle>
@@ -228,7 +229,7 @@ export function WorldImpactCard({ data }: { data: AssetIntelPayload }) {
   if (!world) return null;
   const group = assetGroup(data.asset_type, data.ticker, data.profile.sector);
   const rows = world.topics
-    .map((t) => ({ t, s: topicSignal(t, world.gauges) }))
+    .map((t) => ({ t, s: topicSignal(t, world.gauges, world.topics) }))
     .filter((x): x is { t: (typeof world.topics)[number]; s: TopicSignal } => !!x.s && x.s.effects[group] !== 0);
   if (!rows.length) return null;
   return (

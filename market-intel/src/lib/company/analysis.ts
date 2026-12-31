@@ -1,4 +1,5 @@
 import type { AssetIntelPayload } from "@/types/assetIntel";
+import { openDealFiling } from "../deals.ts";
 import type { CompanyPayload, FilingEvent } from "@/types/company";
 import { formatCompact, formatDateHe, formatPct } from "../format.ts";
 import { companyMetrics, periodHe, yearBefore, type CompanyMetrics } from "./metrics.ts";
@@ -106,14 +107,26 @@ export function redFlags(c: CompanyPayload, d: AssetIntelPayload | null, nowMs =
 
   const ic = m?.interest_coverage ?? null;
   const nc = m?.net_cash ?? null;
-  check("חוב", nc !== null || ic !== null, ic !== null && ic < 2.5 && (nc === null || nc < 0)
+  // A software company can show a loss on paper and still pay its interest many times over in cash.
+  const cashPays = (m?.cash_interest_coverage ?? 0) >= 6;
+  check("חוב", nc !== null || ic !== null, ic !== null && ic < 2.5 && (nc === null || nc < 0) && !cashPays
     ? { id: "debt", title: "הרווח בקושי מכסה את הריבית", severity: ic < 1 ? 8 : 6, issue: ic <= 0 ? "אין רווח תפעולי שמכסה את תשלומי הריבית." : `הרווח התפעולי גדול רק פי ${ic.toFixed(1)} מתשלומי הריבית.`, why: "ירידה קטנה בעסקים או עלייה בריבית עלולה להקשות על תשלום החוב.", evidence: `חוב: ${money(m!.debt, m!.currency)}, קופה: ${money(m!.cash, m!.currency)}. ${asOf}` }
     : m?.debt_to_equity != null && m.debt_to_equity > 3 && nc !== null && nc < 0
       ? { id: "leverage", title: "חוב גבוה ביחס להון", severity: 5, issue: `החוב גדול פי ${m.debt_to_equity.toFixed(1)} מההון של בעלי המניות.`, why: "חוב גבוה מגדיל את הסיכון בתקופות חלשות. בחברות חשמל זה נפוץ יותר.", evidence: `חוב: ${money(m.debt, m.currency)}. ${asOf}` }
       : null);
 
   const sg = m?.share_growth ?? null;
-  check("דילול בעלי המניות", sg !== null, sg !== null && sg > 3
+  const deal = d?.deal ?? null;
+  const filing = openDealFiling(c.filings, nowMs);
+  check("עסקות מיזוג פתוחות", c.filings !== null || !!deal, deal
+    ? deal.role === "target"
+      ? { id: "deal", title: "החברה בתהליך רכישה", severity: 4, issue: `${deal.other_he} קונה אותה תמורת ${deal.ratio} מניות שלה לכל מניה. הסגירה צפויה ${deal.closes_he}.`, why: "המחיר צמוד עכשיו לקונה. אם העסקה תתבטל, המניה עלולה לרדת חזק.", evidence: `הודעה רשמית מ-${formatDateHe(deal.announced)}`, url: deal.url }
+      : { id: "deal", title: "רכישה גדולה שמשולמת במניות", severity: 5, issue: `היא קונה את ${deal.other_he} במניות שלה. אחרי הסגירה (${deal.closes_he}) כ-${deal.target_holders_pct}% מהחברה המאוחדת יהיו של בעלי המניות של ${deal.other_he}.`, why: "החלק של כל בעל מניות קטן, והצלחת העסקה תלויה בחיבור בין שתי חברות גדולות.", evidence: `הודעה רשמית מ-${formatDateHe(deal.announced)}`, url: deal.url }
+    : filing
+      ? { id: "deal", title: "עסקת מיזוג או רכישה פתוחה", severity: 3, issue: "הוגש מסמך רשמי על עסקה שעוד לא דווחה כסגורה.", why: "עסקה גדולה יכולה לשנות את המחיר, את מספר המניות ואת החוב. כדאי לקרוא את התנאים.", evidence: `מסמך ${filing.form} מ-${formatDateHe(filing.date)}`, url: filing.url }
+      : null);
+
+  check(deal?.role === "acquirer" ? "דילול בעלי המניות (עד היום)" : "דילול בעלי המניות", sg !== null, sg !== null && sg > 3
     ? { id: "dilution", title: "מספר המניות גדל", severity: sg > 25 ? 8 : sg > 10 ? 6 : 3, issue: `מספר המניות גדל ב-${p0(sg)} בשנה.`, why: "כל מניה מייצגת חלק קטן יותר מהחברה, כמו עוגה שנחתכת ליותר פרוסות.", evidence: asOf }
     : null);
 
@@ -340,8 +353,8 @@ export function healthReport(c: CompanyPayload, nowMs = Date.now()): HealthRepor
   rows.push({
     label: "כיסוי הריבית",
     value: m.interest_coverage === null ? (m.debt === 0 ? "אין חוב" : "—") : m.interest_coverage <= 0 ? "אין כיסוי" : `פי ${m.interest_coverage > 99 ? "99+" : m.interest_coverage.toFixed(1)}`,
-    level: m.interest_coverage === null ? (m.debt === 0 ? "good" : "unknown") : m.interest_coverage >= 6 ? "good" : m.interest_coverage >= 2.5 ? "ok" : m.net_cash !== null && m.net_cash > 0 ? "ok" : "bad",
-    explain: `כמה פעמים הרווח התפעולי מכסה את תשלומי הריבית. מעל 6 נוח, מתחת ל-2.5 לחוץ.${m.interest_coverage !== null && m.interest_coverage < 2.5 && m.net_cash !== null && m.net_cash > 0 ? " כאן הקופה גדולה מהחוב, אז זה פחות מדאיג." : ""}`,
+    level: m.interest_coverage === null ? (m.debt === 0 ? "good" : "unknown") : m.interest_coverage >= 6 ? "good" : m.interest_coverage >= 2.5 ? "ok" : (m.net_cash !== null && m.net_cash > 0) || (m.cash_interest_coverage ?? 0) >= 6 ? "ok" : "bad",
+    explain: `כמה פעמים הרווח התפעולי מכסה את תשלומי הריבית. מעל 6 נוח, מתחת ל-2.5 לחוץ.${m.interest_coverage !== null && m.interest_coverage < 2.5 && m.net_cash !== null && m.net_cash > 0 ? " כאן הקופה גדולה מהחוב, אז זה פחות מדאיג." : m.interest_coverage !== null && m.interest_coverage < 2.5 && (m.cash_interest_coverage ?? 0) >= 6 ? " כאן המזומן מהפעילות מכסה את הריבית הרבה פעמים, אז זה פחות מדאיג." : ""}`,
   });
   rows.push({
     label: "כמה זמן הקופה תספיק",
@@ -366,7 +379,7 @@ export function healthReport(c: CompanyPayload, nowMs = Date.now()): HealthRepor
   if (m.fcf !== null && m.fcf < 0) {
     funding.push(m.runway_months !== null && m.runway_months < 18 ? "סביר שתצטרך לגייס כסף בשנה הקרובה." : m.runway_months !== null && m.runway_months < 36 ? "ייתכן שתצטרך לגייס כסף בשנתיים-שלוש הקרובות." : "הקופה גדולה ביחס לשריפה, אז אין לחץ מיידי לגייס.");
   } else if (m.fcf !== null) funding.push("העסק מממן את עצמו מהפעילות.");
-  if (m.net_cash !== null && m.net_cash < 0 && m.interest_coverage !== null && m.interest_coverage < 2.5) funding.push("יש סיכון במיחזור החוב, במיוחד אם הריבית תעלה.");
+  if (m.net_cash !== null && m.net_cash < 0 && m.interest_coverage !== null && m.interest_coverage < 2.5 && (m.cash_interest_coverage ?? 0) < 6) funding.push("יש סיכון במיחזור החוב, במיוחד אם הריבית תעלה.");
   if (raise) funding.push(`ב-${formatDateHe(raise.date)} הגישה מסמך שמאפשר הנפקת ניירות ערך (${raise.form}). זה לא אומר שבהכרח תגייס.`);
   return {
     verdict,

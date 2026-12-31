@@ -44,7 +44,7 @@ export function TechnicalsPanel({ data }: { data: AssetIntelPayload }) {
         <Stat label={<Term id="sma">ממוצע 200 יום</Term>} value={fmt(t.sma_200)} />
         <Stat label={<Term id="volatility">תנודתיות שנתית</Term>} value={t.volatility_annual_pct !== null ? `${t.volatility_annual_pct.toFixed(0)}%` : "—"} />
         <Stat label={<Term id="drawdown">ירידה מקסימלית (שנה)</Term>} value={formatPct(t.max_drawdown_1y_pct, 0)} />
-        <Stat label={<Term id="volume">מחזור מול ממוצע</Term>} value={t.volume_vs_avg !== null ? `×${t.volume_vs_avg.toFixed(1)}` : "—"} />
+        <Stat label={<Term id="volume">מחזור מול ממוצע</Term>} value={t.volume_vs_avg !== null ? `×${t.volume_vs_avg.toFixed(1)}` : "—"} hint="ביום המלא האחרון" />
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
@@ -77,6 +77,11 @@ export function TechnicalsPanel({ data }: { data: AssetIntelPayload }) {
               <div className="num text-xs text-rose-300">{fmt(plan.stop_loss)}</div>
             </div>
           </div>
+          {typeof plan.reward_risk === "number" && typeof plan.risk_pct === "number" && typeof plan.reward_pct === "number" ? (
+            <p className={`mt-2 rounded-lg px-2 py-1.5 text-center text-xs font-medium ${plan.reward_risk >= 1.5 ? "bg-emerald-500/10 text-emerald-300" : "bg-amber-500/10 text-amber-200"}`}>
+              סיכון {plan.risk_pct.toFixed(0)}% · רווח אפשרי {Math.max(0, plan.reward_pct).toFixed(0)}% · יחס {Math.max(0, plan.reward_risk).toFixed(1)} {plan.reward_risk >= 1.5 ? "(סביר)" : "(לא משתלם)"}
+            </p>
+          ) : null}
           <p className="mt-2 text-xs leading-relaxed text-muted">{plan.thesis}</p>
           <p className="mt-1 text-xs text-amber-200/80">{plan.disclaimer_he}</p>
         </div>

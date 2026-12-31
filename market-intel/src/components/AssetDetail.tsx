@@ -20,6 +20,7 @@ import { BtcLinkCard } from "./BtcLinkCard";
 import { CatalystsPanel } from "./CatalystsPanel";
 import { ChartAlertBar } from "./ChartAlertBar";
 import { CompanyPanel, CryptoFlagsCard } from "./CompanyPanel";
+import { DealCard } from "./DealCard";
 import { DebateCard } from "./DebateCard";
 import { DecisionJournalPanel } from "./DecisionJournalPanel";
 import { HypeFilterCalculator } from "./HypeFilterCalculator";
@@ -200,6 +201,7 @@ export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetT
             {data.history_note_he ? <p className="mt-1 text-xs text-amber-200/80">{data.history_note_he}</p> : null}
           </Card>
 
+          {data.deal ? <DealCard deal={data.deal} name={displayName} /> : null}
           <MoveExplainCard data={data} change={change} name={displayName} />
           <WorldImpactCard data={data} />
 

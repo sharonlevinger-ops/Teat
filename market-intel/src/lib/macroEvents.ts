@@ -6,10 +6,10 @@ import { isoDate, pad2, zonedParts } from "./timeZones.ts";
  *  - Fed rate decisions: second day of each FOMC meeting, 14:00 New York time (federalreserve.gov,
  *    revised 2027 schedule of 12 Nov 2026). The 26–27 Oct 2027 meeting is strategy-only (no decision), so it is left out.
  *  - CPI (inflation): 08:30 New York time (bls.gov release schedule for 2027).
- * The monthly jobs report is not listed: the published 2027 dates disagreed between sources.
+ *  - Jobs report: 08:30 New York time (bls.gov release schedule for 2027, checked 31 Dec 2026).
  */
 
-export type MacroKind = "fomc" | "cpi";
+export type MacroKind = "fomc" | "cpi" | "jobs";
 
 export interface MacroEvent {
   date: string; // YYYY-MM-DD, New York date
@@ -23,19 +23,27 @@ const CPI_2027 = [
   "2027-07-14", "2027-08-11", "2027-09-14", "2027-10-14", "2027-11-10", "2027-12-10",
 ];
 
+const JOBS_2027 = [
+  "2027-01-08", "2027-02-05", "2027-03-05", "2027-04-02", "2027-05-07", "2027-06-04",
+  "2027-07-02", "2027-08-06", "2027-09-03", "2027-10-08", "2027-11-05", "2027-12-03",
+];
+
 export const MACRO_EVENTS: MacroEvent[] = [
   ...FOMC_2027.map((date) => ({ date, time_et: "14:00", kind: "fomc" as const })),
   ...CPI_2027.map((date) => ({ date, time_et: "08:30", kind: "cpi" as const })),
+  ...JOBS_2027.map((date) => ({ date, time_et: "08:30", kind: "jobs" as const })),
 ].sort((a, b) => (a.date + a.time_et).localeCompare(b.date + b.time_et));
 
 export const MACRO_TITLE_HE: Record<MacroKind, string> = {
   fomc: "החלטת ריבית בארה\"ב",
   cpi: "נתוני אינפלציה בארה\"ב",
+  jobs: "דוח התעסוקה בארה\"ב",
 };
 
 export const MACRO_EXPLAIN_HE: Record<MacroKind, string> = {
   fomc: "הבנק המרכזי של ארה\"ב מחליט על הריבית. ריבית נמוכה יותר בדרך כלל טובה למניות ולקריפטו, ריבית גבוהה יותר פוגעת בהם. גם רמז לגבי ההמשך מזיז את השוק.",
-  cpi: "כמה המחירים בארה\"ב עלו בחודש האחרון. אינפלציה גבוהה מהצפוי מרחיקה הורדת ריבית, ולכן בדרך כלל מורידה מניות וקריפטו. נמוכה מהצפוי עושה את ההפך.",
+  cpi: "כמה המחירים בארה\"ב עלו בחודש האחרון. אינפלציה גבוהה מהצפוי מגדילה את הסיכוי לריבית גבוהה, ולכן בדרך כלל מורידה מניות וקריפטו. נמוכה מהצפוי עושה את ההפך.",
+  jobs: "כמה משרות נוספו בארה\"ב ומה שיעור האבטלה. נתון חזק מאוד מגדיל את הסיכוי לריבית גבוהה, ונתון חלש מאוד מעורר חשש ממיתון. לכן אין כיוון קבוע, אבל התנועה יכולה להיות חדה.",
 };
 
 /** The moment an event happens (New York wall time → real instant, daylight saving included). */

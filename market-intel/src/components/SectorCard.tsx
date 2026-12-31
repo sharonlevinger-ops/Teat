@@ -6,6 +6,7 @@ import { Atom, ChevronDown, ChevronLeft, Plane, Shield, Trash2, Zap } from "luci
 import type { AssetSummary, WatchlistEntry } from "@/types/assetIntel";
 import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { getAssetMeta, getSectorMeta } from "@/lib/assets";
+import { breadth } from "@/lib/breadth";
 import { Delta, ScoreBadge, Sparkline, TickPrice } from "./ui";
 import { assetHref } from "./WatchlistRow";
 
@@ -27,8 +28,8 @@ export function SectorCard({
   const [open, setOpen] = useState(false);
   if (!sector) return null;
 
-  const changes = sector.constituents.map((t) => quotes[t]?.change_24h_pct).filter((x): x is number => typeof x === "number");
-  const avg = changes.length ? changes.reduce((a, b) => a + b, 0) / changes.length : summary?.change_24h_pct ?? null;
+  const b = breadth(sector.constituents.map((t) => ({ ticker: t, change: quotes[t]?.change_24h_pct })));
+  const avg = b?.avg ?? summary?.change_24h_pct ?? null;
   const Icon = SECTOR_ICONS[sector.id] ?? Shield;
 
   return (
@@ -47,7 +48,7 @@ export function SectorCard({
           <Sparkline values={summary?.sparkline ?? []} />
           <div className="flex min-w-[70px] flex-col items-end">
             <Delta value={avg} className="text-sm" />
-            <span className="text-xs text-muted">שינוי ממוצע</span>
+            <span className="text-xs text-muted">{b ? `${b.up} מתוך ${b.n} עלו` : "שינוי ממוצע"}</span>
           </div>
           <ChevronDown className={`size-4 text-muted transition ${open ? "rotate-180" : ""}`} />
         </button>

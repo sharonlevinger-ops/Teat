@@ -38,6 +38,10 @@ export function headlineTopicsHe(title: string, max = 2): string[] {
 /** Stock/crypto quote pages ("... Stock Price, News, Quote & History") that show up in news search but are not news. */
 const QUOTE_PAGE = /stock price|price today|price chart|live price|\bquote\b|history & |\(\w+\.US\)\$|^\$?\w+(\.\w+)?\$?$/i;
 
+/** Pages that are not news about the asset: a bare name and ticker, betting markets, "will it make you rich" pieces. */
+const NOT_NEWS = /^[\w .&'-]+ \(\$?[A-Z0-9.]{2,6}\)$|prediction market|price range on|millionaire|if you('d| had)? invested|\bconvert\b|\bto (usd|eur|cad|gbp|inr)\b/i;
+
 export function isQuotePage(title: string): boolean {
-  return QUOTE_PAGE.test(title.trim());
+  const t = title.trim();
+  return QUOTE_PAGE.test(t) || NOT_NEWS.test(t);
 }

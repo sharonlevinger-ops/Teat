@@ -119,6 +119,11 @@ export interface ExecutionPlan {
   entry_zone: { low: number; high: number } | null;
   target_price: number | null;
   stop_loss: number | null;
+  /** From the middle of the entry zone, in % (added in 1.17.0). */
+  risk_pct?: number | null;
+  reward_pct?: number | null;
+  /** Reward divided by risk; below 1.5 the plan does not pay. */
+  reward_risk?: number | null;
   thesis: string;
   disclaimer_he: string;
 }
@@ -196,6 +201,23 @@ export interface BenchmarkSeries {
   history: Record<HistoryRange, Array<{ timestamp: number; close: number }>>;
 }
 
+/** An open merger the asset is part of. */
+export interface DealInfo {
+  role: "target" | "acquirer";
+  other: string;
+  other_he: string;
+  ratio: number;
+  announced: string;
+  closes_he: string;
+  /** What one target share gets, at today's price of the buyer. */
+  offer_value: number | null;
+  /** Offer value against the target's price now, in %. */
+  gap_pct: number | null;
+  price_before: number;
+  target_holders_pct: number;
+  url: string;
+}
+
 export interface AssetIntelPayload {
   ticker: string;
   last_updated: string;
@@ -218,6 +240,9 @@ export interface AssetIntelPayload {
   btc_link?: BtcLink | null;
   /** How daily moves follow the market reference (coins: Bitcoin; Bitcoin, stocks, sectors: S&P 500). */
   behavior?: MarketBehavior | null;
+  /** Change over exactly 7 days; coins only. */
+  change_7d_pct?: number | null;
+  deal?: DealInfo | null;
   /** Highest price and the distance from it (added in 1.13.0). */
   peak?: PeakInfo | null;
   /** Earliest available data point if history is shorter than requested (e.g. recent IPO). */
