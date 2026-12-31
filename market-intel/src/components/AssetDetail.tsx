@@ -43,12 +43,14 @@ import { YoutubePanel } from "./YoutubePanel";
 const RANGE_LABEL: Record<HistoryRange, string> = { "6M": "חצי שנה", "1Y": "שנה", "3Y": "3 שנים", "5Y": "5 שנים" };
 const RANGE_SHORT: Record<HistoryRange, string> = { "6M": "6ח׳", "1Y": "1ש׳", "3Y": "3ש׳", "5Y": "5ש׳" };
 
-export function AssetDetail({ ticker, type, cg }: { ticker: string; type: AssetType; cg?: string }) {
+export function AssetDetail({ ticker, type, cg: cgParam }: { ticker: string; type: AssetType; cg?: string }) {
+  const { list, add, remove } = useWatchlist();
+  // A coin the user added has no built-in id. Short links (alerts, attention card, portfolio) find it in the watchlist.
+  const cg = cgParam ?? (getAssetMeta(ticker) ? undefined : list.find((e) => e.ticker === ticker && e.asset_type === type)?.coingecko_id ?? undefined);
   const { data, loading, refreshing, error, refresh } = useAssetIntel(ticker, type, cg);
   const ai = useAiSummary(ticker, type, cg);
   const company = useCompany(type === "equity" ? ticker : null);
   const { quotes, session, setExtraEntries, reportHealth } = useLiveMarket();
-  const { list, add, remove } = useWatchlist();
   const [range, setRange] = useState<HistoryRange>("1Y");
   const [mode, setMode] = useState<ChartMode>("line");
   const [compareOpen, setCompareOpen] = useState(false);

@@ -68,8 +68,9 @@ export function explainMove(i: MoveInput): MoveExplanation | null {
   if (i.ref && rc !== null && Number.isFinite(rc)) {
     const sameDir = Math.sign(rc) === Math.sign(ch);
     const expected = i.beta !== null ? i.beta * rc : null;
-    const share = expected !== null && Math.abs(ch) > 0 ? expected / ch : null;
-    if (sameDir && Math.abs(rc) >= 0.3 && (share === null || share >= 0.5)) {
+    // With no history of the asset, assume it moves like the market: a small market move cannot explain a big jump.
+    const share = (i.beta ?? 1) * rc / ch;
+    if (sameDir && Math.abs(rc) >= 0.3 && share >= 0.5) {
       reasons.push({
         kind: "market",
         weight: 4,
@@ -78,7 +79,7 @@ export function explainMove(i: MoveInput): MoveExplanation | null {
           `${i.ref.label} ${verb(rc)} היום ${abs(rc)}, ורוב התנועה כאן היא חלק מתנועת כל השוק.` +
           (i.beta !== null && expected !== null && i.beta > 0 ? ` הנכס נוטה לזוז פי ${i.beta.toFixed(1)} ${he("מ", i.ref.label)}, אז צפוי היה בערך ${formatPct(expected, 1)}.` : ""),
       });
-    } else if (sameDir && share !== null && share >= 0.2) {
+    } else if (sameDir && share >= 0.2) {
       reasons.push({
         kind: "market",
         weight: 2,
@@ -91,7 +92,7 @@ export function explainMove(i: MoveInput): MoveExplanation | null {
         weight: 3,
         short: sameDir ? "זז יותר מהשוק" : "זז נגד השוק",
         text: sameDir
-          ? `${i.ref.label} ${verb(rc)} ${abs(rc)}, אבל לפי ההתנהגות הרגילה של הנכס זה מסביר רק חלק קטן מהתנועה שלו. כנראה יש סיבה שקשורה אליו עצמו, למשל חדשות.`
+          ? `${i.ref.label} ${verb(rc)} ${abs(rc)}, אבל ${i.beta !== null ? "לפי ההתנהגות הרגילה של הנכס " : ""}זה מסביר רק חלק קטן מהתנועה שלו. כנראה יש סיבה שקשורה אליו עצמו, למשל חדשות.`
           : `${i.ref.label} ${verb(rc)} ${abs(rc)}, אבל הנכס זז בכיוון ההפוך. כנראה יש סיבה שקשורה אליו עצמו.`,
       });
     }
