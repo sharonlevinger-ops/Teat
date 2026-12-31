@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { CalendarRange } from "lucide-react";
 import type { AssetSummary, WatchlistEntry } from "@/types/assetIntel";
+import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { SECTORS } from "@/lib/assets";
 import { deltaClass, formatPct } from "@/lib/format";
 import { explainMove } from "@/lib/moveExplain";
@@ -20,15 +21,16 @@ interface Row {
 
 /** "השבוע שלי": what moved most in the watchlist over the last week, each with a possible reason. */
 export function WeekCard({ list, summaries, keyOf }: { list: WatchlistEntry[]; summaries: Record<string, AssetSummary>; keyOf: (e: WatchlistEntry) => string }) {
+  const { week } = useLiveMarket();
   const data = useMemo(() => {
     const assets = list.filter((e) => e.asset_type !== "sector");
-    const wk = (e: { ticker: string; asset_type: string }) => summaries[`${e.asset_type}:${e.ticker}`]?.change_7d_pct ?? null;
+    const wk = (e: { ticker: string; asset_type: string }) => (e.asset_type === "crypto" ? week[e.ticker] : undefined) ?? summaries[`${e.asset_type}:${e.ticker}`]?.change_7d_pct ?? null;
     const btc = wk({ ticker: "BTC", asset_type: "crypto" });
     const rows: Row[] = [];
     for (const e of assets) {
       const s = summaries[keyOf(e)];
-      const ch = s?.change_7d_pct;
-      if (typeof ch !== "number") continue;
+      const ch = wk(e);
+      if (!s || ch === null) continue;
       const crypto = e.asset_type === "crypto";
       // The usual weekly move, from the usual daily move.
       const usual = typeof s.vol_daily_pct === "number" ? s.vol_daily_pct * Math.sqrt(crypto ? 7 : 5) : null;
@@ -49,7 +51,7 @@ export function WeekCard({ list, summaries, keyOf }: { list: WatchlistEntry[]; s
     const down = sorted.filter((r) => r.ch < 0).reverse().slice(0, 2);
     const coins = rows.filter((r) => r.e.asset_type === "crypto");
     return { up, down, coinsUp: coins.filter((r) => r.ch > 0).length, coins: coins.length, btc };
-  }, [list, summaries, keyOf]);
+  }, [list, summaries, keyOf, week]);
 
   if (!data.up.length && !data.down.length) return null;
   const line = (r: Row) => (

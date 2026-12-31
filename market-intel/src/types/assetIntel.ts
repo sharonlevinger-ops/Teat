@@ -301,6 +301,8 @@ export interface CryptoSnapshotItem {
   ticker: string;
   price: number | null;
   change_24h_pct: number | null;
+  /** Rolling 7 days (added in 1.17.1). */
+  change_7d_pct?: number | null;
   market_cap: number | null;
   volume_24h: number | null;
 }

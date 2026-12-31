@@ -1,6 +1,6 @@
 import "server-only";
 import { cached } from "./cache";
-import { fetchYahooChart, getEquityQuotes } from "./marketData";
+import { getEquityQuotes } from "./marketData";
 import { isMockMode } from "./mock";
 import { fetchNewsHeadlines } from "./news";
 import { pickWorldHeadlines, WORLD_GAUGES, WORLD_ORDER, WORLD_TOPICS, type WorldGauge, type WorldHeadline, type WorldPayload, type WorldTopicId } from "./world";
@@ -35,29 +35,14 @@ async function topicHeadlines(id: WorldTopicId): Promise<TopicLists> {
   return r.value;
 }
 
-/** Brent crude right now: it trades almost around the clock, unlike the fund. */
-async function liveOil(): Promise<number | null> {
-  const { meta } = await fetchYahooChart("BZ=F", "1d", "1d");
-  const now = meta.regularMarketPrice;
-  const before = meta.chartPreviousClose ?? meta.previousClose;
-  return now && before ? (now / before - 1) * 100 : null;
-}
-
 /** At most one round of quotes per 10 minutes, so the free quota stays with the user's own stocks. */
 async function loadGauges(): Promise<WorldGauge[]> {
   const r = await cached(
-    "world:gauges2",
+    "world:gauges",
     10 * 60_000,
     async () => {
-      const [{ quotes }, oil] = await Promise.all([
-        getEquityQuotes(WORLD_GAUGES.map((g) => g.ticker)),
-        liveOil().catch((err: Error) => {
-          console.error(`[world] live oil: ${err.message}`);
-          return null;
-        }),
-      ]);
-      const out = WORLD_GAUGES.map((g, i): WorldGauge => {
-        if (g.id === "oil" && oil !== null) return { id: g.id, ticker: "BZ=F", change_pct: oil, live: true };
+      const { quotes } = await getEquityQuotes(WORLD_GAUGES.map((g) => g.ticker));
+      const out = WORLD_GAUGES.map((g, i) => {
         const q = quotes[i];
         // A saved price is fine for a daily change while it is from the last few hours.
         const fresh = q && Date.now() - q.updated_at < 6 * 3600_000;

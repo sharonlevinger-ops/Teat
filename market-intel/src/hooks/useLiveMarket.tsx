@@ -39,6 +39,8 @@ const equityRetryMs = (failStreak: number) => Math.min(30_000 * 2 ** Math.max(0,
 
 interface LiveMarketContextValue {
   quotes: Record<string, LiveQuote>;
+  /** Coins: change over exactly 7 days, from the latest snapshot. */
+  week: Record<string, number>;
   health: Record<SourceKey, SourceHealthStatus>;
   session: MarketSession;
   isDemo: boolean;
@@ -83,6 +85,7 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
   const { list } = useWatchlist();
   const [extra, setExtra] = useState<WatchlistEntry[]>([]);
   const [quotes, setQuotes] = useState<Record<string, LiveQuote>>({});
+  const [week, setWeek] = useState<Record<string, number>>({});
   const [health, setHealth] = useState<Record<SourceKey, SourceHealthStatus>>(initialHealth);
   const [session, setSession] = useState<MarketSession>(() => usMarketSession());
   const [isDemo, setIsDemo] = useState(false);
@@ -194,6 +197,8 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
         if (!res.ok) throw new Error(String(res.status));
         const data = (await res.json()) as CryptoSnapshotResponse;
         if (data.is_demo) setIsDemo(true);
+        const wk = data.items.filter((it) => typeof it.change_7d_pct === "number").map((it) => [it.ticker, it.change_7d_pct as number] as const);
+        if (wk.length) setWeek((prev) => ({ ...prev, ...Object.fromEntries(wk) }));
         for (const it of data.items) {
           if (it.price === null) continue;
           // Never overwrite a fresher WebSocket tick with a REST value.
@@ -424,8 +429,8 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
   const refreshNow = useCallback(() => setRefreshTick((t) => t + 1), []);
 
   const value = useMemo<LiveMarketContextValue>(
-    () => ({ quotes, health, session, isDemo, setExtraEntries, reportHealth, refreshNow }),
-    [quotes, health, session, isDemo, setExtraEntries, reportHealth, refreshNow],
+    () => ({ quotes, week, health, session, isDemo, setExtraEntries, reportHealth, refreshNow }),
+    [quotes, week, health, session, isDemo, setExtraEntries, reportHealth, refreshNow],
   );
 
   return <LiveMarketContext.Provider value={value}>{children}</LiveMarketContext.Provider>;
