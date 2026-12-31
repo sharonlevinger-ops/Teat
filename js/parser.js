@@ -151,13 +151,32 @@ function extractTime(state) {
   return time;
 }
 
-function cleanTitle(s) {
+const REMIND_RE = new RegExp(
+  '(?:^|\\s)(?:ו?עם\\s+)?(?:תזכורת|ו?תזכיר(?:ו)?\\s+לי|ו?להזכיר(?:\\s+לי)?)'
+  + '(?:\\s+(יום|יומיים|שבוע|שבועיים|(\\d{1,2}|שלושה|ארבעה|חמישה)\\s+ימים)\\s+(?:לפני|מראש|קודם)(?:\\s+כן)?)?(?=\\s|$|[,.])');
+const NUM_WORD = { שלושה: 3, ארבעה: 4, חמישה: 5 };
+/** "עם תזכורת יום לפני" / "תזכיר לי שבוע לפני" → days before ('0' = on the day). */
+function extractRemind(state) {
+  const m = state.s.match(REMIND_RE);
+  if (!m) return null;
+  state.s = state.s.slice(0, m.index) + ' ' + state.s.slice(m.index + m[0].length);
+  if (!m[1]) return '0';
+  if (m[1] === 'יום') return '1';
+  if (m[1] === 'יומיים') return '2';
+  if (m[1] === 'שבוע') return '7';
+  if (m[1] === 'שבועיים') return '14';
+  const n = NUM_WORD[m[2]] || +m[2];
+  return String(Math.min(30, n || 1));
+}
+
+function cleanTitle(s, firstWord = '') {
   let t = s.replace(/\s+/g, ' ').trim();
   // dangling prepositions left after removing date/time tokens
   for (let i = 0; i < 3; i++) {
     t = t.replace(/(^|\s)(בשעה|שעה|ביום|יום|ב|ב-|ל|ב־|ה)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
     t = t.replace(/^[,.\-–:]+|[,.\-–:]+$/g, '').trim();
-    t = t.replace(/^ו(?=[֐-׿]{3,})/, '');
+    // drop a leftover "ו" ("…, ופגישה") but keep words that really start with it ("וטרינר")
+    if (!(firstWord && t.startsWith(firstWord))) t = t.replace(/^ו(?=[֐-׿]{3,})/, '');
   }
   return t;
 }
@@ -194,11 +213,15 @@ export function parseInput(raw, now = new Date()) {
   const res = { kind: 'task', title: '', date: null, time: null, tasks: [], raw: text };
   if (!text) return res;
 
-  const conn = text.match(CONNECTOR);
-  let eventPart = text, taskPart = '';
+  const whole = { s: ` ${text} ` };
+  const rem = extractRemind(whole);
+  if (rem != null) res.remind = rem;
+  const body = whole.s.replace(/\s+/g, ' ').replace(/\s*,\s*$/, '').trim();
+  const conn = body.match(CONNECTOR);
+  let eventPart = body, taskPart = '';
   if (conn) {
-    eventPart = text.slice(0, conn.index);
-    taskPart = text.slice(conn.index + conn[0].length);
+    eventPart = body.slice(0, conn.index);
+    taskPart = body.slice(conn.index + conn[0].length);
   }
 
   const state = { s: ` ${eventPart} ` };
@@ -206,7 +229,7 @@ export function parseInput(raw, now = new Date()) {
   res.time = extractTime(state);
   // a date may appear after the time ("בשעה 5 מחר")
   if (!res.date) res.date = extractDate(state, now);
-  res.title = cleanTitle(state.s);
+  res.title = cleanTitle(state.s, eventPart.trim().split(' ')[0]);
   res.tasks = splitTasks(taskPart);
 
   const firstWord = res.title.split(' ')[0];

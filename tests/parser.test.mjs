@@ -88,3 +88,16 @@ test('month names and "לחודש"', () => {
   assert.equal(parseInput('פגישה ב-25 בנובמבר בשעה 10', NOW).date, '2026-11-25');
   assert.equal(parseInput('פגישה ה-25 לחודש', NOW).date, '2026-11-25');
 });
+
+test('reminder phrases', () => {
+  const r = parseInput('תור להסרת תפרים לחתול ב-12/1/27 בשעה 19:30 עם תזכורת יום לפני', NOW);
+  assert.equal(r.title, 'תור להסרת תפרים לחתול');
+  assert.equal(r.date, '2027-01-12');
+  assert.equal(r.time, '19:30');
+  assert.equal(r.remind, '1');
+  assert.equal(parseInput('וטרינר מחר ב-8 תזכיר לי שבוע לפני', NOW).remind, '7');
+  assert.equal(parseInput('וטרינר מחר ב-8 תזכיר לי שבוע לפני', NOW).title, 'וטרינר');
+  assert.equal(parseInput('חיסון לכלב ב-20/1 תזכיר לי 5 ימים לפני', NOW).remind, '5');
+  assert.equal(parseInput('פגישה מחר ב-10 ולאחר מכן להביא מסמכים, תזכורת', NOW).tasks.join(), 'להביא מסמכים');
+  assert.equal(parseInput('פגישה מחר ב-10', NOW).remind, undefined);
+});

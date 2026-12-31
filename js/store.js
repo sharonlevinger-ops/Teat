@@ -61,7 +61,7 @@ export async function createFromParsed(p) {
     const t = await saveTask({ text: p.title || p.raw, due: p.date });
     return { task: t };
   }
-  const ev = await saveEvent({ title: p.title, date: p.date, time: p.time || null, notes: p.notes || '' });
+  const ev = await saveEvent({ title: p.title, date: p.date, time: p.time || null, notes: p.notes || '', ...(p.remind != null ? { remind: p.remind } : {}) });
   let order = 0;
   const tasks = [];
   for (const text of p.tasks) {

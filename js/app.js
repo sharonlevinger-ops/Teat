@@ -10,6 +10,7 @@ import vault from './views/vault.js';
 import addresses from './views/addresses.js';
 import { openSettings, exportBackup, backupDue, snoozeBackup, lastBackupLabel } from './views/settings.js';
 import { openVoice } from './voice.js';
+import { showReminders } from './reminders.js';
 
 const VIEWS = { calendar, tasks, addresses, documents, vault };
 const TABS = [
@@ -101,6 +102,7 @@ function renderBackupBanner() {
 }
 
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !locked) { render(); setTimeout(() => showReminders(), 400); return; }
   if (document.hidden) {
     VIEWS.vault.leave?.(); // the password vault always requires re-auth
     if (current === 'vault' && !locked) render();
@@ -121,6 +123,7 @@ async function boot() {
   locked = false;
   await loadAll();
   render(true);
+  setTimeout(() => showReminders(), 600); // reminders for today / upcoming events
 
 }
 
