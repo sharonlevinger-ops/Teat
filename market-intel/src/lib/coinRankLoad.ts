@@ -1,6 +1,6 @@
 import "server-only";
 import { cached } from "./cache";
-import { BASE_IDS, buildStrong, gainerReasons, gainerWarning, pastWeek, pickGainers, pickHeadline, SCORE_VERSION, weekOf, type CoinHeadline, type CoinsPayload, type Gainer, type MarketRow, type PastWeek, type StrongRecord, type Usage } from "./coinRank";
+import { BASE_IDS, buildStrong, gainerReasons, gainerWarning, pastWeek, pickGainers, pickHeadline, SCORE_VERSION, weekOf, withNotes, type CoinHeadline, type CoinsPayload, type Gainer, type MarketRow, type PastWeek, type StrongRecord, type Usage } from "./coinRank";
 import { headlineTopicsHe, isQuotePage } from "./headlineHe";
 import { fetchJson } from "./http";
 import { kv } from "./kv";
@@ -279,7 +279,7 @@ export async function getCoins(): Promise<CoinsPayload> {
   const shown = [...(strong.record?.coins.map((c) => c.id) ?? []), ...BASE_IDS];
   return {
     ...up,
-    strong: strong.record,
+    strong: strong.record && withNotes(strong.record),
     provisional: strong.provisional,
     prices: Object.fromEntries(shown.map((id) => [id, { price: price.get(id) ?? null, change_7d: rows.find((r) => r.id === id)?.price_change_percentage_7d_in_currency ?? null }])),
     history: past.map((h) => pastWeek(h, (id) => price.get(id) ?? null)).filter((x): x is PastWeek => !!x).reverse(),

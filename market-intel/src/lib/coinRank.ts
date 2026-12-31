@@ -1,3 +1,4 @@
+import { COIN_RISK } from "./coinNotes.ts";
 import { formatCompact, formatPrice } from "./format.ts";
 import { isoDate, zonedParts } from "./timeZones.ts";
 
@@ -87,6 +88,8 @@ export interface StrongCoin {
   parts: Record<PartId, number>;
   why: string[];
   risks: string[];
+  /** The first risk is the hand-written one. Missing on lists saved before 1.16.3. */
+  noted?: boolean;
   exit: string;
   is_new?: boolean;
 }
@@ -304,7 +307,7 @@ function riskText(part: PartId, r: MarketRow, u: Usage | undefined, btc: MarketR
   }
 }
 
-function explain(r: MarketRow, u: Usage | undefined, btc: MarketRow, parts: Record<PartId, number>, exchange: boolean): Pick<StrongCoin, "why" | "risks"> {
+function explain(r: MarketRow, u: Usage | undefined, btc: MarketRow, parts: Record<PartId, number>, exchange: boolean): Pick<StrongCoin, "why" | "risks" | "noted"> {
   const share = (k: PartId) => parts[k] / PARTS[k].max;
   const isBtc = r.id === "bitcoin";
   const order = PART_ORDER.filter((k) => !(isBtc && k === "strength"));
@@ -326,7 +329,7 @@ function explain(r: MarketRow, u: Usage | undefined, btc: MarketRow, parts: Reco
   if (risks.length < 2 && !isBtc && paid > 0 && r.market_cap && r.market_cap / paid > 100)
     risks.push(`יקר: השווי הוא פי ${Math.round(r.market_cap / paid).toLocaleString("en-US")} ממה שמשלמים בשנה על שימוש בו.`);
   if (!risks.length) risks.push("כמו כל מטבע, הוא יורד חזק כשביטקוין יורד.");
-  return { why, risks: risks.slice(0, 2) };
+  return { why, risks: risks.slice(0, 2), noted: !!COIN_RISK[r.id] };
 }
 
 const upper = (s: string) => s.toUpperCase();
@@ -406,6 +409,17 @@ export function buildStrong(input: StrongInput, now: Date, previous: StrongRecor
   };
 }
 
+/** A saved list with today's hand-written risk in place of the one it was saved with. */
+export function withNotes(rec: StrongRecord, notes: Readonly<Record<string, string>> = COIN_RISK): StrongRecord {
+  const fresh = (c: StrongCoin): StrongCoin => {
+    const note = notes[c.id];
+    if (!note) return c;
+    const rest = (c.noted ?? true) ? c.risks.slice(1) : c.risks;
+    return { ...c, noted: true, risks: [note, ...rest].slice(0, 2) };
+  };
+  return { ...rec, base: rec.base.map(fresh), coins: rec.coins.map(fresh) };
+}
+
 /* ----------------------------- Weeks and track record ----------------------------- */
 
 /** The Sunday (Israel time) that opens the week. */
@@ -430,86 +444,3 @@ export function pastWeek(rec: StrongRecord, priceOf: (id: string) => number | nu
 }
 
 export const priceHe = (v: number | null | undefined) => formatPrice(v);
-
-/* ----------------------------- What each coin is ----------------------------- */
-
-/** The risk that is special to the coin, which the numbers do not show. Checked December 2026. */
-export const COIN_RISK: Record<string, string> = {
-  bitcoin: "אין לו הכנסות: הערך תלוי באמון ובביקוש, והוא כבר ירד יותר מ-50% כמה פעמים.",
-  ethereum: "רשתות הרחבה זולות לוקחות חלק גדול מהשימוש ומהעמלות.",
-  tron: "רוב השימוש הוא העברות של USDT, והפרויקט מזוהה מאוד עם אדם אחד, ג'סטין סאן.",
-  solana: "הרשת נעצרה כמה פעמים בעבר, וחלק גדול מהפעילות הוא מסחר במטבעות מם.",
-  binancecoin: "קשור לבייננס: בעיה בחברה או ברגולציה עליה תפגע ישר במטבע.",
-  ripple: "הרבה מהמטבעות אצל חברת Ripple, והשימוש ברשת לא תמיד יוצר ביקוש למטבע.",
-  hyperliquid: "תלוי במסחר ממונף, שמתכווץ כשהשוק נרגע ועלול למשוך רגולציה.",
-  aave: "הלוואות בקריפטו רגישות לפריצות ולנפילות מחיר חדות.",
-  sky: "הדולר הדיגיטלי שלו חייב להישאר צמוד. פגיעה באמון בו תפגע גם במטבע.",
-  uniswap: "תחרות חזקה מבורסות מבוזרות אחרות, ורוב העמלות הולכות למי שמספק נזילות.",
-  chainlink: "הצלחה של המוצר לא מגיעה תמיד למחזיקי המטבע.",
-  near: "תחרות קשה מול רשתות גדולות ממנו, כמו סולאנה ואת'ריום.",
-  "pump-fun": "ההכנסות תלויות בגל של מטבעות מם, שיכול להיגמר מהר.",
-  monero: "הוסר מחלק מהבורסות בגלל הפרטיות, ולכן קשה יותר לקנות ולמכור.",
-  zcash: "מטבעות פרטיות נמצאים בסיכון להסרה מבורסות ולהגבלות.",
-  cardano: "השימוש ברשת נמוך ביחס לגודל שלו.",
-  sui: "רשת צעירה, עם שחרור שוטף של מטבעות חדשים לשוק.",
-  "avalanche-2": "השימוש נחלש מול רשתות מתחרות.",
-  mantle: "קשור מאוד לבורסת Bybit.",
-  ethena: "המודל תלוי ברווח מעסקאות גידור, שיכול להיעלם בשוק יורד.",
-  bittensor: "קשה למדוד כמה מהשימוש אמיתי וכמה נתמך בחלוקת מטבעות חדשים.",
-};
-
-/** One plain sentence per coin, for coins that are not in the app's own list. */
-export const COIN_ABOUT: Record<string, { he: string; about: string }> = {
-  dogecoin: { he: "דוג'קוין", about: "מטבע מם: נוצר כבדיחה, והמחיר שלו תלוי בעיקר בהתלהבות." },
-  "shiba-inu": { he: "שיבה אינו", about: "מטבע מם, בהשראת דוג'קוין." },
-  pepe: { he: "פפה", about: "מטבע מם בלי שימוש מיוחד." },
-  tron: { he: "טרון", about: "רשת שמשמשת בעיקר להעברת דולרים דיגיטליים (USDT) בזול." },
-  hyperliquid: { he: "היפרליקוויד", about: "בורסה מבוזרת למסחר בחוזים, שרצה על רשת משלה. רוב העמלות משמשות לקניית המטבע." },
-  "the-open-network": { he: "טון", about: "הרשת שמחוברת לאפליקציית טלגרם." },
-  "bitcoin-cash": { he: "ביטקוין קאש", about: "פיצול של ביטקוין מ-2017, שמיועד לתשלומים זולים." },
-  monero: { he: "מונרו", about: "מטבע פרטיות: אי אפשר לראות מי שלח וכמה. בגלל זה חלק מהבורסות לא מוכרות אותו." },
-  zcash: { he: "זיקאש", about: "מטבע פרטיות: אפשר לבחור להסתיר את פרטי ההעברה." },
-  polkadot: { he: "פולקדוט", about: "רשת שמחברת בין רשתות שונות." },
-  uniswap: { he: "יוניסוואפ", about: "הבורסה המבוזרת הגדולה על את'ריום: מחליפים מטבעות בלי חברה באמצע." },
-  aave: { he: "אאווה", about: "הלוואות בקריפטו בלי בנק: מפקידים, לווים ומשלמים ריבית." },
-  mantle: { he: "מנטל", about: "רשת הרחבה זולה לאת'ריום, שקשורה לבורסת Bybit." },
-  aptos: { he: "אפטוס", about: "רשת מהירה ויחסית חדשה, שהקימו יוצאי פייסבוק." },
-  arbitrum: { he: "ארביטרום", about: "רשת הרחבה שמוזילה שימוש באת'ריום." },
-  optimism: { he: "אופטימיזם", about: "רשת הרחבה לאת'ריום. גם הרשת של קוינבייס בנויה על הטכנולוגיה שלה." },
-  cosmos: { he: "קוסמוס", about: "כלים לבניית רשתות נפרדות שמדברות ביניהן." },
-  "internet-computer": { he: "אינטרנט קומפיוטר", about: "רשת שמריצה אתרים ואפליקציות במקום שרתים רגילים." },
-  "ethereum-classic": { he: "את'ריום קלאסיק", about: "הגרסה המקורית של את'ריום, מלפני הפיצול ב-2016." },
-  filecoin: { he: "פייל קוין", about: "שוק להשכרת מקום אחסון." },
-  kaspa: { he: "קאספה", about: "מטבע כרייה מהיר, שפותח גם על ידי חוקרים ישראלים." },
-  "worldcoin-wld": { he: "וורלדקוין", about: "פרויקט זיהוי אנושי בסריקת עין, של סם אלטמן." },
-  ethena: { he: "אתנה", about: "הפרויקט שמאחורי USDe, דולר דיגיטלי שמגובה בעסקאות גידור." },
-  sky: { he: "סקיי", about: "לשעבר MakerDAO: מנפיק דולר דיגיטלי מול ביטחונות." },
-  "jupiter-exchange-solana": { he: "ג'ופיטר", about: "אתר המסחר המרכזי ברשת סולאנה." },
-  pendle: { he: "פנדל", about: "שוק למסחר בריביות עתידיות על מטבעות." },
-  morpho: { he: "מורפו", about: "פלטפורמת הלוואות בקריפטו." },
-  "aster-2": { he: "אסטר", about: "בורסה מבוזרת לחוזים, מתחרה של היפרליקוויד." },
-  "pump-fun": { he: "פאמפ פאן", about: "אתר שבו כל אחד יכול ליצור מטבע מם על סולאנה." },
-  "pancakeswap-token": { he: "פנקייקסוואפ", about: "הבורסה המבוזרת הגדולה ברשת של בייננס." },
-  "lido-dao": { he: "לידו", about: "מאפשר להרוויח ריבית על את'ריום בלי לנעול אותו." },
-  "curve-dao-token": { he: "קרב", about: "בורסה מבוזרת שמתמחה בהמרת דולרים דיגיטליים." },
-  "injective-protocol": { he: "אינג'קטיב", about: "רשת שמיועדת לאפליקציות פיננסיות." },
-  "leo-token": { he: "LEO", about: "המטבע של בורסת Bitfinex." },
-  okb: { he: "OKB", about: "המטבע של בורסת OKX." },
-  "bitget-token": { he: "BGB", about: "המטבע של בורסת Bitget." },
-  "kucoin-shares": { he: "KCS", about: "המטבע של בורסת KuCoin." },
-  "gatechain-token": { he: "GT", about: "המטבע של בורסת Gate." },
-  whitebit: { he: "WBT", about: "המטבע של בורסת WhiteBIT." },
-  "crypto-com-chain": { he: "קרונוס", about: "המטבע של אפליקציית Crypto.com ושל הרשת שלה." },
-  "canton-network": { he: "קנטון", about: "רשת לבנקים ולגופים פיננסיים, עם פרטיות מובנית." },
-  vechain: { he: "ויצ'יין", about: "רשת למעקב אחרי שרשרת אספקה." },
-  "fetch-ai": { he: "פץ'", about: "סוכני בינה מלאכותית שפועלים על בלוקצ'יין." },
-  "sei-network": { he: "סיי", about: "רשת מהירה שמיועדת למסחר." },
-  blockstack: { he: "סטאקס", about: "רשת שמוסיפה אפליקציות מעל ביטקוין." },
-  celestia: { he: "סלסטיה", about: "רשת ששומרת נתונים עבור רשתות אחרות." },
-  tezos: { he: "טזוס", about: "רשת חוזים חכמים ותיקה." },
-  starknet: { he: "סטארקנט", about: "רשת הרחבה לאת'ריום, של החברה הישראלית StarkWare." },
-  "redstone-oracles": { he: "רדסטון", about: "מעביר מחירים ונתונים מהעולם לאפליקציות קריפטו." },
-  "jito-governance-token": { he: "ג'יטו", about: "שירות להפקת ריבית על סולאנה." },
-  "venice-token": { he: "Venice", about: "שירות בינה מלאכותית ששם דגש על פרטיות." },
-  dash: { he: "דאש", about: "מטבע תשלומים ותיק, עם אפשרות לפרטיות." },
-};
