@@ -1,5 +1,5 @@
 // יומן 2.0 – service worker: full offline support (app shell cached, cache-first).
-const VERSION = 'yoman2-v8';
+const VERSION = 'yoman2-v9';
 const SHELL = [
   './',
   './index.html',
@@ -17,6 +17,7 @@ const SHELL = [
   './js/util.js',
   './js/voice.js',
   './js/maps.js',
+  './js/reminders.js',
   './js/views/addresses.js',
   './js/views/calendar.js',
   './js/views/documents.js',

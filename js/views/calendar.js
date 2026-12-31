@@ -10,6 +10,7 @@ import { openViewer } from './documents.js';
 import { openVoice } from '../voice.js';
 import { openNavigate } from '../maps.js';
 import { pickAddress, editAddress } from './addresses.js';
+import { remindOptionsFor, remindOf, dueReminders, showReminders } from '../reminders.js';
 
 const START_H = 6, END_H = 23;
 // rotating the iPhone to landscape shows the whole week automatically
@@ -50,6 +51,7 @@ function eventHTML(e) {
     ${place.address ? `<div class="ev-meta ev-place" data-ev-nav="${e.id}">${icon('pin', 13)} <span>${esc(place.name || place.address)}</span> <span class="badge blue">${icon('navigation', 11)} ניווט</span></div>` : ''}
     ${e.notes ? `<div class="ev-notes">${esc(e.notes.split('\n')[0])}</div>` : ''}
     ${docs ? `<div class="ev-meta">${icon('paperclip', 13)} ${docs} מסמכים</div>` : ''}
+    ${+remindOf(e) > 0 ? `<div class="ev-meta">${icon('bell', 13)} תזכורת ${remindOf(e) === '1' ? 'יום' : remindOf(e) === '2' ? 'יומיים' : remindOf(e) === '7' ? 'שבוע' : remindOf(e) === '14' ? 'שבועיים' : remindOf(e) + ' ימים'} לפני</div>` : ''}
     ${subtasksHTML(e.id)}
   </div>`;
 }
@@ -269,6 +271,8 @@ export function openEventSheet(evOrDraft = {}) {
         <div class="field"><label>תאריך</label><input class="input" type="date" name="date" value="${esc(ev.date || selected)}"></div>
         <div class="field"><label>שעה</label><input class="input" type="time" name="time" value="${esc(ev.time || '')}"></div>
       </div>
+      <div class="field"><label>${icon('bell', 13)} תזכורת בפתיחת היומן</label>
+        <select class="input" name="remind">${remindOptionsFor(ev).map(([v, l]) => `<option value="${v}" ${remindOf(ev) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label>כתובת</label>
         <div style="display:flex;gap:8px"><input class="input" name="location" value="${esc(eventPlace(ev).address)}" placeholder="כתובת, או בחירה מהכתובות שלי" autocomplete="street-address">
         <button class="btn secondary" data-pick-addr style="height:46px;padding:0 12px;white-space:nowrap">${icon('pin', 17)} שמורות</button></div>
@@ -305,6 +309,7 @@ export function openEventSheet(evOrDraft = {}) {
     ev.date = f('date').value || selected;
     ev.time = f('time').value || null;
     ev.notes = f('notes').value;
+    ev.remind = f('remind').value;
     const loc = f('location').value.trim();
     if (loc !== eventPlace(ev).address) { ev.location = loc; ev.addressId = null; ev.locationName = ''; }
     body.querySelectorAll('[data-sub-text]').forEach((inp) => { subs[+inp.dataset.subText].text = inp.value; });
@@ -405,9 +410,14 @@ const renderAny = (el) => { const v = viewMode(); if (v === 'week') renderWeek(e
 let swipeX = null, swipeY = null;
 export default {
   title: 'יומן',
-  headerActions: () => `<button class="icon-btn" data-add aria-label="אירוע חדש">${icon('plus', 22)}</button>`,
+  headerActions: () => {
+    const n = dueReminders().length;
+    return `<button class="icon-btn bell-btn" data-reminders aria-label="תזכורות${n ? ` (${n})` : ''}">${icon('bell', 20)}${n ? `<span class="bell-badge">${n}</span>` : ''}</button>
+      <button class="icon-btn" data-add aria-label="אירוע חדש">${icon('plus', 22)}</button>`;
+  },
   bindHeader(h) {
     h.querySelector('[data-add]').onclick = () => openVoice({ autoStart: false });
+    h.querySelector('[data-reminders]').onclick = () => showReminders({ force: true });
   },
   render(el) {
     renderAny(el);

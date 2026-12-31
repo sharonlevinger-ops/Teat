@@ -1,4 +1,5 @@
 // Smart voice / text input: Hebrew speech (he-IL) → parser → one-tap confirm.
+import { remindOptionsFor } from './reminders.js';
 import { parseInput } from './parser.js';
 import { createFromParsed } from './store.js';
 import { icon } from './icons.js';
@@ -79,6 +80,7 @@ export function openVoice({ autoStart = true } = {}) {
         <span class="k">כותרת</span><input class="input" data-f="title" value="${esc(parsed.title)}">
         <span class="k">תאריך</span><input class="input" type="date" data-f="date" value="${esc(parsed.date)}">
         <span class="k">שעה</span><input class="input" type="time" data-f="time" value="${esc(parsed.time || '')}">
+        <span class="k">${icon('bell', 13)} תזכורת</span><select class="input" data-f="remind">${remindOptionsFor({ remind: parsed.remind }).map(([v, l]) => `<option value="${v}" ${(parsed.remind ?? '0') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       </div>
       ${parsed.tasks.length ? `<div class="section-title" style="margin:12px 0 2px">משימות מתחת לאירוע (מסונכרנות ללשונית משימות)</div>
         ${parsed.tasks.map((t, i) => `<div class="pv-task"><span class="check"></span><input data-task="${i}" value="${esc(t)}"><button data-rm="${i}" aria-label="הסרה">${icon('x', 16)}</button></div>`).join('')}` : ''}
