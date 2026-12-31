@@ -24,7 +24,7 @@ import { applyDeal, dealFor, dealInfo } from "./deals";
 import { pctChangeOver, rollingChange, toWeekly } from "./indicators";
 import { fullSupply } from "./supply";
 import { APP_VERSION } from "./version";
-import { alignToLastSession } from "./lastSession";
+import { alignToLastSession, averageChange } from "./lastSession";
 import {
   fetchBtcDominance,
   fetchCryptoHistory,
@@ -554,7 +554,7 @@ async function buildSector(sectorId: string, force: boolean, lite = false): Prom
     btc_link,
     behavior,
     peak: peakFromCandles(weekly, daily, payload.valuation.current_price),
-    change_7d_pct: enough ? pctChangeOver(daily.map((c) => c.close), 5) : null,
+    change_7d_pct: enough ? averageChange(usable, 5) : null,
     partial: usable.length < metas.length || hists.some((h) => !h || h.stale),
   };
 }

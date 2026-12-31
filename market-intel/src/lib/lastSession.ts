@@ -17,6 +17,12 @@ function nextWeekday(day: number): number {
   return d;
 }
 
+/** The plain average of the members' own change over `sessions` trading days, like the average shown for today. */
+export function averageChange(series: Candle[][], sessions: number): number | null {
+  const xs = series.filter((s) => s.length > sessions && s[s.length - 1 - sessions].close > 0).map((s) => (s[s.length - 1].close / s[s.length - 1 - sessions].close - 1) * 100);
+  return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+}
+
 export interface QuoteLike {
   price: number | null;
   change_24h_pct: number | null;
