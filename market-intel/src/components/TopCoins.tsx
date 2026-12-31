@@ -6,7 +6,8 @@ import { AlertTriangle, ArrowRight, Check, Plus, RefreshCw, Trophy } from "lucid
 import { useCoins } from "@/hooks/useCoins";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import { CRYPTO_ASSETS, getAssetMeta, sanitizeTicker } from "@/lib/assets";
-import { BASE_IDS, COIN_ABOUT, PARTS, PART_ORDER, TOP_N, type CoinsPayload, type Gainer, type StrongCoin } from "@/lib/coinRank";
+import { COIN_ABOUT, NOTES_CHECKED_HE } from "@/lib/coinNotes";
+import { BASE_IDS, PARTS, PART_ORDER, TOP_N, type CoinsPayload, type Gainer, type StrongCoin } from "@/lib/coinRank";
 import { formatDateHe, formatPct, formatPrice, relativeTimeHe } from "@/lib/format";
 import { assetHref } from "./WatchlistRow";
 import { Card, Delta, Segmented, Skeleton } from "./ui";
@@ -261,6 +262,7 @@ function Strong({ data }: { data: CoinsPayload }) {
         <p className="mt-2 text-xs leading-relaxed text-muted">
           לא נכללים: מטבעות מם, מטבעות עם פחות משנה של מסחר ומטבעות מתחת לחצי מיליארד דולר. מקורות: CoinGecko ו-DefiLlama. הכללים לא בודקים את איכות הצוות, רגולציה או תחרות עתידית.
         </p>
+        <p className="mt-2 text-xs leading-relaxed text-muted">התיאור של כל מטבע והסיכון הראשון שלו נכתבים ידנית. נבדקו לאחרונה: {NOTES_CHECKED_HE}.</p>
       </Card>
     </div>
   );

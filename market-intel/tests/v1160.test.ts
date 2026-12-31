@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildStrong, gainerReasons, gainerWarning, isCopy, pastWeek, pickGainers, pickHeadline, scoreParts, totalOf, weekOf, PARTS, PART_ORDER, type MarketRow, type Usage } from "../src/lib/coinRank.ts";
+import { buildStrong, gainerReasons, gainerWarning, isCopy, pastWeek, pickGainers, pickHeadline, scoreParts, totalOf, weekOf, withNotes, PARTS, PART_ORDER, type MarketRow, type Usage } from "../src/lib/coinRank.ts";
 
 const row = (id: string, over: Partial<MarketRow> = {}): MarketRow => ({
   id, symbol: id.slice(0, 4), name: id, current_price: 10, market_cap: 5e9, market_cap_rank: 20, total_volume: 2e8, fully_diluted_valuation: 5e9,
@@ -90,4 +90,12 @@ test("strong list: 10 coins, base apart, no memes, changes since last week", () 
 test("the week opens on Sunday, Israel time", () => {
   assert.equal(weekOf(new Date("2027-01-02T21:30:00Z")), "2026-12-27");
   assert.equal(weekOf(new Date("2027-01-02T22:30:00Z")), "2027-01-03");
+});
+
+test("a new hand-written risk replaces the saved one, and scores stay", () => {
+  const coin = { id: "a", symbol: "A", name: "A", price: 1, score: 70, parts: Object.fromEntries(PART_ORDER.map((k) => [k, 10])) as Record<(typeof PART_ORDER)[number], number>, why: ["w"], risks: ["old", "data"], exit: "" };
+  const rec = { week: "2026-12-27", version: 3, made_at: "2026-12-30T00:00:00Z", btc_price: 1, base: [], coins: [coin, { ...coin, id: "b", noted: false }, { ...coin, id: "c" }], left: [] };
+  const out = withNotes(rec, { a: "new", b: "new" });
+  assert.deepEqual(out.coins.map((c) => c.risks), [["new", "data"], ["new", "old"], ["old", "data"]]);
+  assert.equal(out.coins[0].score, 70);
 });
