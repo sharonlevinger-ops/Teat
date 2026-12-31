@@ -5,6 +5,7 @@ import { breadth } from "../src/lib/breadth.ts";
 import { applyDeal, dealFor, dealInfo, openDealFiling } from "../src/lib/deals.ts";
 import { headlineTopicsHe, isQuotePage, reasonHeadline } from "../src/lib/headlineHe.ts";
 import { rollingChange } from "../src/lib/indicators.ts";
+import { alignToLastSession } from "../src/lib/lastSession.ts";
 import { MACRO_EVENTS } from "../src/lib/macroEvents.ts";
 import { explainMove } from "../src/lib/moveExplain.ts";
 import { fullSupply } from "../src/lib/supply.ts";
@@ -145,4 +146,23 @@ test("move: a small market move does not explain a huge one, also with no histor
   const m = (change: number, rc: number) => explainMove({ type: "crypto", change, usualPct: null, ref: { label: "ביטקוין", change: rc }, beta: null })!;
   assert.equal(m(43.4, 6.8).summary, "זז יותר מהשוק");
   assert.equal(m(5, 4.6).summary, "כל השוק עלה");
+});
+
+test("sector: a history that ends early is completed from the quote, an older one is left out", () => {
+  const day = (iso: string) => Date.parse(`${iso}T14:30:00Z`) / 1000;
+  const c = (iso: string, close: number) => ({ timestamp: day(iso), open: close, high: close, low: close, close, volume: 1 });
+  const fresh = [c("2026-12-28", 100), c("2026-12-29", 101), c("2026-12-30", 103)];
+  const behind = [c("2026-12-28", 50), c("2026-12-29", 50)];
+  const old = [c("2026-12-20", 10), c("2026-12-21", 10)];
+  const q = [{ price: 103, change_24h_pct: 1.98 }, { price: 52, change_24h_pct: 4 }, { price: 14, change_24h_pct: 1 }];
+  const [a, b, o, none] = alignToLastSession([fresh, behind, old, []], [...q, null]);
+  assert.equal(a!.length, 3);
+  assert.equal(b!.length, 3);
+  assert.equal(b![2].close, 52);
+  assert.equal(b![2].timestamp, day("2026-12-30"));
+  assert.equal(o, null);
+  assert.equal(none, null);
+  // Alone and one session behind, over a weekend.
+  const [w] = alignToLastSession([[c("2026-12-24", 20), c("2026-12-25", 20)]], [{ price: 21, change_24h_pct: 5 }]);
+  assert.equal(w![2].timestamp, day("2026-12-28"));
 });

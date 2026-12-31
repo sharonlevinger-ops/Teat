@@ -42,6 +42,8 @@ export interface CachedOptions {
    * Survives new serverless instances and manual refresh.
    */
   keepLastGood?: boolean;
+  /** A shorter life for this value (for example, a result built while a source was missing). */
+  ttlOf?: (value: unknown) => number;
 }
 
 /* ----------------------------- Shared (L2) layer ----------------------------- */
@@ -61,11 +63,11 @@ async function currentEpoch(): Promise<number> {
 
 const persistKey = (epoch: number, key: string) => `cache/${epoch}/${key}`;
 
-async function readPersisted<T>(key: string, ttlMs: number): Promise<{ value: T; storedAt: number } | null> {
+async function readPersisted<T>(key: string, ttlMs: number): Promise<{ value: T; storedAt: number; ttl?: number } | null> {
   if (!sharedKvConfigured()) return null;
   try {
-    const hit = await kv().get<{ value: T; storedAt: number }>(persistKey(await currentEpoch(), key));
-    if (!hit || typeof hit.storedAt !== "number" || hit.storedAt + ttlMs <= Date.now()) return null;
+    const hit = await kv().get<{ value: T; storedAt: number; ttl?: number }>(persistKey(await currentEpoch(), key));
+    if (!hit || typeof hit.storedAt !== "number" || hit.storedAt + Math.min(ttlMs, hit.ttl ?? ttlMs) <= Date.now()) return null;
     return hit;
   } catch {
     return null;
@@ -75,7 +77,7 @@ async function readPersisted<T>(key: string, ttlMs: number): Promise<{ value: T;
 async function writePersisted(key: string, value: unknown, storedAt: number, ttlMs: number): Promise<void> {
   if (!sharedKvConfigured()) return;
   try {
-    const body = { value, storedAt };
+    const body = { value, storedAt, ttl: ttlMs };
     if (JSON.stringify(body).length > MAX_PERSIST_BYTES) return;
     await kv().set(persistKey(await currentEpoch(), key), body, ttlMs);
   } catch {
@@ -152,7 +154,7 @@ export async function cached<T>(
   if (opts.persist && !opts.force) {
     const shared = await readPersisted<T>(key, ttlMs);
     if (shared) {
-      store.set(key, { value: shared.value, storedAt: shared.storedAt, expiresAt: shared.storedAt + ttlMs });
+      store.set(key, { value: shared.value, storedAt: shared.storedAt, expiresAt: shared.storedAt + Math.min(ttlMs, shared.ttl ?? ttlMs) });
       pruneIfLarge();
       return { value: shared.value, status: "cached", storedAt: shared.storedAt };
     }
@@ -166,9 +168,10 @@ export async function cached<T>(
   try {
     const value = await p;
     const storedAt = Date.now();
-    store.set(key, { value, storedAt, expiresAt: storedAt + ttlMs });
+    const ttl = Math.min(ttlMs, opts.ttlOf?.(value) ?? ttlMs);
+    store.set(key, { value, storedAt, expiresAt: storedAt + ttl });
     pruneIfLarge();
-    if (opts.persist) await writePersisted(key, value, storedAt, ttlMs);
+    if (opts.persist) await writePersisted(key, value, storedAt, ttl);
     if (opts.keepLastGood) await writeLastGood(key, value, storedAt, opts.maxStaleMs ?? 24 * 3600 * 1000);
     return { value, status: "live", storedAt };
   } catch (err) {
