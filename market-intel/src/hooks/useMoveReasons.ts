@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { reasonHeadline } from "@/lib/headlineHe";
 import type { DailyNews } from "@/types/assetIntel";
 
 /**
- * "למה זה זז?": the newest headline (last 36 hours) for assets that made an unusual move.
+ * "למה זה זז?": the headline most likely to explain it (last 36 hours) for assets that made an unusual move.
  * Uses the same cached news the asset page shows (refreshed at 08:00 / 17:00), so it costs no new API.
  * At most MAX tickers are looked up, and each answer is kept for the session.
  */
@@ -39,10 +40,8 @@ export function useMoveReasons(items: Array<{ ticker: string; type: "crypto" | "
           if (!res.ok) return; // try again next time the card renders
           const data = (await res.json()) as { news?: DailyNews };
           const now = Date.now();
-          const fresh = (data.news?.headlines ?? [])
-            .filter((h) => h.published_at && now - Date.parse(h.published_at) <= FRESH_MS)
-            .sort((a, b) => Date.parse(b.published_at!) - Date.parse(a.published_at!));
-          cache.set(k, fresh[0] ? { title: fresh[0].title, source: fresh[0].source, published_at: fresh[0].published_at } : null);
+          const h = reasonHeadline((data.news?.headlines ?? []).filter((x) => x.published_at && now - Date.parse(x.published_at) <= FRESH_MS));
+          cache.set(k, h ? { title: h.title, source: h.source, published_at: h.published_at } : null);
         } catch {
           /* offline: no reason shown */
         }

@@ -2,6 +2,7 @@
 
 import { CalendarDays, Globe2, Layers, Newspaper, Ruler, Sparkles, Thermometer, UserRound } from "lucide-react";
 import type { AssetIntelPayload } from "@/types/assetIntel";
+import { headlineTopicsHe } from "@/lib/headlineHe";
 import { earningsSymbolsFor, useEarnings } from "@/hooks/useEarnings";
 import { useLiveMarket } from "@/hooks/useLiveMarket";
 import { useMoveExplain } from "@/hooks/useMoveExplain";
@@ -92,8 +93,9 @@ export function MoveExplainCard({ data, change, name }: { data: AssetIntelPayloa
               <li className="flex items-start gap-2 text-sm leading-snug">
                 <Newspaper className="size-4 shrink-0 text-muted" />
                 <span>
-                  כותרת אחרונה ({headline.source}
+                  כותרת שאולי קשורה ({headline.source}
                   {headline.published_at ? `, ${relativeTimeHe(Date.parse(headline.published_at))}` : ""}): <span dir="auto">{headline.title}</span>
+                  {headlineTopicsHe(headline.title).length ? <span className="block text-xs text-muted">נושא: {headlineTopicsHe(headline.title).join(", ")}</span> : null}
                 </span>
               </li>
             ) : null}

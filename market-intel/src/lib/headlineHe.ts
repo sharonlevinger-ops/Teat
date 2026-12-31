@@ -7,7 +7,8 @@
 const TOPICS: Array<[RegExp, string]> = [
   [/\bwhy\b.*\b(stock|shares|price|crypto|bitcoin|token)\b/i, "הסבר לתנועה במחיר"],
   [/\bearnings\b|quarterly results|\bq[1-4]\b|\beps\b|\brevenue\b|\bguidance\b|\bbeats?\b.*estimates|\bmiss(es|ed)?\b.*estimates/i, "דוחות ותוצאות"],
-  [/\bupgrades?d?\b|raises? (its |the )?(price )?target|\boutperform\b|\bbuy rating\b|\boverweight\b/i, "שדרוג של אנליסט"],
+  [/\bjoin(s|ed|ing|ning)?\b.{0,30}(\bs&p\b|nasdaq.?100|\brussell\b|\bindex\b)|\b(added|addition|entry|inclusion)\b.{0,20}(\bs&p\b|nasdaq.?100|\brussell\b)/i, "כניסה למדד מניות"],
+  [/(?<!(quantum|network|protocol|security|mainnet|software|system)[\w -]{0,12})\bupgrades?d?\b|raises? (its |the )?(price )?target|\boutperform\b|\bbuy rating\b|\boverweight\b/i, "שדרוג של אנליסט"],
   [/\bdowngrades?d?\b|cuts? (its |the )?(price )?target|\bunderperform\b|\bsell rating\b|\bunderweight\b/i, "הורדת המלצה של אנליסט"],
   [/price target/i, "יעד מחיר של אנליסט"],
   [/\bacquir(e|es|ed|ing)\b|\bacquisition\b|\bmerger\b|\bbuyout\b|\btakeover\b/i, "רכישה או מיזוג"],
@@ -33,6 +34,17 @@ export function headlineTopicsHe(title: string, max = 2): string[] {
     if (re.test(title) && !out.includes(label)) out.push(label);
   }
   return out;
+}
+
+/** Topics that name an event, so they can explain a move. "Rises sharply" or "forecast" explain nothing. */
+const EVENTS = new Set(["כניסה למדד מניות", "דוחות ותוצאות", "שדרוג של אנליסט", "הורדת המלצה של אנליסט", "רכישה או מיזוג", "הנפקה", "רגולציה או משפט", "פריצה, פרצה או תקלה", "הסכם או שיתוף פעולה"]);
+
+/** The headline most likely to explain a move: the newest one about an event, or else simply the newest. */
+export function reasonHeadline<T extends { title: string; published_at: string | null }>(items: T[]): T | null {
+  const sorted = items
+    .filter((h) => h.title && !isQuotePage(h.title) && !/podcast|price predictions?/i.test(h.title))
+    .sort((a, b) => (Date.parse(b.published_at ?? "") || 0) - (Date.parse(a.published_at ?? "") || 0));
+  return sorted.find((h) => headlineTopicsHe(h.title, 3).some((t) => EVENTS.has(t))) ?? sorted[0] ?? null;
 }
 
 /** Stock/crypto quote pages ("... Stock Price, News, Quote & History") that show up in news search but are not news. */
