@@ -18,18 +18,31 @@ const EFFECT = {
 } as const;
 
 function Gauges({ data }: { data: WorldPayload }) {
-  const rows = WORLD_GAUGES.map((g) => ({ ...g, change: data.gauges.find((x) => x.id === g.id)?.change_pct ?? null, live: data.gauges.find((x) => x.id === g.id)?.live ?? false })).filter((g) => g.change !== null);
+  const rows = WORLD_GAUGES.map((g) => ({ ...g, change: data.gauges.find((x) => x.id === g.id)?.change_pct ?? null })).filter((g) => g.change !== null);
   if (!rows.length) return null;
+  // The last close can be older than the news: then the direction of the news is shown instead of the old number.
+  const energy = data.topics.find((t) => t.id === "energy");
+  const oil = energy ? topicSignal(energy, data.gauges, data.topics) : null;
   return (
-    <div className="grid grid-cols-3 gap-2">
-      {rows.map((g) => (
-        <div key={g.id} className="rounded-xl bg-card-2 px-2 py-1.5 text-center">
-          <div className="text-xs text-muted">{g.live ? `${g.label} · עכשיו` : g.label}</div>
-          {/* More fear is bad news, so its colors are the other way round. */}
-          <Delta value={g.change} inverse={g.id === "fear"} className="text-sm" />
-        </div>
-      ))}
-    </div>
+    <>
+      <div className="grid grid-cols-3 gap-2">
+        {rows.map((g) => {
+          const news = g.id === "oil" && oil?.basis === "headlines" && oil.dir !== "mixed" ? oil.dir : null;
+          return (
+            <div key={g.id} className="rounded-xl bg-card-2 px-2 py-1.5 text-center">
+              <div className="text-xs text-muted">{g.label}</div>
+              {news ? (
+                <span className={`text-sm font-medium ${news === "up" ? "text-emerald-400" : "text-rose-400"}`}>{news === "up" ? "עולה ↑" : "יורד ↓"}</span>
+              ) : (
+                /* More fear is bad news, so its colors are the other way round. */
+                <Delta value={g.change} inverse={g.id === "fear"} className="text-sm" />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-1.5 text-[11px] text-muted">השינוי ביום המסחר האחרון{oil?.basis === "headlines" && oil.dir !== "mixed" ? ". הנפט: לפי כותרות מהשעות האחרונות" : ""}.</p>
+    </>
   );
 }
 
@@ -151,7 +164,7 @@ export function WorldView() {
       ) : (
         <div className="space-y-3">
           <Card className="!p-3">
-            <h2 className="mb-2 text-sm font-semibold">שינוי ביום המסחר האחרון</h2>
+            <h2 className="mb-2 text-sm font-semibold">מחירים</h2>
             <Gauges data={data} />
             <details className="mt-2 text-xs text-muted">
               <summary className="min-h-8 cursor-pointer py-1 text-accent">מה זה אומר?</summary>
@@ -162,7 +175,7 @@ export function WorldView() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-1">{'מה שמסומן "עכשיו" הוא המחיר של הרגע. השאר הן קרנות סל שעוקבות אחרי המחיר, לא מחיר האונקיה עצמו. עלייה בפחד היא חדשות רעות, ולכן היא באדום.'}</p>
+              <p className="mt-1">אלה קרנות סל שעוקבות אחרי המחיר, לא מחיר החבית או האונקיה עצמו. עלייה בפחד היא חדשות רעות, ולכן היא באדום.</p>
             </details>
           </Card>
 

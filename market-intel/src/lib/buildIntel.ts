@@ -23,6 +23,7 @@ import { formatDateHe } from "./format";
 import { applyDeal, dealFor, dealInfo } from "./deals";
 import { pctChangeOver, rollingChange, toWeekly } from "./indicators";
 import { fullSupply } from "./supply";
+import { APP_VERSION } from "./version";
 import {
   fetchBtcDominance,
   fetchCryptoHistory,
@@ -579,14 +580,17 @@ export interface BuildOptions {
   lite?: boolean;
 }
 
+/** A new app version may calculate differently, so it never reads an analysis saved by an older one. */
+const RULES = APP_VERSION;
+
 /**
  * Full intel payload. Analysis-heavy parts (technicals, scenarios, news, YouTube) are cached per
  * twice-daily slot (08:00 / 17:00 Asia/Jerusalem); `force` rebuilds immediately.
  */
 export async function buildAssetIntel(ticker: string, assetType: AssetType, opts: BuildOptions = {}): Promise<AssetIntelPayload> {
   const slot = currentSlotId();
-  const fullKey = `intel:${assetType}:${ticker}:${opts.coingeckoId ?? ""}:${slot}`;
-  const key = opts.lite ? `intel-lite:${assetType}:${ticker}:${opts.coingeckoId ?? ""}:${slot}` : fullKey;
+  const fullKey = `intel:${assetType}:${ticker}:${opts.coingeckoId ?? ""}:${slot}:${RULES}`;
+  const key = opts.lite ? `intel-lite:${assetType}:${ticker}:${opts.coingeckoId ?? ""}:${slot}:${RULES}` : fullKey;
   if (opts.lite && !opts.force) {
     // A full build already has everything a lite one needs.
     const full = peekCache<AssetIntelPayload>(fullKey);
@@ -595,7 +599,7 @@ export async function buildAssetIntel(ticker: string, assetType: AssetType, opts
   if (opts.force) {
     invalidatePrefix(`intel:${assetType}:${ticker}:`);
     invalidatePrefix(`intel-lite:${assetType}:${ticker}:`);
-    invalidatePrefix(`news2:${ticker}:`);
+    invalidatePrefix(`news3:${ticker}:`);
     invalidatePrefix(`ytbrief:${ticker}:`);
   }
   const r = await cached(

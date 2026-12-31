@@ -22,7 +22,7 @@ export interface WorldGauge {
   id: "oil" | "gas" | "gold" | "dollar" | "bonds" | "fear";
   ticker: string;
   change_pct: number | null;
-  /** The price of right now (futures), not of the last trading day. */
+  /** A price of right now, not of the last trading day. No free source gives a reliable one yet (31 Dec 2026). */
   live?: boolean;
 }
 export interface WorldPayload {
@@ -124,7 +124,7 @@ export const WORLD_ORDER: WorldTopicId[] = ["energy", "war", "rates", "trade", "
 
 /** Exchange-traded funds that follow each thing: they are on the same free quote source as the stocks. */
 export const WORLD_GAUGES: Array<{ id: WorldGauge["id"]; ticker: string; label: string; explain: string }> = [
-  { id: "oil", ticker: "BNO", label: "נפט", explain: "נפט מסוג ברנט: החוזה שנסחר עכשיו, ואם הוא לא זמין, קרן סל שעוקבת אחריו" },
+  { id: "oil", ticker: "BNO", label: "נפט", explain: "קרן סל שעוקבת אחרי נפט מסוג ברנט. כשכותרות טריות אומרות את ההפך מהסגירה האחרונה, מוצג הכיוון שלהן" },
   { id: "gas", ticker: "UNG", label: "גז", explain: "קרן סל שעוקבת אחרי גז טבעי בארה\"ב" },
   { id: "gold", ticker: "GLD", label: "זהב", explain: "עולה לרוב כשיש פחד" },
   { id: "dollar", ticker: "UUP", label: "דולר", explain: "הדולר מול מטבעות אחרים. דולר חזק לוחץ לרוב על קריפטו" },

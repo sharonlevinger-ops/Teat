@@ -721,6 +721,7 @@ export async function getCryptoSnapshot(
         ticker: q.ticker,
         price: m?.current_price ?? null,
         change_24h_pct: m?.price_change_percentage_24h ?? null,
+        change_7d_pct: m?.price_change_percentage_7d_in_currency ?? null,
         market_cap: m?.market_cap ?? null,
         volume_24h: m?.total_volume ?? null,
       };
